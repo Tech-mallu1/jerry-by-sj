@@ -16,8 +16,8 @@ android {
         versionName = "0.1.0"
 
         ndk {
-            // Redmi 5 and most phones: arm64-v8a. armeabi-v7a covers 32-bit ROMs.
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // Chaquopy 17 + Python 3.12 only ships 64-bit ABIs (no armeabi-v7a).
+            abiFilters += listOf("arm64-v8a", "x86_64")
         }
     }
 
