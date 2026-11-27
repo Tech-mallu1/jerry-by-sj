@@ -21,7 +21,7 @@ object JerryBus {
     fun unsubscribe(f: () -> Unit) { subs.remove(f) }
     private fun notifyAll() = main.post { for (s in subs) s() }
 
-    fun setState(s: JState) {
+    fun changeState(s: JState) {
         state = s
         if (s != JState.LISTENING) level = 0f
         notifyAll()

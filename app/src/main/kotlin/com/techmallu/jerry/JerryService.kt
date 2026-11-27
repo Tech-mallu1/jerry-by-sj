@@ -100,7 +100,7 @@ class JerryService : Service(), JerryListener.Callback {
         listener.destroy()
         Speaker.stop()
         overlay?.hide()
-        JerryBus.setState(JState.IDLE)
+        JerryBus.changeState(JState.IDLE)
         JerryBus.clearSession()
         brainExec.shutdownNow()
         instance = null
@@ -138,7 +138,7 @@ class JerryService : Service(), JerryListener.Callback {
         busy = true
         lastActivity = SystemClock.uptimeMillis()
         JerryBus.clearSession()
-        JerryBus.setState(JState.THINKING)
+        JerryBus.changeState(JState.THINKING)
         overlay = OverlayOrb(this) { stopSelf() }.also { it.show() }
         brainExec.execute {
             try {
@@ -159,7 +159,7 @@ class JerryService : Service(), JerryListener.Callback {
         if (!active) return
         busy = false
         lastActivity = SystemClock.uptimeMillis()
-        JerryBus.setState(JState.LISTENING)
+        JerryBus.changeState(JState.LISTENING)
         listener.start(Prefs.lang(this))
     }
 
@@ -167,7 +167,7 @@ class JerryService : Service(), JerryListener.Callback {
         if (!active) return
         listener.pause()
         JerryBus.reply(text)
-        JerryBus.setState(JState.SPEAKING)
+        JerryBus.changeState(JState.SPEAKING)
         Speaker.speak(this, text, lang) {
             lastActivity = SystemClock.uptimeMillis()
             if (active) then()
@@ -195,7 +195,7 @@ class JerryService : Service(), JerryListener.Callback {
         busy = true
         lastActivity = SystemClock.uptimeMillis()
         JerryBus.commit(text)
-        JerryBus.setState(JState.THINKING)
+        JerryBus.changeState(JState.THINKING)
         brainExec.execute {
             val r = Brain.handle(text)
             main.post { dispatch(r) }
