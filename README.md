@@ -1,0 +1,34 @@
+# Jerry – Malayalam + English voice assistant (Android, Kotlin + Python)
+
+Tap the orb once → the mic stays open and Jerry answers everything you say.
+Jerry **always asks before it acts** ("Send email to … ? Shall I go ahead?" → say *yes / അതെ*).
+
+## Build the APK on GitHub
+1. Create a new repo and upload everything in this folder (keep `.github/workflows/build.yml`).
+2. Open the **Actions** tab → *Build Jerry APK* → wait ~8 min.
+3. Download the artifact **Jerry-debug-apk** → install `app-debug.apk`.
+
+(`build.yml` is also in the project root for convenience; GitHub only runs the copy under `.github/workflows/`.)
+
+## First run (Settings card in the app)
+Microphone → Contacts/calls → **Accessibility** (screen control) → Notification access →
+Display over other apps → Location. Android 13+: if Accessibility is greyed out, open
+*App info → ⋮ → Allow restricted settings* first. Xiaomi: Autostart ON, Battery: No restrictions.
+Install the **Malayalam voice** in Google Text-to-speech for spoken Malayalam replies.
+
+## Things to say
+- "Send email" → Jerry asks who/subject/message. Say the Gmail ID like *john dot doe at gmail dot com* (spaces removed automatically).
+- "Send WhatsApp to Amma saying I'll be late" · "Telegram Anu hi" · "Call John" · "ജോണിനെ വിളിക്കൂ"
+- "Like" / "Subscribe" / "Share" / "Click Search" / "Scroll down" / "Next video" / "Go back"
+- "What's on the screen?" · "Open YouTube" · "What's the weather?"
+- "Stop listening" / "നിർത്തൂ"
+
+## Layout
+- `app/src/main/python/` – the brain (intents, Malayalam, confirm flow, weather text). Tests: `tests/`.
+- `app/src/main/kotlin/` – voice loop, accessibility control, announcements, UI.
+
+## Known limits (v0.1)
+- Beep suppression mutes system streams while the mic is open; "Silent mic" (Do-Not-Disturb access) helps on newer Android.
+- Telegram sending clicks the chat by name in Telegram's share list; WhatsApp/Gmail press their *Send* button.
+- Calls go through Android's call system (in-call screen = your default phone app).
+- Screens that hide their UI from accessibility (banking apps, some games) can't be read; OCR is planned.

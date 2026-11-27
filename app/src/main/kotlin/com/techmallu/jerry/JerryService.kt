@@ -1,0 +1,252 @@
+package com.techmallu.jerry
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * The conversation loop:   listen -> understand (Python) -> confirm -> act -> listen ...
+ *
+ * Tap the orb once: the mic stays open and Jerry answers each thing you say, until you tap
+ * again, say "stop listening" / "നിർത്തൂ", or stay silent for 5 minutes.
+ */
+class JerryService : Service(), JerryListener.Callback {
+
+    companion object {
+        const val ACTION_STOP = "com.techmallu.jerry.STOP"
+        private const val CHANNEL = "jerry_session"
+        private const val NOTIF_ID = 77
+        private const val IDLE_LIMIT_MS = 5 * 60 * 1000L
+
+        @Volatile var instance: JerryService? = null
+
+        fun start(ctx: Context) {
+            ContextCompat.startForegroundService(ctx, Intent(ctx, JerryService::class.java))
+        }
+
+        fun stop(ctx: Context) {
+            ctx.stopService(Intent(ctx, JerryService::class.java))
+        }
+
+        private const val NEED_A11Y_EN =
+            "I need screen access. Please turn on Jerry in Accessibility settings."
+        private const val NEED_A11Y_ML =
+            "സ്ക്രീൻ ആക്സസ് വേണം. ആക്സസിബിലിറ്റി സെറ്റിംഗ്സിൽ ജെറി ഓൺ ചെയ്യൂ."
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val brainExec: ExecutorService = Executors.newSingleThreadExecutor()
+    private lateinit var listener: JerryListener
+    private var overlay: OverlayOrb? = null
+
+    @Volatile var active = false
+        private set
+    private var busy = false            // between "you finished talking" and "listening again"
+    private var lastActivity = 0L
+
+    private val idleCheck = object : Runnable {
+        override fun run() {
+            if (!active) return
+            if (!busy && SystemClock.uptimeMillis() - lastActivity > IDLE_LIMIT_MS) {
+                val lang = Announcer.pickLang(this@JerryService)
+                speakThen(if (lang == "ml") "ഞാൻ ഉറങ്ങാൻ പോകുന്നു." else "Going to sleep.", lang) { stopSelf() }
+                return
+            }
+            main.postDelayed(this, 15_000)
+        }
+    }
+
+    // ------------------------------------------------------------ lifecycle
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        Speaker.init(this)
+        listener = JerryListener(this, this)
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        try {
+            val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), type)
+        } catch (e: Exception) {
+            stopSelf(); return START_NOT_STICKY
+        }
+        if (!active) begin()
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        active = false
+        main.removeCallbacksAndMessages(null)
+        listener.destroy()
+        Speaker.stop()
+        overlay?.hide()
+        JerryBus.setState(JState.IDLE)
+        JerryBus.clearSession()
+        brainExec.shutdownNow()
+        instance = null
+        super.onDestroy()
+    }
+
+    private fun buildNotification(): Notification {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, getString(R.string.notif_channel_session), NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, JerryService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val open = PendingIntent.getActivity(
+            this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_jerry)
+            .setContentTitle(getString(R.string.notif_title))
+            .setContentText(getString(R.string.notif_text))
+            .setContentIntent(open)
+            .addAction(0, getString(R.string.notif_stop), stop)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    // ------------------------------------------------------------ session
+    private fun begin() {
+        active = true
+        busy = true
+        lastActivity = SystemClock.uptimeMillis()
+        JerryBus.clearSession()
+        JerryBus.setState(JState.THINKING)
+        overlay = OverlayOrb(this) { stopSelf() }.also { it.show() }
+        brainExec.execute {
+            try {
+                Brain.reset()
+                Brain.configure(Prefs.flag(this, Prefs.CONFIRM_SCREEN, true))
+                Brain.setContext(Contacts.json(this), Apps.json(this))
+            } catch (_: Throwable) {}
+            main.post {
+                if (!active) return@post
+                val lang = Announcer.pickLang(this)
+                speakThen(if (lang == "ml") "കേൾക്കുന്നുണ്ട്." else "Listening.", lang) { listen() }
+                main.postDelayed(idleCheck, 15_000)
+            }
+        }
+    }
+
+    private fun listen() {
+        if (!active) return
+        busy = false
+        lastActivity = SystemClock.uptimeMillis()
+        JerryBus.setState(JState.LISTENING)
+        listener.start(Prefs.lang(this))
+    }
+
+    private fun speakThen(text: String, lang: String, then: () -> Unit) {
+        if (!active) return
+        listener.pause()
+        JerryBus.reply(text)
+        JerryBus.setState(JState.SPEAKING)
+        Speaker.speak(this, text, lang) {
+            lastActivity = SystemClock.uptimeMillis()
+            if (active) then()
+        }
+    }
+
+    /** Weather / call / message announcements while a session is open. */
+    fun announce(text: String, lang: String) {
+        if (busy || JerryBus.state != JState.LISTENING) {
+            Speaker.speak(this, text, lang)       // queued after whatever is being said
+            return
+        }
+        listener.pause()
+        busy = true
+        Speaker.speak(this, text, lang) { if (active) listen() }
+    }
+
+    // ------------------------------------------------------------ listener callbacks
+    override fun onReady() {}
+    override fun onPartial(text: String) = JerryBus.heard(text)
+    override fun onLevel(level: Float) { JerryBus.level = level }
+
+    override fun onFinal(text: String) {
+        if (!active) return
+        busy = true
+        lastActivity = SystemClock.uptimeMillis()
+        JerryBus.commit(text)
+        JerryBus.setState(JState.THINKING)
+        brainExec.execute {
+            val r = Brain.handle(text)
+            main.post { dispatch(r) }
+        }
+    }
+
+    override fun onFatal(message: String) {
+        if (!active) return
+        speakThen(message, "en") { stopSelf() }
+    }
+
+    // ------------------------------------------------------------ what the brain decided
+    private fun dispatch(r: JSONObject) {
+        if (!active) return
+        val say = r.optString("say")
+        val lang = r.optString("lang", "en")
+        when (r.optString("type")) {
+            "say", "confirm" -> speakThen(say, lang) { listen() }
+            "end" -> speakThen(say, lang) { stopSelf() }
+            "execute" -> execute(r.getJSONObject("action"), say, lang)
+            "screen" -> screen(r.optString("op"), r.optString("target"))
+            "weather" -> WeatherFetcher.report(this, lang) { t -> main.post { speakThen(t, lang) { listen() } } }
+            else -> listen()
+        }
+    }
+
+    private fun screen(op: String, target: String) {
+        val snap = try { JerryAccessibilityService.instance?.snapshot() } catch (_: Exception) { null }
+        val label = if (snap != null) Apps.label(this, snap.pkg) else ""
+        brainExec.execute {
+            val out = Brain.handleScreen(op, target, snap?.json ?: "[]", label)
+            main.post { dispatch(out) }
+        }
+    }
+
+    private fun execute(a: JSONObject, say: String, lang: String) {
+        val go = { Actions.run(this, a) { ok -> main.post { afterAction(a, ok, lang) } } }
+        if (say.isNotBlank()) speakThen(say, lang) { go() } else go()
+    }
+
+    private fun afterAction(a: JSONObject, ok: Boolean, lang: String) {
+        if (!active) return
+        val kind = a.optString("kind")
+        val needsScreenAccess = kind in setOf("ui_click", "scroll", "back", "home") &&
+            JerryAccessibilityService.instance == null
+        val msg = when {
+            ok -> a.optString("ok_say")
+            needsScreenAccess -> if (lang == "ml") NEED_A11Y_ML else NEED_A11Y_EN
+            else -> a.optString("fail_say")
+        }
+        val next = { if (ok && kind == "call") stopSelf() else listen() }   // can't listen during a call
+        if (msg.isBlank()) next() else speakThen(msg, lang) { next() }
+    }
+}
