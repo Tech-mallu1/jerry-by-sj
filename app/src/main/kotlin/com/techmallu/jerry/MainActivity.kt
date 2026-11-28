@@ -2,6 +2,7 @@ package com.techmallu.jerry
 
 import android.Manifest
 import android.app.NotificationManager
+import android.app.TimePickerDialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -16,7 +17,10 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -130,6 +134,50 @@ class MainActivity : AppCompatActivity() {
         switch(c3, "Announce other notifications", Prefs.ANN_NOTIFS, false)
         switch(c3, "Weather alerts (rain, thunderstorm)", Prefs.ANN_WEATHER, true) { WeatherScheduler.apply(this) }
         switch(c3, "Quiet hours 10 pm – 6 am (not calls)", Prefs.QUIET_HOURS, true)
+
+        // alarms
+        val c4 = card(col, "Alarms (Jerry wakes you up)")
+        val alarmText = text("", 14f, color = C_SECONDARY)
+        fun showAlarms() {
+            val l = JerryAlarms.list(this)
+            alarmText.text = if (l.isEmpty()) "No alarms yet. Say \"set alarm for 6:30 am\" or add one here."
+            else l.joinToString("\n") { "⏰ " + JerryAlarms.fmt(it.hour, it.minute) + if (it.repeat) "  (daily)" else "" }
+        }
+        c4.addView(alarmText, matchWrap())
+        switch(c4, "New alarms repeat every day", "alarm_daily_new", false)
+        val addBtn = text("＋ Add alarm", 14f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            setOnClickListener {
+                TimePickerDialog(this@MainActivity, { _, h, m ->
+                    JerryAlarms.add(this@MainActivity, h, m, Prefs.flag(this@MainActivity, "alarm_daily_new", false), "")
+                    showAlarms()
+                }, 7, 0, false).show()
+            }
+        }
+        val clearBtn = text("Clear all", 14f, color = C_SECONDARY).apply {
+            gravity = Gravity.CENTER; setPadding(dp(14), dp(9), dp(14), dp(9))
+            setOnClickListener { JerryAlarms.clearAll(this@MainActivity); showAlarms() }
+        }
+        val btnRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
+        btnRow.addView(addBtn); btnRow.addView(clearBtn)
+        c4.addView(btnRow, matchWrap())
+        val nameBox = EditText(this).apply {
+            hint = "Your name (for the wake-up greeting)"
+            setText(Prefs.str(this@MainActivity, "user_name", "Sai"))
+            setTextColor(C_PRIMARY); setHintTextColor(C_SECONDARY); textSize = 14f
+            isSingleLine = true
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(e: Editable?) { Prefs.setStr(this@MainActivity, "user_name", e?.toString()?.trim().orEmpty()) }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+        }
+        c4.addView(nameBox, matchWrap())
+        c4.addView(text("When an alarm rings Jerry greets you, then reads the weather, messages and notifications. " +
+            "Xiaomi/MIUI: allow Autostart and 'Display pop-up windows while running in background' for Jerry.", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, dp(6), 0, 0) }, matchWrap())
+        checks.add { showAlarms() }
 
         col.addView(text("Jerry always asks you to confirm before it sends, calls or taps. " +
             "Say yes / അതെ to go ahead, no / വേണ്ട to cancel.", 12f, color = C_SECONDARY).apply { setPadding(dp(4), dp(14), dp(4), 0) }, matchWrap())

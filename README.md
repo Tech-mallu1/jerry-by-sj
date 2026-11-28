@@ -32,3 +32,15 @@ Install the **Malayalam voice** in Google Text-to-speech for spoken Malayalam re
 - Telegram sending clicks the chat by name in Telegram's share list; WhatsApp/Gmail press their *Send* button.
 - Calls go through Android's call system (in-call screen = your default phone app).
 - Screens that hide their UI from accessibility (banking apps, some games) can't be read; OCR is planned.
+
+## v0.2 changes
+- Better screen reading (picks the real app window, uses view ids for icon-only buttons, lists what it sees when a target is missing).
+- Typing: "type hello", or "start typing" to dictate everything until "stop typing".
+- Telegram X supported (tried first).
+- Alarms and timers (own alarm: rings, greets you, reads weather, messages, notifications). Manage them in the app.
+- "Install instagram" opens the Play Store and presses Install (confirms first).
+- Google / YouTube search by voice.
+- Toggles: torch, Wi-Fi, Bluetooth (direct on older phones), flight mode, data, hotspot, location, DND, rotation, etc. (others use the Quick Settings tiles; MIUI layouts may vary).
+- Camera: take photo, selfie, switch camera, record / stop video.
+- Volume up/down/mute, double tap, recents, notification panel.
+Xiaomi: enable Autostart, "pop-up windows in background" and no battery restriction so alarms work.

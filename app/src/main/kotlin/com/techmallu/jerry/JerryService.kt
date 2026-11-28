@@ -239,9 +239,14 @@ class JerryService : Service(), JerryListener.Callback {
     private fun afterAction(a: JSONObject, ok: Boolean, lang: String) {
         if (!active) return
         val kind = a.optString("kind")
-        val needsScreenAccess = kind in setOf("ui_click", "scroll", "back", "home") &&
-            JerryAccessibilityService.instance == null
+        val needsScreenAccess = JerryAccessibilityService.instance == null && (
+            kind in setOf("ui_click", "scroll", "back", "home", "double_tap", "global", "type", "ime_enter",
+                "clear_text", "install") ||
+                (kind == "camera") ||
+                (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
+        val note = Actions.takeNote()
         val msg = when {
+            ok && note.isNotBlank() -> note
             ok -> a.optString("ok_say")
             needsScreenAccess -> if (lang == "ml") NEED_A11Y_ML else NEED_A11Y_EN
             else -> a.optString("fail_say")

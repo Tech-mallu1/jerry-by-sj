@@ -23,7 +23,7 @@ object Brain {
     private fun fallback(msg: String) =
         JSONObject().put("type", "say").put("say", msg).put("lang", "en")
 
-    fun reset() { module("brain").callAttr("reset") }
+    fun reset() { module("brain").callAttr("reset_all") }
 
     fun configure(confirmScreen: Boolean) {
         module("brain").callAttr("configure", JSONObject().put("confirm_screen", confirmScreen).toString())

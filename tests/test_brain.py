@@ -26,7 +26,7 @@ def H(text):
 
 class BrainTests(unittest.TestCase):
     def setUp(self):
-        brain.reset()
+        brain.reset_all()
         brain.configure(json.dumps({"confirm_screen": True}))
         brain.set_context(json.dumps(CONTACTS), json.dumps(APPS))
 
@@ -199,8 +199,8 @@ class BrainTests(unittest.TestCase):
     def test_malayalam_screen_ops(self):
         r = self.screen("ലൈക്ക് ചെയ്യൂ")
         self.assertEqual(r["type"], "confirm", r)
-        r = brain.reset() and None
-        brain.reset()
+        r = brain.reset_all() and None
+        brain.reset_all()
         r = self.screen("സബ്സ്ക്രൈബ് ചെയ്യൂ")
         self.assertEqual(r["action"]["label"], "Subscribe")
 

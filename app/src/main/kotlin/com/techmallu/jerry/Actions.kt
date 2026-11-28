@@ -3,8 +3,16 @@ package com.techmallu.jerry
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.app.NotificationManager
+import android.bluetooth.BluetoothAdapter
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
 import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.provider.MediaStore
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
@@ -15,7 +23,42 @@ import java.util.Locale
 object Actions {
     private const val GMAIL = "com.google.android.gm"
     private val WHATSAPP = listOf("com.whatsapp", "com.whatsapp.w4b")
-    private val TELEGRAM = listOf("org.telegram.messenger", "org.telegram.messenger.web")
+    // Telegram X first (that's the one you use), then the official clients
+    private val TELEGRAM = listOf("org.thunderdog.challegram", "org.telegram.messenger", "org.telegram.messenger.web")
+    private const val PLAY = "com.android.vending"
+
+    /** A short sentence for the service to speak instead of ok_say (e.g. "Wi-Fi is already on"). */
+    @Volatile private var note: String = ""
+    fun takeNote(): String { val n = note; note = ""; return n }
+
+    private var torchOn = false
+
+    private val TILES = mapOf(
+        "wifi" to listOf("Wi-Fi", "WiFi", "Wi‑Fi", "WLAN"),
+        "bluetooth" to listOf("Bluetooth"),
+        "airplane" to listOf("Airplane mode", "Flight mode", "Aeroplane mode", "Airplane"),
+        "data" to listOf("Mobile data", "Cellular data", "Data"),
+        "hotspot" to listOf("Hotspot", "Mobile hotspot", "Portable hotspot"),
+        "location" to listOf("Location", "GPS"),
+        "rotation" to listOf("Auto-rotate", "Auto rotate", "Rotation", "Portrait"),
+        "battery_saver" to listOf("Battery saver", "Power saving", "Power saver"),
+        "nfc" to listOf("NFC"),
+        "dark_mode" to listOf("Dark mode", "Dark theme"),
+        "dnd" to listOf("Do not disturb", "Don't disturb", "DND", "Silent"),
+        "torch" to listOf("Flashlight", "Torch")
+    )
+
+    private val SWITCH_CAM = listOf(
+        "Switch camera", "Flip camera", "Camera switch", "Front camera", "Rear camera", "Selfie",
+        "id:switch_camera", "id:camera_switch", "id:camera_picker", "id:flip", "id:facing"
+    )
+    private val SHUTTER = listOf(
+        "Shutter", "Take photo", "Take picture", "Capture", "id:shutter", "id:capture", "id:take_photo"
+    )
+    private val RECORD = listOf(
+        "Start recording", "Record video", "Record", "Video record", "id:record", "id:shutter", "id:video"
+    )
+    private val STOP_REC = listOf("Stop recording", "Stop video", "Stop", "id:stop", "id:record", "id:shutter")
 
     fun run(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
         try {
@@ -25,10 +68,29 @@ object Actions {
                 "telegram" -> telegram(ctx, a, done)
                 "call" -> call(ctx, a, done)
                 "open_app" -> done(openApp(ctx, a.getString("package")))
-                "ui_click" -> a11y(done) { done(it.clickByLabel(a.getString("label"))) }
+                "ui_click" -> a11y(done) {
+                    var ok = it.clickByLabel(a.getString("label"))
+                    val rid = a.optString("rid")
+                    if (!ok && rid.isNotBlank()) ok = it.clickByLabel("id:$rid")
+                    done(ok)
+                }
                 "scroll" -> a11y(done) { done(it.swipe(a.getString("dir"))) }
                 "back" -> a11y(done) { done(it.back()) }
                 "home" -> a11y(done) { done(it.home()) }
+                "double_tap" -> a11y(done) { done(it.doubleTap()) }
+                "global" -> a11y(done) { done(it.globalOp(a.getString("op"))) }
+                "type" -> a11y(done) { done(it.typeText(a.getString("text"))) }
+                "ime_enter" -> a11y(done) { done(it.imeEnter()) }
+                "clear_text" -> a11y(done) { done(it.clearText()) }
+                "alarm" -> done(JerryAlarms.add(ctx, a.getInt("hour"), a.getInt("minute"), a.optBoolean("repeat"), a.optString("label")))
+                "timer" -> done(JerryAlarms.addTimer(ctx, a.getInt("seconds")))
+                "alarm_list" -> { note = JerryAlarms.describe(ctx, a.optString("lang", "en")); done(true) }
+                "alarm_clear" -> done(JerryAlarms.clearAll(ctx))
+                "install" -> install(ctx, a, done)
+                "web_search" -> webSearch(ctx, a, done)
+                "toggle" -> toggle(ctx, a, done)
+                "volume" -> done(volume(ctx, a.getString("dir")))
+                "camera" -> camera(ctx, a.getString("mode"), done)
                 else -> done(false)
             }
         } catch (e: Exception) {
@@ -119,5 +181,156 @@ object Actions {
         val formatted = try { PhoneNumberUtils.formatNumberToE164(raw, iso) } catch (_: Exception) { null }
         val digits = (formatted ?: raw).filter { it.isDigit() }
         return if (formatted == null && digits.length == 10 && iso == "IN") "91$digits" else digits
+    }
+
+    // ------------------------------------------------------------ Play Store, web
+    private fun install(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
+        val svc = JerryAccessibilityService.instance
+        val pkg = a.optString("package")
+        val name = a.optString("name")
+        val uri = if (pkg.isNotBlank()) Uri.parse("market://details?id=$pkg")
+        else Uri.parse("market://search?q=" + Uri.encode(name) + "&c=apps")
+        val i = Intent(Intent.ACTION_VIEW, uri).setPackage(PLAY)
+        val opened = start(ctx, i) || start(ctx, Intent(Intent.ACTION_VIEW,
+            Uri.parse(if (pkg.isNotBlank()) "https://play.google.com/store/apps/details?id=$pkg"
+            else "https://play.google.com/store/search?q=" + Uri.encode(name) + "&c=apps")))
+        if (!opened) { done(false); return }
+        if (svc == null) { done(false); return }
+        svc.waitAndClick(listOf("Install", "ഇൻസ്റ്റാൾ", "Get"), setOf(PLAY), true, 14_000, 2_800, done)
+    }
+
+    private fun webSearch(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
+        val q = Uri.encode(a.getString("query"))
+        val yt = a.optString("site") == "youtube"
+        val uri = Uri.parse(if (yt) "https://www.youtube.com/results?search_query=$q" else "https://www.google.com/search?q=$q")
+        val i = Intent(Intent.ACTION_VIEW, uri)
+        if (yt && Apps.installed(ctx, "com.google.android.youtube")) i.setPackage("com.google.android.youtube")
+        done(start(ctx, i))
+    }
+
+    // ------------------------------------------------------------ toggles
+    private fun tr(a: JSONObject, en: String, ml: String) = if (a.optString("lang", "en") == "ml") ml else en
+
+    private fun toggle(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
+        val feature = a.getString("feature")
+        val state = a.optString("state", "toggle")
+        val name = a.optString("name", feature)
+        fun already(on: Boolean) {
+            note = tr(a, "$name is already ${if (on) "on" else "off"}.", "$name ഇപ്പോൾ തന്നെ ${if (on) "ഓൺ" else "ഓഫ്"} ആണ്.")
+        }
+        when (feature) {
+            "torch" -> {
+                val want = when (state) { "on" -> true; "off" -> false; else -> !torchOn }
+                if (setTorch(ctx, want)) { torchOn = want; done(true) } else tile(a, feature, state, done)
+                return
+            }
+            "wifi" -> if (Build.VERSION.SDK_INT < 29) {
+                val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                if (wm != null) {
+                    @Suppress("DEPRECATION")
+                    val cur = wm.isWifiEnabled
+                    val want = when (state) { "on" -> true; "off" -> false; else -> !cur }
+                    if (cur == want) { already(want); done(true); return }
+                    @Suppress("DEPRECATION")
+                    val okSet = wm.setWifiEnabled(want)
+                    if (okSet) { done(true); return }
+                }
+            }
+            "bluetooth" -> if (Build.VERSION.SDK_INT < 31) {
+                @Suppress("DEPRECATION")
+                val ad = BluetoothAdapter.getDefaultAdapter()
+                if (ad != null) {
+                    try {
+                        val cur = ad.isEnabled
+                        val want = when (state) { "on" -> true; "off" -> false; else -> !cur }
+                        if (cur == want) { already(want); done(true); return }
+                        @Suppress("DEPRECATION")
+                        val okSet = if (want) ad.enable() else ad.disable()
+                        if (okSet) { done(true); return }
+                    } catch (_: Exception) {}
+                }
+            }
+            "dnd" -> {
+                val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (nm.isNotificationPolicyAccessGranted) {
+                    val cur = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+                    val want = when (state) { "on" -> true; "off" -> false; else -> !cur }
+                    if (cur == want) { already(want); done(true); return }
+                    nm.setInterruptionFilter(
+                        if (want) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL
+                    )
+                    done(true); return
+                }
+            }
+        }
+        tile(a, feature, state, done)
+    }
+
+    /** Last resort for everything else: tap the tile in the Quick Settings panel. */
+    private fun tile(a: JSONObject, feature: String, state: String, done: (Boolean) -> Unit) {
+        val svc = JerryAccessibilityService.instance
+        val names = TILES[feature]
+        if (svc == null || names == null) { done(false); return }
+        svc.toggleTile(names, state) { r ->
+            if (r == JerryAccessibilityService.TILE_ALREADY) {
+                val nm = a.optString("name", feature)
+                note = tr(a, "$nm is already $state.", "$nm ഇപ്പോൾ തന്നെ ${if (state == "on") "ഓൺ" else "ഓഫ്"} ആണ്.")
+            }
+            done(r != JerryAccessibilityService.TILE_FAIL)
+        }
+    }
+
+    private fun setTorch(ctx: Context, on: Boolean): Boolean = try {
+        val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val id = cm.cameraIdList.firstOrNull {
+            val ch = cm.getCameraCharacteristics(it)
+            ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                ch.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+        } ?: cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+        if (id == null) false else { cm.setTorchMode(id, on); true }
+    } catch (_: Exception) { false }
+
+    private fun volume(ctx: Context, dir: String): Boolean = try {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val s = AudioManager.STREAM_MUSIC
+        when (dir) {
+            "up" -> repeat(2) { am.adjustStreamVolume(s, AudioManager.ADJUST_RAISE, if (it == 1) AudioManager.FLAG_SHOW_UI else 0) }
+            "down" -> repeat(2) { am.adjustStreamVolume(s, AudioManager.ADJUST_LOWER, if (it == 1) AudioManager.FLAG_SHOW_UI else 0) }
+            "max" -> am.setStreamVolume(s, am.getStreamMaxVolume(s), AudioManager.FLAG_SHOW_UI)
+            "mute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_MUTE, AudioManager.FLAG_SHOW_UI)
+            "unmute" -> am.adjustStreamVolume(s, AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI)
+            else -> {}
+        }
+        true
+    } catch (_: Exception) { false }
+
+    // ------------------------------------------------------------ camera
+    private fun camera(ctx: Context, mode: String, done: (Boolean) -> Unit) {
+        val svc = JerryAccessibilityService.instance
+        fun openCam(video: Boolean): Boolean =
+            start(ctx, Intent(if (video) MediaStore.INTENT_ACTION_VIDEO_CAMERA else MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+        when (mode) {
+            "photo" -> {
+                if (!openCam(false)) { done(false); return }
+                if (svc == null) { done(false); return }
+                svc.waitAndClick(SHUTTER, null, false, 8_000, 2_200, done)
+            }
+            "selfie" -> {
+                if (!openCam(false)) { done(false); return }
+                if (svc == null) { done(false); return }
+                svc.waitAndClick(SWITCH_CAM, null, false, 6_000, 2_200) { flipped ->
+                    if (!flipped) done(false)
+                    else svc.waitAndClick(SHUTTER, null, false, 6_000, 1_500, done)
+                }
+            }
+            "video" -> {
+                if (!openCam(true)) { done(false); return }
+                if (svc == null) { done(false); return }
+                svc.waitAndClick(RECORD, null, false, 8_000, 2_200, done)
+            }
+            "stop_video" -> if (svc == null) done(false) else svc.waitAndClick(STOP_REC, null, false, 3_000, 0, done)
+            "switch" -> if (svc == null) done(false) else svc.waitAndClick(SWITCH_CAM, null, false, 3_000, 0, done)
+            else -> done(false)
+        }
     }
 }

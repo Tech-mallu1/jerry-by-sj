@@ -9,12 +9,22 @@ class JerryNotificationListener : NotificationListenerService() {
 
     private val recent = LinkedHashMap<String, Long>()
 
-    private val messagingApps = setOf(
-        "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.messenger.web",
-        "com.google.android.apps.messaging", "com.android.mms", "com.samsung.android.messaging",
-        "com.facebook.orca", "com.instagram.android", "com.google.android.gm", "com.google.android.apps.dynamite",
-        "org.thoughtcrime.securesms", "com.truecaller"
-    )
+    companion object {
+        @Volatile var instance: JerryNotificationListener? = null
+        val MESSAGING = setOf(
+            "com.whatsapp", "com.whatsapp.w4b", "org.thunderdog.challegram", "org.telegram.messenger",
+            "org.telegram.messenger.web", "com.google.android.apps.messaging", "com.android.mms",
+            "com.samsung.android.messaging", "com.facebook.orca", "com.instagram.android",
+            "com.google.android.gm", "com.google.android.apps.dynamite", "org.thoughtcrime.securesms",
+            "com.truecaller"
+        )
+    }
+
+    private val messagingApps get() = MESSAGING
+
+    override fun onListenerConnected() { instance = this }
+    override fun onListenerDisconnected() { if (instance === this) instance = null }
+    override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val s = sbn ?: return

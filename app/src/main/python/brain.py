@@ -22,13 +22,22 @@ _S = {}
 
 
 def reset():
+    """End the current flow (typing mode survives; use reset_all for a new session)."""
+    typing = _S.get("typing", False)
     _S.clear()
     _S.update(wait=None, intent=None, slots={}, pending=None, lang="en",
-              misses=0, last_say="", cands=[])
+              misses=0, last_say="", cands=[], typing=typing)
     return "ok"
 
 
-reset()
+def reset_all():
+    _S.clear()
+    reset()
+    _S["typing"] = False
+    return "ok"
+
+
+reset_all()
 
 
 def configure(cfg_json):
@@ -173,6 +182,218 @@ T = {
     "no_target": {"en": "I couldn't find {x} on this screen.", "ml": "ഈ സ്ക്രീനിൽ {x} കണ്ടില്ല."},
     "going": {"en": "Okay, doing it.", "ml": "ശരി, ചെയ്യുന്നു."},
 }
+
+
+
+# ---------------------------------------------------------------- v0.2 vocabulary
+TYPE_W = ["type", "write", "dictate", "enter text", "ടൈപ്പ്", "എഴുതൂ", "എഴുതുക", "എഴുത്"]
+TYPING_ON = ["start typing", "typing mode", "dictation mode", "start dictation", "ടൈപ്പിംഗ് മോഡ്",
+             "ടൈപ്പിംഗ് തുടങ്ങ"]
+TYPING_OFF = ["stop typing", "done typing", "end typing", "stop dictation", "typing off", "typing mode off",
+              "ടൈപ്പിംഗ് നിർത്ത"]
+ENTER_W = ["press enter", "hit enter", "press search", "press go", "enter key", "submit it",
+           "എന്റർ അമർത്ത"]
+CLEAR_W = ["clear text", "clear the text", "delete all text", "erase text", "clear field",
+           "ടെക്സ്റ്റ് മായ്ക്ക"]
+ALARM_W = ["alarm", "alarms", "wake me", "wake up call", "അലാറം", "ഉണർത്ത", "വിളിച്ചുണർത്ത"]
+TIMER_W = ["timer", "ടൈമർ"]
+ALARM_LIST_W = ["what alarms", "list alarms", "my alarms", "show alarms", "alarms do i have",
+                "അലാറങ്ങൾ ഏതൊക്കെ"]
+ALARM_CLEAR_W = ["cancel alarm", "delete alarm", "remove alarm", "cancel all alarms",
+                 "delete all alarms", "clear alarms", "cancel my alarm", "അലാറം റദ്ദാക്ക",
+                 "അലാറം ഡിലീറ്റ്"]
+INSTALL_W = ["install", "download app", "get the app", "ഇൻസ്റ്റാൾ", "ഡൗൺലോഡ് ചെയ്യ"]
+SEARCH_W = ["google", "search for", "search", "look up", "ഗൂഗിൾ", "തിരയ", "സെർച്ച്"]
+DOUBLE_W = ["double tap", "double click", "double-tap", "ഡബിൾ ടാപ്പ്"]
+RECENTS_W = ["recent apps", "recents", "app switcher", "റീസെന്റ്"]
+NOTIF_PANEL_W = ["notification panel", "notification shade", "pull down notifications",
+                 "open notifications", "show notifications"]
+PHOTO_W = ["take a photo", "take photo", "take a picture", "take picture", "click a photo",
+           "click photo", "click a picture", "click picture", "capture photo", "capture a photo",
+           "ഫോട്ടോ എടുക്ക", "ഫോട്ടോ എടുത്ത", "ഫോട്ടോ", "ഫോട്ടോയെടുക്ക"]
+SELFIE_W = ["selfie", "സെൽഫി"]
+VIDEO_W = ["record video", "start recording", "record a video", "take a video", "video record",
+           "വീഡിയോ എടുക്ക", "വീഡിയോ റെക്കോർഡ്"]
+STOP_REC_W = ["stop recording", "stop video", "stop the recording", "റെക്കോർഡിംഗ് നിർത്ത"]
+SWITCH_CAM_W = ["switch camera", "flip camera", "front camera", "back camera", "rear camera",
+                "change camera", "ക്യാമറ മാറ്റ", "ഫ്രണ്ട് ക്യാമറ", "ബാക്ക് ക്യാമറ"]
+VOLUME_W = ["volume", "വോളിയം"]
+ON_W = ["turn on", "switch on", "enable", "on", "activate", "start", "open", "ഓൺ", "ഓണാക്ക", "ഓണാക്കൂ"]
+OFF_W = ["turn off", "switch off", "disable", "off", "deactivate", "close", "ഓഫ്", "ഓഫാക്ക", "ഓഫാക്കൂ"]
+FEATURES = [
+    ("wifi", "Wi-Fi", ["wifi", "wi-fi", "wi fi", "വൈഫൈ", "വൈ ഫൈ"]),
+    ("bluetooth", "Bluetooth", ["bluetooth", "bt", "ബ്ലൂടൂത്ത്", "ബ്ലൂട്ടൂത്ത്"]),
+    ("airplane", "flight mode", ["flight mode", "airplane mode", "aeroplane mode", "airplane",
+                                  "aeroplane", "flight", "ഫ്ലൈറ്റ് മോഡ്", "ഫ്ലൈറ്റ്", "എയർപ്ലെയിൻ"]),
+    ("torch", "the torch", ["torch", "flashlight", "flash light", "ടോർച്ച്", "ഫ്ലാഷ്ലൈറ്റ്"]),
+    ("hotspot", "hotspot", ["hotspot", "hot spot", "ഹോട്ട്സ്പോട്ട്"]),
+    ("data", "mobile data", ["mobile data", "cellular data", "data", "മൊബൈൽ ഡാറ്റ", "ഡാറ്റ"]),
+    ("dnd", "do not disturb", ["do not disturb", "dnd", "silent mode", "silent", "സൈലന്റ്"]),
+    ("location", "location", ["location", "gps", "ലൊക്കേഷൻ"]),
+    ("rotation", "auto rotate", ["auto rotate", "auto-rotate", "rotation", "റൊട്ടേഷൻ"]),
+    ("battery_saver", "battery saver", ["battery saver", "power saving", "ബാറ്ററി സേവർ"]),
+    ("nfc", "NFC", ["nfc"]),
+    ("dark_mode", "dark mode", ["dark mode", "dark theme", "ഡാർക്ക് മോഡ്"]),
+]
+CONFIRM_FEATURES = {"wifi", "bluetooth", "airplane", "data", "hotspot", "location"}
+
+KNOWN_APPS = {
+    "instagram": "com.instagram.android", "whatsapp": "com.whatsapp",
+    "telegram": "org.telegram.messenger", "telegram x": "org.thunderdog.challegram",
+    "facebook": "com.facebook.katana", "messenger": "com.facebook.orca",
+    "youtube": "com.google.android.youtube", "spotify": "com.spotify.music",
+    "snapchat": "com.snapchat.android", "twitter": "com.twitter.android",
+    "chrome": "com.android.chrome", "gmail": "com.google.android.gm",
+    "google maps": "com.google.android.apps.maps", "netflix": "com.netflix.mediaclient",
+    "amazon": "com.amazon.mShop.android.shopping", "flipkart": "com.flipkart.android",
+    "paytm": "net.one97.paytm", "phonepe": "com.phonepe.app",
+    "google pay": "com.google.android.apps.nbu.paisa.user", "hotstar": "in.startv.hotstar",
+    "prime video": "com.amazon.avod.thirdpartyclient", "mx player": "com.mxtech.videoplayer.ad",
+    "vlc": "org.videolan.vlc", "truecaller": "com.truecaller", "linkedin": "com.linkedin.android",
+    "reddit": "com.reddit.frontpage", "pinterest": "com.pinterest", "discord": "com.discord",
+    "zoom": "us.zoom.videomeetings", "google meet": "com.google.android.apps.tachyon",
+    "shazam": "com.shazam.android", "uber": "com.ubercab", "ola": "com.olacabs.customer",
+    "swiggy": "in.swiggy.android", "zomato": "com.application.zomato",
+}
+
+EN_NUM = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+          "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15,
+          "twenty": 20, "thirty": 30}
+ML_NUM = {"ഒന്ന്": 1, "രണ്ട്": 2, "മൂന്ന്": 3, "നാല്": 4, "അഞ്ച്": 5, "ആറ്": 6, "ഏഴ്": 7, "എട്ട്": 8,
+          "ഒമ്പത്": 9, "ഒൻപത്": 9, "പത്ത്": 10, "പതിനൊന്ന്": 11, "പന്ത്രണ്ട്": 12}
+ML_HALF = {"ഒന്നര": 1, "രണ്ടര": 2, "മൂന്നര": 3, "നാലര": 4, "അഞ്ചര": 5, "ആറര": 6, "ഏഴര": 7,
+           "എട്ടര": 8, "ഒമ്പതര": 9, "ഒൻപതര": 9, "പത്തര": 10, "പതിനൊന്നര": 11, "പന്ത്രണ്ടര": 12}
+AM_W = ["am", "a m", "morning", "രാവിലെ", "പുലർച്ചെ", "പുലർച്ച", "കാലത്ത്"]
+PM_W = ["pm", "p m", "evening", "night", "afternoon", "tonight", "വൈകുന്നേരം", "വൈകീട്ട്", "രാത്രി",
+        "ഉച്ച"]
+DAILY_W = ["every day", "everyday", "daily", "each day", "എല്ലാ ദിവസവും", "ദിവസവും"]
+
+T.update({
+    "typing_on": {"en": "Typing mode on. I'll type everything you say. Say stop typing to end.",
+                  "ml": "ടൈപ്പിംഗ് മോഡ് ഓൺ. നിങ്ങൾ പറയുന്നതെല്ലാം ഞാൻ ടൈപ്പ് ചെയ്യാം. നിർത്താൻ ടൈപ്പിംഗ് നിർത്തൂ എന്ന് പറയൂ."},
+    "typing_off": {"en": "Typing mode off.", "ml": "ടൈപ്പിംഗ് മോഡ് ഓഫ്."},
+    "no_textbox": {"en": "I couldn't find a text box. Tap one first, then say it again.",
+                   "ml": "ടെക്സ്റ്റ് ബോക്സ് കണ്ടില്ല. ആദ്യം ഒന്ന് ടാപ്പ് ചെയ്ത ശേഷം വീണ്ടും പറയൂ."},
+    "ask_time": {"en": "What time should I set the alarm for?", "ml": "എത്ര മണിക്കാണ് അലാറം വേണ്ടത്?"},
+    "ask_duration": {"en": "For how long? For example, ten minutes.", "ml": "എത്ര സമയത്തേക്ക്? ഉദാഹരണം, പത്ത് മിനിറ്റ്."},
+    "ask_install": {"en": "Which app should I install?", "ml": "ഏത് ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യണം?"},
+    "ask_search": {"en": "What should I search for?", "ml": "എന്താണ് തിരയേണ്ടത്?"},
+    "vol_ask": {"en": "Say volume up, volume down, mute or max.", "ml": "വോളിയം കൂട്ടൂ, കുറയ്ക്കൂ, മ്യൂട്ട് അല്ലെങ്കിൽ മാക്സ് എന്ന് പറയൂ."},
+    "already_installed": {"en": "{x} is already installed.", "ml": "{x} ഇതിനകം ഇൻസ്റ്റാൾ ചെയ്തിട്ടുണ്ട്."},
+    "no_target2": {"en": "I couldn't find {x} on this screen. I can see: {see}.",
+                   "ml": "ഈ സ്ക്രീനിൽ {x} കണ്ടില്ല. കാണുന്നത്: {see}."},
+})
+
+
+def _fmt_time(h, m):
+    suffix = "AM" if h < 12 else "PM"
+    h12 = h % 12 or 12
+    return "%d:%02d %s" % (h12, m, suffix)
+
+
+def _num_token(tok):
+    if tok.isdigit():
+        return int(tok)
+    if tok in EN_NUM:
+        return EN_NUM[tok]
+    return ML_NUM.get(tok)
+
+
+def _period(t):
+    if has_any(t, AM_W):
+        return "am"
+    if has_any(t, PM_W):
+        return "pm"
+    return None
+
+
+def _resolve_hour(h, m, period, t):
+    """12h -> 24h. Without am/pm choose the soonest future occurrence."""
+    if h > 23 or m > 59:
+        return None
+    if h > 12:
+        return h, m
+    if period == "am":
+        if "night" in t and 1 <= h <= 5:
+            return h, m
+        return (0 if h == 12 else h), m
+    if period == "pm":
+        return (12 if h == 12 else h + 12), m
+    now = time.localtime()
+    cands = [((0 if h == 12 else h), m), ((12 if h == 12 else h + 12), m)]
+    nowm = now.tm_hour * 60 + now.tm_min
+    best = min(cands, key=lambda c: (c[0] * 60 + c[1] - nowm) % 1440 or 1440)
+    return best
+
+
+def parse_time(t):
+    """Spoken time -> (hour24, minute) or None. t is normalised text."""
+    t = norm(t)
+    period = _period(t)
+    # ml halves: ആറര
+    for w, h in ML_HALF.items():
+        if w in t:
+            return _resolve_hour(h, 30, period, t)
+    m = re.search(r"(?<!\d)(\d{1,2})[ .:](\d{2})(?!\d)", t)
+    if m:
+        return _resolve_hour(int(m.group(1)), int(m.group(2)), period, t)
+    m = re.search(r"half past (\w+)", t)
+    if m and _num_token(m.group(1)) is not None:
+        return _resolve_hour(_num_token(m.group(1)), 30, period, t)
+    m = re.search(r"quarter past (\w+)", t)
+    if m and _num_token(m.group(1)) is not None:
+        return _resolve_hour(_num_token(m.group(1)), 15, period, t)
+    m = re.search(r"quarter to (\w+)", t)
+    if m and _num_token(m.group(1)) is not None:
+        h = _num_token(m.group(1)) - 1 or 12
+        return _resolve_hour(h, 45, period, t)
+    m = re.search(r"(?<!\d)(\w+) (fifteen|thirty|twenty|ten|five)(?!\w)", t)
+    if m and _num_token(m.group(1)) is not None and m.group(1) in EN_NUM:
+        return _resolve_hour(_num_token(m.group(1)), EN_NUM[m.group(2)], period, t)
+    m = re.search(r"(?<!\d)(\d{1,2})\s*(?:am|pm|a m|p m|o clock|oclock|മണി)", t)
+    if m:
+        return _resolve_hour(int(m.group(1)), 0, period, t)
+    for tok in t.split():
+        if tok in ML_NUM:
+            return _resolve_hour(ML_NUM[tok], 0, period, t)
+    m = re.search(r"(?:at|for|to)\s+(\w+)\s*(?:am|pm|a m|p m)?\s*$", t)
+    if m and _num_token(m.group(1)) is not None and _num_token(m.group(1)) <= 24:
+        return _resolve_hour(_num_token(m.group(1)), 0, period, t)
+    m = re.search(r"(?<!\d)(\d{1,2})(?!\d)", t)
+    if m and period:
+        return _resolve_hour(int(m.group(1)), 0, period, t)
+    return None
+
+
+def parse_duration(t):
+    """Seconds, or None."""
+    t = norm(t)
+    total = 0
+    found = False
+    if re.search(r"half an hour|അര മണിക്കൂർ", t):
+        total += 1800
+        found = True
+    elif re.search(r"(?<!\w)an hour(?!\w)|ഒരു മണിക്കൂർ", t):
+        total += 3600
+        found = True
+    for m in re.finditer(r"(\w+)\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?|മണിക്കൂർ|മിനിറ്റ്|സെക്കൻഡ്)", t):
+        n = _num_token(m.group(1))
+        if n is None:
+            continue
+        unit = m.group(2)
+        if unit.startswith(("hour", "hr")) or unit == "മണിക്കൂർ":
+            total += n * 3600
+        elif unit.startswith(("min", "മിനിറ്റ്")):
+            total += n * 60
+        else:
+            total += n
+        found = True
+    return total if found and total > 0 else None
+
+
+def _add_seconds_to_now(sec):
+    tm = time.localtime(time.time() + sec)
+    return tm.tm_hour, tm.tm_min
 
 
 def tr(key, lang, **kw):
@@ -404,8 +625,95 @@ def _advance():
             _S["wait"] = "app_name"
             return _say("ask_app", lang)
         return _open_app(s["target"], lang)
+    if intent == "alarm":
+        if "hour" not in s:
+            _S["wait"] = "alarm_time"
+            return _say("ask_time", lang)
+        return _finish_alarm(lang)
+    if intent == "timer":
+        if not s.get("seconds"):
+            _S["wait"] = "timer_len"
+            return _say("ask_duration", lang)
+        return _finish_timer(lang)
+    if intent == "install":
+        if not s.get("name"):
+            _S["wait"] = "install_name"
+            return _say("ask_install", lang)
+        return _finish_install(lang)
+    if intent == "search":
+        if not s.get("query"):
+            _S["wait"] = "search_q"
+            return _say("ask_search", lang)
+        return _finish_search(lang)
     reset()
     return _say("ok", lang)
+
+
+def _finish_alarm(lang):
+    s = _S["slots"]
+    h, m = s["hour"], s["minute"]
+    when = _fmt_time(h, m)
+    daily = s.get("repeat", False)
+    en = "Set an alarm for %s%s? I'll wake you up, greet you, and read your weather, messages and notifications." % (
+        when, " every day" if daily else "")
+    ml = "%s%s അലാറം സെറ്റ് ചെയ്യട്ടെ? ഞാൻ വിളിച്ചുണർത്തി കാലാവസ്ഥയും സന്ദേശങ്ങളും നോട്ടിഫിക്കേഷനുകളും പറയാം." % (
+        when, " എല്ലാ ദിവസവും" if daily else "")
+    act = {"kind": "alarm", "hour": h, "minute": m, "repeat": daily, "label": s.get("label", ""),
+           "ok_say": ("Alarm set for %s." % when) if lang == "en" else ("%s ന് അലാറം സെറ്റ് ചെയ്തു." % when),
+           "fail_say": "I couldn't set the alarm." if lang == "en" else "അലാറം സെറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല."}
+    return _confirm(act, en, ml, lang)
+
+
+def _finish_timer(lang):
+    sec = _S["slots"]["seconds"]
+    mins, secs = divmod(sec, 60)
+    hrs, mins = divmod(mins, 60)
+    parts = []
+    if hrs:
+        parts.append("%d hour%s" % (hrs, "" if hrs == 1 else "s"))
+    if mins:
+        parts.append("%d minute%s" % (mins, "" if mins == 1 else "s"))
+    if secs:
+        parts.append("%d second%s" % (secs, "" if secs == 1 else "s"))
+    label = " ".join(parts)
+    act = {"kind": "timer", "seconds": sec,
+           "ok_say": "Timer started." if lang == "en" else "ടൈമർ തുടങ്ങി.",
+           "fail_say": "I couldn't start the timer." if lang == "en" else "ടൈമർ തുടങ്ങാൻ കഴിഞ്ഞില്ല."}
+    return _confirm(act, "Start a timer for %s?" % label, "%s ടൈമർ തുടങ്ങട്ടെ?" % label, lang)
+
+
+def _finish_install(lang):
+    name = _S["slots"]["name"]
+    q = translit(name) if is_ml(name) else name
+    # already installed?
+    inst = rank(q, _ctx["apps"], key=lambda a: a.get("label", ""))
+    if inst and inst[0][0] >= 0.93:
+        label = inst[0][1]["label"]
+        reset()
+        return _say("already_installed", lang, x=label)
+    known = rank(q, list(KNOWN_APPS.items()), key=lambda kv: kv[0])
+    pkg, display = "", q.strip()
+    if known and known[0][0] >= 0.8:
+        display, pkg = known[0][1][0].title(), known[0][1][1]
+    act = {"kind": "install", "name": display, "package": pkg,
+           "ok_say": ("I pressed Install for %s on the Play Store." % display) if lang == "en"
+           else ("പ്ലേ സ്റ്റോറിൽ %s ഇൻസ്റ്റാൾ അമർത്തി." % display),
+           "fail_say": "I couldn't find the Install button. Please check the Play Store."
+           if lang == "en" else "ഇൻസ്റ്റാൾ ബട്ടൺ കണ്ടില്ല. പ്ലേ സ്റ്റോർ പരിശോധിക്കൂ."}
+    return _confirm(act, "Install %s from the Play Store?" % display,
+                    "പ്ലേ സ്റ്റോറിൽ നിന്ന് %s ഇൻസ്റ്റാൾ ചെയ്യട്ടെ?" % display, lang)
+
+
+def _finish_search(lang):
+    q = _S["slots"]["query"]
+    site = _S["slots"].get("site", "google")
+    act = {"kind": "web_search", "query": q, "site": site,
+           "ok_say": ("Searching %s for %s." % ("YouTube" if site == "youtube" else "Google", q)) if lang == "en"
+           else ("%s തിരയുന്നു." % q),
+           "fail_say": "I couldn't open the browser." if lang == "en" else "ബ്രൗസർ തുറക്കാൻ കഴിഞ്ഞില്ല.",
+           "lang": lang}
+    reset()
+    return _out("execute", act["ok_say"], lang, action=act)
 
 
 def _resolve_person(raw, lang, need, soft=False):
@@ -484,6 +792,17 @@ def handle(text):
         reset()
         return _out("end", tr("bye", "ml" if ml_now else lang), "ml" if ml_now else lang)
 
+    # --- typing (dictation) mode: everything you say is typed into the focused text box
+    if _S.get("typing") and not wait:
+        if has_any(t, TYPING_OFF):
+            _S["typing"] = False
+            return _say("typing_off", lang)
+        if has_any(t, ENTER_W):
+            return _simple_action({"kind": "ime_enter"}, "", lang)
+        if has_any(t, CLEAR_W):
+            return _simple_action({"kind": "clear_text"}, "", lang)
+        return _simple_action({"kind": "type", "text": raw.strip()}, "", lang, fail=tr("no_textbox", lang))
+
     # --- waiting for something specific
     if wait == "confirm":
         if _is_no(t):
@@ -549,6 +868,26 @@ def handle(text):
             if resp:
                 return resp
             return _apply_contact(contact, lang)
+        if wait == "alarm_time":
+            hm = parse_time(t)
+            if hm is None:
+                _S["wait"] = "alarm_time"
+                return _say("ask_time", lang)
+            s["hour"], s["minute"] = hm
+            return _advance()
+        if wait == "timer_len":
+            sec = parse_duration(t)
+            if sec is None:
+                _S["wait"] = "timer_len"
+                return _say("ask_duration", lang)
+            s["seconds"] = sec
+            return _advance()
+        if wait == "install_name":
+            s["name"] = _clean_name(t, INSTALL_W)
+            return _advance()
+        if wait == "search_q":
+            s["query"] = raw.strip()
+            return _advance()
         if wait == "click_target":
             s["target"] = _clean_name(t, CLICK_W)
             return _advance()
@@ -561,23 +900,60 @@ def handle(text):
 
 
 def _route(raw, t, lang):
+    rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
     # confirmations/cancels with nothing pending
-    if t in ("yes", "ok", "okay", "അതെ", "ശരി") or (_is_no(t) and len(t.split()) <= 2):
+    if t in ("yes", "ok", "okay", "അതെ", "ശരി") or (_is_no(t) and len(t.split()) <= 2 and not has_any(t, STOP_REC_W)):
         return _say("ok", lang)
 
     if has_any(t, REPEAT_W):
         return _out("say", _S["last_say"] or tr("ok", lang), lang)
     if has_any(t, HELP_W):
         return _say("help", lang)
+    if has_any(t, TYPING_ON):
+        _S["typing"] = True
+        return _say("typing_on", lang)
+    if has_any(t, TYPING_OFF):
+        _S["typing"] = False
+        return _say("typing_off", lang)
 
     is_email = has_any(t, EMAIL_W)
     is_call = has_any(t, CALL_W)
     is_send = has_any(t, SEND_W)
     is_wa = has_any(t, WA_W)
     is_tg = has_any(t, TG_W)
+    is_alarm = has_any(t, ALARM_W)
+    is_timer = has_any(t, TIMER_W)
+
+    # --- install from the Play Store
+    if has_any(t, INSTALL_W):
+        name = _clean_name(strip_words(t, ["from play store", "from the play store", "from google play",
+                                           "play store", "playstore", "app", "application", "ആപ്പ്",
+                                           "പ്ലേ സ്റ്റോർ", "പ്ലേസ്റ്റോർ"]), INSTALL_W)
+        return _begin("install", lang, **({"name": name} if name else {}))
 
     if is_email:
         return _parse_email(raw, t, lang)
+    if is_alarm and has_any(t, ALARM_LIST_W):
+        return _simple_action({"kind": "alarm_list"}, "", lang)
+    if is_alarm and has_any(t, ALARM_CLEAR_W):
+        act = {"kind": "alarm_clear", "lang": lang,
+               "ok_say": "All alarms cancelled." if lang == "en" else "എല്ലാ അലാറങ്ങളും റദ്ദാക്കി.",
+               "fail_say": "I couldn't cancel them." if lang == "en" else "റദ്ദാക്കാൻ കഴിഞ്ഞില്ല."}
+        return _confirm(act, "Cancel all Jerry alarms?", "ജെറിയുടെ എല്ലാ അലാറങ്ങളും റദ്ദാക്കട്ടെ?", lang)
+    if is_timer and not is_send:
+        return _begin("timer", lang, **({"seconds": parse_duration(t)} if parse_duration(t) else {}))
+    if is_alarm and not is_send:
+        slots = {}
+        hm = parse_time(t)
+        if hm is None:
+            sec = parse_duration(t)
+            if sec:
+                hm = _add_seconds_to_now(sec)
+        if hm is not None:
+            slots["hour"], slots["minute"] = hm
+        if has_any(t, DAILY_W):
+            slots["repeat"] = True
+        return _begin("alarm", lang, **slots)
     if is_call and not is_send and not is_wa and not is_tg:
         return _parse_call(raw, t, lang)
     if is_wa or is_tg or (is_send and not is_call and not has_any(t, OPEN_W)):
@@ -585,14 +961,80 @@ def _route(raw, t, lang):
     if is_call:
         return _parse_call(raw, t, lang)
 
+    # --- toggles and volume
+    feat = None
+    for key, disp, words in FEATURES:
+        if has_any(t, words):
+            feat = (key, disp)
+            break
+    wants_state = has_any(t, ON_W + OFF_W) or has_any(t, ["toggle", "switch"])
+    if feat and wants_state and len(t.split()) <= 8:
+        state = "off" if has_any(t, OFF_W) else ("on" if has_any(t, ON_W) else "toggle")
+        key, disp = feat
+        act = {"kind": "toggle", "feature": key, "state": state, "name": disp, "lang": lang,
+               "ok_say": "Done." if lang == "en" else "ശരി.",
+               "fail_say": "I couldn't change %s." % disp if lang == "en" else "%s മാറ്റാൻ കഴിഞ്ഞില്ല." % disp}
+        if key in CONFIRM_FEATURES:
+            word = {"on": "on", "off": "off", "toggle": "toggle"}[state]
+            return _confirm(act, "Turn %s %s?" % (disp, word) if state != "toggle" else "Toggle %s?" % disp,
+                            "%s %s ചെയ്യട്ടെ?" % (disp, {"on": "ഓൺ", "off": "ഓഫ്", "toggle": "മാറ്റം"}[state]), lang)
+        return _out("execute", "", lang, action=act)
+    if has_any(t, VOLUME_W):
+        if has_any(t, ["unmute", "അൺമ്യൂട്ട്"]):
+            d = "unmute"
+        elif has_any(t, ["mute", "silent", "മ്യൂട്ട്"]):
+            d = "mute"
+        elif has_any(t, ["max", "maximum", "full", "മാക്സ്"]):
+            d = "max"
+        elif has_any(t, ["down", "lower", "decrease", "reduce", "കുറയ്ക്ക", "കുറക്ക", "കുറ"]):
+            d = "down"
+        elif has_any(t, ["up", "increase", "raise", "louder", "കൂട്ട"]):
+            d = "up"
+        else:
+            return _say("vol_ask", lang)
+        return _simple_action({"kind": "volume", "dir": d}, "", lang)
+
+    # --- camera
+    if has_any(t, STOP_REC_W):
+        return _simple_action({"kind": "camera", "mode": "stop_video"}, "Stopping the recording." if lang == "en" else "റെക്കോർഡിംഗ് നിർത്തുന്നു.", lang)
+    if has_any(t, VIDEO_W):
+        return _simple_action({"kind": "camera", "mode": "video"}, "Recording video." if lang == "en" else "വീഡിയോ റെക്കോർഡ് ചെയ്യുന്നു.", lang)
+    if has_any(t, SWITCH_CAM_W):
+        return _simple_action({"kind": "camera", "mode": "switch"}, "", lang)
+    if has_any(t, SELFIE_W):
+        return _simple_action({"kind": "camera", "mode": "selfie"}, "Taking a selfie." if lang == "en" else "സെൽഫി എടുക്കുന്നു.", lang)
+    if has_any(t, PHOTO_W):
+        return _simple_action({"kind": "camera", "mode": "photo"}, "Taking a photo." if lang == "en" else "ഫോട്ടോ എടുക്കുന്നു.", lang)
+
+    # --- screen reading and taps
     if has_any(t, READ_W):
         return _out("screen", "", lang, op="read", target="")
+    if has_any(t, DOUBLE_W):
+        return _simple_action({"kind": "double_tap"}, "", lang)
     for op, words in OP_WORDS.items():
         if has_any(t, words) and len(t.split()) <= 7:
             return _begin(op, lang, target=_clean_name(strip_words(t, words)))
+
+    # --- typing / keyboard
+    if has_any(t, ENTER_W):
+        return _simple_action({"kind": "ime_enter"}, "", lang)
+    if has_any(t, CLEAR_W):
+        return _simple_action({"kind": "clear_text"}, "", lang)
+    if has_any(t, TYPE_W) and not has_any(t, CLICK_W):
+        m = re.match(r"(?is)^\s*(?:please\s+)?(?:type|write|dictate|enter text)\s+(.+?)\s*$", rawc)
+        text = m.group(1) if m else strip_words(rawc, TYPE_W + FILLER)
+        if text:
+            return _simple_action({"kind": "type", "text": text}, "", lang, fail=tr("no_textbox", lang))
+        _S["typing"] = True
+        return _say("typing_on", lang)
+
     if has_any(t, CLICK_W):
         return _begin("click", lang, target=_clean_name(t, CLICK_W))
 
+    if has_any(t, RECENTS_W):
+        return _simple_action({"kind": "global", "op": "recents"}, "", lang)
+    if has_any(t, NOTIF_PANEL_W):
+        return _simple_action({"kind": "global", "op": "notifications"}, "", lang)
     if has_any(t, BACK_W) and len(t.split()) <= 3:
         return _simple_action({"kind": "back"}, "Going back." if lang == "en" else "പിന്നോട്ട് പോകുന്നു.", lang)
     if has_any(t, HOME_W) and len(t.split()) <= 3:
@@ -605,6 +1047,14 @@ def _route(raw, t, lang):
     if has_any(t, OPEN_W):
         target = _clean_name(t, OPEN_W)
         return _begin("open", lang, target=target)
+
+    # --- Google / YouTube search
+    if has_any(t, SEARCH_W):
+        site = "youtube" if has_any(t, ["youtube", "യൂട്യൂബ്"]) else "google"
+        q = re.sub(r"(?i)\b(on|in)\s+(google|youtube)\b", " ", rawc)
+        q = strip_words(q, SEARCH_W + ["youtube", "യൂട്യൂബ്", "for", "about", "please", "jerry"] + FILLER)
+        q = re.sub(r"\s+", " ", q).strip()
+        return _begin("search", lang, site=site, **({"query": q} if q else {}))
 
     if has_any(t, WEATHER_W):
         return _out("weather", "", lang)
@@ -620,10 +1070,10 @@ def _route(raw, t, lang):
     return _say("sorry" if _S["misses"] == 1 else "sorry2", lang)
 
 
-def _simple_action(action, say, lang):
+def _simple_action(action, say, lang, fail=None):
     action["ok_say"] = say
     action["lang"] = lang
-    action["fail_say"] = "I couldn't do that." if lang == "en" else "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."
+    action["fail_say"] = fail or ("I couldn't do that." if lang == "en" else "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല.")
     return _out("execute", say, lang, action=action)
 
 
@@ -740,6 +1190,11 @@ def _label(n):
     return (n.get("t") or n.get("d") or "").strip()
 
 
+def _idwords(n):
+    """'row_feed_button_like' -> 'row feed button like' (used when a node has no text)."""
+    return (n.get("r") or "").replace("_", " ").replace("-", " ").strip()
+
+
 def _label_score(wanted, neg, label):
     lab = norm(label)
     if not lab:
@@ -780,21 +1235,40 @@ def handle_screen(op, target, nodes_json, app_label=""):
         neg = OPS[op]["neg"]
     if target:
         wanted.append(target)
-    best, best_s = None, 0.0
+    best, best_s, via_id = None, 0.0, False
     for n in nodes:
         lab = _label(n)
-        s = _label_score(wanted, neg, lab)
-        if s <= 0:
+        sc = _label_score(wanted, neg, lab) if lab else 0.0
+        by_id = False
+        iw = _idwords(n)
+        if iw:
+            sid = _label_score(wanted, neg, iw) * 0.85
+            if sid > sc:
+                sc, by_id = sid, True
+        if sc <= 0:
             continue
         if n.get("c"):
-            s += 0.05
-        if s > best_s:
-            best, best_s = n, s
+            sc += 0.05
+        if sc > best_s:
+            best, best_s, via_id = n, sc, by_id
     if not best or best_s < 0.6:
+        seen, see = set(), []
+        for n in nodes:
+            lab = _label(n)
+            if lab and n.get("c") and lab.lower() not in seen and len(lab) <= 40:
+                seen.add(lab.lower())
+                see.append(lab)
+            if len(see) >= 6:
+                break
         reset()
+        if see:
+            return _say("no_target2", lang, x=target or op, see=", ".join(see))
         return _say("no_target", lang, x=target or op)
     label = _label(best)
-    act = {"kind": "ui_click", "label": label, "op": op,
+    if not label or via_id:
+        label = label or ""
+    act = {"kind": "ui_click", "label": label or ("id:" + (best.get("r") or "")), "rid": best.get("r") or "",
+           "op": op,
            "ok_say": "Done." if lang == "en" else "ശരി, ചെയ്തു.",
            "fail_say": "I couldn't press it." if lang == "en" else "അത് അമർത്താൻ കഴിഞ്ഞില്ല.",
            "lang": lang}
@@ -802,12 +1276,13 @@ def handle_screen(op, target, nodes_json, app_label=""):
     verb_ml = {"like": "ലൈക്ക് ചെയ്യട്ടെ", "share": "ഷെയർ ചെയ്യട്ടെ", "subscribe": "സബ്സ്ക്രൈബ് ചെയ്യട്ടെ",
                "follow": "ഫോളോ ചെയ്യട്ടെ"}.get(op)
     if _cfg.get("confirm_screen", True):
+        shown = label or _idwords(best) or target or op
         if op == "click" or not verb_ml:
-            en = "Click %s?" % label
-            ml = "%s ക്ലിക്ക് ചെയ്യട്ടെ?" % label
+            en = "Click %s?" % shown
+            ml = "%s ക്ലിക്ക് ചെയ്യട്ടെ?" % shown
         else:
-            en = "%s? I found the button %s." % (verb_en, label)
-            ml = "%s? %s ബട്ടൺ കണ്ടു." % (verb_ml, label)
+            en = "%s? I found the button %s." % (verb_en, shown)
+            ml = "%s? %s ബട്ടൺ കണ്ടു." % (verb_ml, shown)
         _S["lang"] = lang
         return _confirm(act, en, ml, lang)
     reset()

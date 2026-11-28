@@ -71,6 +71,13 @@ object WeatherFetcher {
         Announcer.say(ctx, r.optString("say"), lang)
     }
 
+    /** Blocking: the weather sentence for the wake-up briefing (call from a background thread). */
+    fun reportText(ctx: Context, lang: String): String? {
+        val (lat, lon) = location(ctx)
+        val json = fetch(lat, lon) ?: return null
+        return Brain.weatherReport(json, lang)
+    }
+
     /** "What's the weather?" - runs on a background thread, [cb] gets the sentence to speak. */
     fun report(ctx: Context, lang: String, cb: (String) -> Unit) {
         Thread {
