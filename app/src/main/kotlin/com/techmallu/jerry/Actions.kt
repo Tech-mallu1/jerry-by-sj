@@ -39,7 +39,6 @@ object Actions {
     @Volatile private var noteLang: String = ""
     fun takeNoteLang(): String { val n = noteLang; noteLang = ""; return n }
     private var recorded: org.json.JSONArray? = null
-    private val GEMINI = listOf("com.google.android.apps.bard")
 
     private val TILES = mapOf(
         "wifi" to listOf("Wi-Fi", "WiFi", "Wi‑Fi", "WLAN"),
@@ -126,7 +125,6 @@ object Actions {
                     if (sk == null) done(false) else Skills.run(ctx, sk, done)
                 }
                 "skill_delete" -> done(Skills.remove(ctx, a.getString("name")))
-                "ask_gemini" -> askGemini(ctx, a, done)
                 "ime_enter" -> a11y(done) { done(it.imeEnter()) }
                 "clear_text" -> a11y(done) { done(it.clearText()) }
                 "alarm" -> done(JerryAlarms.add(ctx, a.getInt("hour"), a.getInt("minute"), a.optBoolean("repeat"), a.optString("label")))
@@ -403,14 +401,35 @@ object Actions {
 
     private fun playVideo(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
         val svc = JerryAccessibilityService.instance
-        val q = Uri.encode(a.getString("query"))
-        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$q"))
+        val query = a.getString("query")
         val yt = "com.google.android.youtube"
-        if (Apps.installed(ctx, yt)) i.setPackage(yt)
-        if (!start(ctx, i)) { done(false); return }
-        if (svc == null) { done(true); return }      // at least the results are open
-        // YouTube describes every result as "<title> - <length> - ... - play video"
-        svc.waitAndClick(listOf("play video"), setOf(yt), false, 14_000, 3_500, done)
+        val pkg = a.optString("pkg", yt).ifEmpty { yt }
+        val autoplay = a.optBoolean("autoplay", true)
+        if (pkg == yt) {
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query)))
+            if (Apps.installed(ctx, yt)) i.setPackage(yt)
+            if (!start(ctx, i)) { done(false); return }
+            if (svc == null) { done(true); return }      // at least the results are open
+            if (autoplay) svc.playFirstVideo(setOf(yt), 14_000, 3_500, done) else done(true)
+            return
+        }
+        // a YouTube-styled app (Meow Ultimate ...): open it and use its own search box
+        if (svc == null) { done(openApp(ctx, pkg)); return }
+        if (!openApp(ctx, pkg)) { done(false); return }
+        val pk = setOf(pkg)
+        ui.postDelayed({
+            svc.waitAndClick(listOf("Search", "id:search"), pk, false, 8_000, 0) { clicked ->
+                if (!clicked) { done(false); return@waitAndClick }
+                svc.awaitEditable(8_000) { has ->
+                    if (!has) { done(false); return@awaitEditable }
+                    svc.typeText(query, true)
+                    ui.postDelayed({
+                        svc.imeEnter()
+                        if (autoplay) svc.playFirstVideo(pk, 14_000, 3_000, done) else done(true)
+                    }, 700)
+                }
+            }
+        }, 2_500)
     }
 
     private fun colors(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
@@ -431,56 +450,5 @@ object Actions {
             Highlight.show(ctx, intArrayOf(cx - 130, cy - 130, cx + 130, cy + 130), 3_500)
             done(true)
         }
-    }
-
-    // ------------------------------------------------------------ Gemini
-    /** Open the Gemini app, type the question, send it, wait for the answer and read it out. */
-    private fun askGemini(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
-        val svc = JerryAccessibilityService.instance
-        val pkg = GEMINI.firstOrNull { Apps.installed(ctx, it) }
-        if (svc == null) { done(false); return }
-        if (pkg == null) {
-            note = tr(a, "The Gemini app isn't installed.", "ജെമിനി ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്തിട്ടില്ല.")
-            done(true); return
-        }
-        val q = a.getString("query")
-        if (!openApp(ctx, pkg)) { done(false); return }
-        svc.awaitEditable(14_000) { has ->
-            if (!has) { done(false); return@awaitEditable }
-            svc.typeText(q, true)
-            ui.postDelayed({
-                svc.sendTyped { _ -> pollAnswer(svc, q, 0, "", a, done) }
-            }, 700)
-        }
-    }
-
-    private fun pollAnswer(svc: JerryAccessibilityService, q: String, n: Int, prev: String, a: JSONObject, done: (Boolean) -> Unit) {
-        ui.postDelayed({
-            var answer = ""
-            try {
-                val arr = org.json.JSONArray(svc.snapshot()?.json ?: "[]")
-                val texts = ArrayList<String>()
-                var afterQ = -1
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    if (o.optBoolean("e")) continue
-                    val t = o.optString("t").ifEmpty { o.optString("d") }
-                    if (t.length < 25) continue
-                    if (afterQ < 0 && t.startsWith(q.take(20))) { afterQ = texts.size; continue }
-                    texts.add(t)
-                }
-                val from = if (afterQ >= 0) afterQ else 0
-                answer = texts.drop(from).take(4).joinToString(". ").take(700)
-            } catch (_: Exception) {}
-            val stable = answer.length > 40 && answer == prev
-            if ((stable && n >= 1) || n >= 9) {
-                if (answer.isBlank()) done(false)
-                else {
-                    note = answer
-                    noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(answer)) "ml" else "en"
-                    done(true)
-                }
-            } else pollAnswer(svc, q, n + 1, answer, a, done)
-        }, 3_000)
     }
 }

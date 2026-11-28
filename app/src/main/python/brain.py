@@ -540,7 +540,7 @@ def _app_key(pkg):
         return "telegram"
     if pkg == "com.google.android.gm":
         return "gmail"
-    if pkg == "com.google.android.youtube":
+    if pkg == "com.google.android.youtube" or "meow" in pkg.lower():
         return "youtube"
     return ""
 
@@ -555,6 +555,8 @@ def _try_open(target, lang):
     app = best[0][1]
     key = _app_key(app["pkg"])
     label = app["label"]
+    if "meow" in label.lower():
+        key = "youtube"
     follow = {
         "whatsapp": ("%s is open. What would you like to do? Chat, voice call, video call, or status?" % label,
                      "%s തുറന്നു. എന്താണ് ചെയ്യേണ്ടത്? ചാറ്റ്, വോയ്സ് കോൾ, വീഡിയോ കോൾ, അല്ലെങ്കിൽ സ്റ്റാറ്റസ്?" % label),
@@ -620,29 +622,38 @@ def _browse_next(nodes, lang):
     """Highlight the next unseen video on screen, scroll when none are left."""
     seen = _S.setdefault("browse_seen", [])
     cands = []
+    flagged = [n for n in nodes if n.get("v") and n.get("b")]
     screen_w = max([n["b"][2] for n in nodes if n.get("b")] or [1080])
-    for n in nodes:
-        lab = _label(n)
+    pool = flagged or nodes
+    for n in pool:
+        lab = (n.get("lb") or _label(n))
         b = n.get("b")
         if not lab or not b or n.get("e"):
             continue
         low = lab.lower()
         bw, bh = b[2] - b[0], b[3] - b[1]
-        # only wide (rectangular) videos: skip Shorts and other portrait-shaped cards
-        if bh <= 0 or bw / float(bh) < 1.15 or bw < screen_w * 0.5:
-            continue
         if "play short" in low or "shorts" in low or "short -" in low:
             continue
-        is_vid = "play video" in low or "watch video" in low
-        if not is_vid and not (n.get("c") and len(lab) >= 28):
+        if not flagged:
+            # no help from Jerry's eyes: guess from size and shape (wide cards only)
+            if bh <= 0 or bw / float(bh) < 1.15 or bw < screen_w * 0.5 or bh < 120:
+                continue
+            is_vid = "play video" in low or "watch video" in low or "go to channel" in low
+            if not is_vid and not (n.get("c") and len(lab) >= 28):
+                continue
+        else:
+            is_vid = True
+        if low in seen:
             continue
-        if low in seen or b[3] - b[1] < 120:
+        # a card that sits inside one already listed is the same video
+        if any(c[2]["b"][0] <= b[0] and c[2]["b"][1] <= b[1] and c[2]["b"][2] >= b[2] and c[2]["b"][3] >= b[3]
+               and c[2] is not n for c in cands):
             continue
         cands.append((0 if is_vid else 1, b[1], n))
     if cands:
         cands.sort(key=lambda c: (c[0], c[1]))
         n = cands[0][2]
-        lab = _label(n)
+        lab = n.get("lb") or _label(n)
         seen.append(lab.lower())
         _S["wait"] = "browse"
         _S["intent"] = "browse"
@@ -694,8 +705,6 @@ LEARN_DONE = ["done learning", "stop learning", "finished learning", "finish lea
 LEARN_CANCEL = ["cancel learning", "discard", "cancel", "never mind", "വേണ്ട"]
 SKILL_LIST_W = ["my skills", "list skills", "show skills", "what skills", "skills you know", "skill list"]
 SKILL_DEL_W = ["delete skill", "forget skill", "remove skill", "forget the skill", "delete the skill"]
-GEM_W = ["gemini", "ജെമിനി"]
-GEM_VERBS = ["ask", "tell", "use", "check", "question", "search", "query", "ചോദിക്ക"]
 
 
 def _is_send_now(t):
@@ -733,11 +742,20 @@ def _learn_reply(raw, t, lang):
     return _out("noop")      # ignore everything else while you are showing me
 
 
-def _gemini_query(raw):
-    q = re.sub(r"(?i)\b(ask|tell|use|check|search|question|query|please|jerry|hey|to|the)\b", " ", raw)
-    q = strip_words(q, GEM_W + GEM_VERBS + ["ജെറി"])
-    q = re.sub(r"(?i)\b(gemini)\b", " ", q)
-    return re.sub(r"\s+", " ", q).strip(" ,.?")
+
+
+def _split_app(q):
+    """'despacito on meow ultimate' -> ('despacito', pkg). Only apps in your phone count."""
+    m = re.search(r"(?i)^(.*?)\s+(?:on|in|from|using)\s+(.+?)\s*$", q)
+    if not m:
+        return q, ""
+    name = m.group(2)
+    if re.fullmatch(r"(?i)you\s*tube", name.strip()):
+        return m.group(1).strip(), "com.google.android.youtube"
+    best = rank(name, _ctx["apps"], key=lambda a: a.get("label", ""))
+    if best and best[0][0] >= 0.72:
+        return m.group(1).strip(), best[0][1]["pkg"]
+    return q, ""
 
 
 def tr(key, lang, **kw):
@@ -1245,10 +1263,6 @@ def handle(text):
                                             "ഘട്ടങ്ങൾ റെക്കോർഡ് ചെയ്തില്ല, അതിനാൽ സേവ് ചെയ്തില്ല."),
                                   ok=_txt(lang, "Saved. Say %s any time and I'll do it." % name,
                                           "സേവ് ചെയ്തു. %s എന്ന് പറഞ്ഞാൽ ഞാൻ ചെയ്യാം." % name))
-        if wait == "gemini_q":
-            return _simple_action({"kind": "ask_gemini", "query": raw.strip()},
-                                  _txt(lang, "Asking Gemini.", "ജെമിനിയോട് ചോദിക്കുന്നു."), lang,
-                                  fail=_txt(lang, "I couldn't get an answer from Gemini.", "ജെമിനിയിൽ നിന്ന് ഉത്തരം കിട്ടിയില്ല."))
         if wait == "alarm_time":
             hm = parse_time(t)
             if hm is None:
@@ -1313,7 +1327,7 @@ def _route(raw, t, lang):
         if text:
             return _simple_action({"kind": "type", "text": text, "send": send_after}, "", lang,
                                   fail=tr("no_textbox", lang))
-    # --- "send" after typing, learned skills, learning mode, Gemini
+    # --- "send" after typing, learned skills, learning mode
     if _is_send_now(t):
         return _simple_action({"kind": "send_typed"}, "", lang,
                               fail=_txt(lang, "I couldn't find the send button.", "സെൻഡ് ബട്ടൺ കണ്ടില്ല."))
@@ -1344,14 +1358,6 @@ def _route(raw, t, lang):
         if _cfg.get("confirm_screen", True):
             return _confirm(act, "Run the skill %s?" % sk["name"], "%s സ്കിൽ റൺ ചെയ്യട്ടെ?" % sk["name"], lang)
         return _out("execute", _txt(lang, "Running %s." % sk["name"], "%s ചെയ്യുന്നു." % sk["name"]), lang, action=act)
-    if has_any(t, GEM_W) and has_any(t, GEM_VERBS):
-        q = _gemini_query(rawc)
-        if not q:
-            _S["wait"], _S["intent"], _S["lang"] = "gemini_q", "gemini", lang
-            return _out("say", _txt(lang, "What should I ask Gemini?", "ജെമിനിയോട് എന്താണ് ചോദിക്കേണ്ടത്?"), lang)
-        return _simple_action({"kind": "ask_gemini", "query": q},
-                              _txt(lang, "Asking Gemini.", "ജെമിനിയോട് ചോദിക്കുന്നു."), lang,
-                              fail=_txt(lang, "I couldn't get an answer from Gemini.", "ജെമിനിയിൽ നിന്ന് ഉത്തരം കിട്ടിയില്ല."))
 
     # confirmations/cancels with nothing pending
     if t in ("yes", "ok", "okay", "അതെ", "ശരി") or (_is_no(t) and len(t.split()) <= 2 and not has_any(t, STOP_REC_W)):
@@ -1413,10 +1419,12 @@ def _route(raw, t, lang):
     if (mplay or yt_ml) and not _S.get("typing"):
         q = mplay.group(1) if mplay else strip_words(rawc, ["play", "പ്ലേ", "youtube", "യൂട്യൂബ്", "യൂട്യൂബിൽ",
                                                           "on", "in", "ചെയ്യൂ", "ചെയ്യ്"] + FILLER)
+        q, pkg = _split_app(q)
         q = re.sub(r"(?i)\s*\b(?:on|in|from|at)\s+(?:you\s*tube)\b.*$", "", q).strip()
-        if q and norm(q) not in PLAY_BARE and len(q.split()) >= 1 and not (mplay and not yt_ml and norm(q) in ("pause",)):
-            return _simple_action({"kind": "play_video", "query": q},
-                                  _txt(lang, "Playing %s on YouTube." % q, "%s യൂട്യൂബിൽ പ്ലേ ചെയ്യുന്നു." % q), lang,
+        if q and norm(q) not in PLAY_BARE and not (mplay and not yt_ml and norm(q) in ("pause",)):
+            return _simple_action({"kind": "play_video", "query": q, "pkg": pkg or "com.google.android.youtube",
+                                   "autoplay": True},
+                                  _txt(lang, "Playing %s." % q, "%s പ്ലേ ചെയ്യുന്നു." % q), lang,
                                   fail=_txt(lang, "I couldn't find the video.", "വീഡിയോ കണ്ടില്ല."))
 
     # --- voice / video call on WhatsApp by name
@@ -1556,6 +1564,12 @@ def _route(raw, t, lang):
 
     # --- Google / YouTube search
     if has_any(t, SEARCH_W):
+        q0 = strip_words(rawc, SEARCH_W + ["for", "please", "jerry"] + FILLER)
+        q1, pkg1 = _split_app(re.sub(r"\s+", " ", q0).strip())
+        if pkg1 and pkg1 != "com.google.android.youtube" and q1:
+            return _simple_action({"kind": "play_video", "query": q1, "pkg": pkg1, "autoplay": False},
+                                  _txt(lang, "Searching for %s." % q1, "%s തിരയുന്നു." % q1), lang,
+                                  fail=_txt(lang, "I couldn't search there.", "അവിടെ തിരയാൻ കഴിഞ്ഞില്ല."))
         site = "youtube" if has_any(t, ["youtube", "യൂട്യൂബ്"]) else "google"
         q = re.sub(r"(?i)\b(on|in)\s+(google|youtube)\b", " ", rawc)
         q = strip_words(q, SEARCH_W + ["youtube", "യൂട്യൂബ്", "for", "about", "please", "jerry"] + FILLER)
@@ -1574,8 +1588,8 @@ def _route(raw, t, lang):
 
     _S["misses"] += 1
     if _S["misses"] >= 2:
-        return _out("say", _txt(lang, "I don't know that yet. Say ask Gemini and your question, or say learning mode to teach me.",
-                                "അത് എനിക്ക് അറിയില്ല. ജെമിനിയോട് ചോദിക്കൂ എന്ന് പറയൂ, അല്ലെങ്കിൽ ലേണിംഗ് മോഡ് എന്ന് പറഞ്ഞ് പഠിപ്പിക്കൂ."), lang)
+        return _out("say", _txt(lang, "I don't know that yet. Say learning mode to teach me.",
+                                "അത് എനിക്ക് അറിയില്ല. ലേണിംഗ് മോഡ് എന്ന് പറഞ്ഞ് പഠിപ്പിക്കൂ."), lang)
     return _say("sorry", lang)
 
 
@@ -1729,7 +1743,7 @@ def _label_score(wanted, neg, label):
     return best
 
 
-def handle_screen(op, target, nodes_json, app_label=""):
+def handle_screen(op, target, nodes_json, app_label="", screen_ctx=""):
     lang = _S["lang"] if _S.get("intent") else ("ml" if is_ml(target) else "en")
     try:
         nodes = json.loads(nodes_json)
@@ -1742,6 +1756,12 @@ def handle_screen(op, target, nodes_json, app_label=""):
         if _S.get("intent") != "browse":
             _S["browse_seen"] = []
             _S["browse_scrolls"] = 0
+        if screen_ctx == "shorts" and _S.get("browse_backs", 0) < 2:
+            # Shorts is a vertical player, not a list: go back to the feed first
+            _S["browse_backs"] = _S.get("browse_backs", 0) + 1
+            _S["wait"], _S["intent"], _S["lang"] = "browse", "browse", lang
+            return _out("execute", "", lang, action={"kind": "back", "then": "browse", "lang": lang,
+                                                     "ok_say": "", "fail_say": ""})
         if not nodes:
             reset()
             return _say("no_screen", lang)

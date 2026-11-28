@@ -12,5 +12,6 @@ class JerryApp : Application() {
         // Start Python off the main thread so the app opens instantly.
         Thread { try { Brain.warmUp() } catch (_: Throwable) {} }.start()
         WeatherScheduler.apply(this)
+        ReminderScheduler.apply(this)
     }
 }

@@ -131,12 +131,15 @@ class MainActivity : AppCompatActivity() {
         val c3 = card(col, "Behaviour")
         switch(c3, "Ask before tapping on screen", Prefs.CONFIRM_SCREEN, true)
         switch(c3, "Silence the mic beeps", Prefs.SILENT_MIC, true)
+        switch(c3, "Own microphone, less pausing (Android 13+)", Prefs.OWN_MIC, true)
         switch(c3, "Keep videos playing while Jerry listens", Prefs.KEEP_MEDIA, true)
         switch(c3, "Announce incoming calls", Prefs.ANN_CALLS, true)
         switch(c3, "Announce messages", Prefs.ANN_MSGS, true)
         switch(c3, "…and read the message text", Prefs.ANN_PREVIEW, true)
         switch(c3, "Announce other notifications", Prefs.ANN_NOTIFS, false)
         switch(c3, "Weather alerts (rain, thunderstorm)", Prefs.ANN_WEATHER, true) { WeatherScheduler.apply(this) }
+        switch(c3, "Remind me to charge below 20%", Prefs.REM_BATTERY, true) { ReminderScheduler.apply(this) }
+        switch(c3, "Drink-water reminder every 4 hours", Prefs.REM_WATER, true) { ReminderScheduler.apply(this) }
         switch(c3, "Quiet hours 10 pm – 6 am (not calls)", Prefs.QUIET_HOURS, true)
 
         // alarms
@@ -197,10 +200,21 @@ class MainActivity : AppCompatActivity() {
         }
         cmdBox.setOnEditorActionListener { _, _, _ -> runTyped(); true }
         c5.addView(cmdBox, matchWrap())
-        val skillText = text("", 13f, color = C_SECONDARY)
+        val skillBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun showSkills() {
+            skillBox.removeAllViews()
             val l = Skills.all(this)
-            skillText.text = if (l.isEmpty()) "No skills yet." else l.joinToString("\n") { "• " + it.name + "  (" + it.steps.length() + " steps)" }
+            if (l.isEmpty()) { skillBox.addView(text("No skills yet.", 13f, color = C_SECONDARY), matchWrap()); return }
+            for (sk in l) {
+                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+                row.addView(text("• " + sk.name + "  (" + sk.steps.length() + " steps)", 13f, color = C_SECONDARY),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(text("Delete", 13f, color = C_PRIMARY).apply {
+                    setPadding(dp(14), dp(8), dp(14), dp(8))
+                    setOnClickListener { Skills.remove(this@MainActivity, sk.name); showSkills() }
+                })
+                skillBox.addView(row, matchWrap())
+            }
         }
         val runBtn = text("Run", 14f, color = C_PRIMARY).apply {
             gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button)
@@ -213,9 +227,9 @@ class MainActivity : AppCompatActivity() {
         val row5 = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
         row5.addView(runBtn); row5.addView(learnBtn)
         c5.addView(row5, matchWrap())
-        c5.addView(skillText, matchWrap())
+        c5.addView(skillBox, matchWrap())
         c5.addView(text("Teach: say or type \"learning mode\", do the steps on your phone, say \"done learning\", then give it a name. " +
-            "Later say or type that name and Jerry repeats the steps. Delete with \"delete skill <name>\".", 12f, color = C_SECONDARY)
+            "Later say or type that name and Jerry repeats the steps. Tap Delete to remove one, or say \"delete skill <name>\".", 12f, color = C_SECONDARY)
             .apply { setPadding(0, dp(6), 0, 0) }, matchWrap())
         checks.add { showSkills() }
 

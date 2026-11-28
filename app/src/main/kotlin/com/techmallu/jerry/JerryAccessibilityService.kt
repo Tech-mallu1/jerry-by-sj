@@ -89,7 +89,7 @@ class JerryAccessibilityService : AccessibilityService() {
     }
 
     // ------------------------------------------------------------ reading
-    class Snapshot(val pkg: String, val json: String)
+    class Snapshot(val pkg: String, val json: String, val ctx: String = "")
 
     /** Everything on screen as [{i,t,d,r,c,e}] for the Python brain. */
     fun snapshot(): Snapshot? {
@@ -101,9 +101,31 @@ class JerryAccessibilityService : AccessibilityService() {
                 arr = JSONArray()
                 walk(root, false, arr, 0, false, null)
             }
-            Snapshot(root.packageName?.toString() ?: "", arr.toString())
+            Snapshot(root.packageName?.toString() ?: "", arr.toString(), classify(arr))
         } finally {
             recycle(root)
+        }
+    }
+
+    /** Which YouTube-style screen is this: "watch" (player controls), "shorts" or "feed" (cards) or "". */
+    private fun classify(arr: JSONArray): String {
+        var watch = false; var shorts = 0; var cards = 0
+        val watchWords = listOf("pause video", "play video", "minimize", "enter fullscreen", "captions")
+        val shortWords = listOf("like this video", "dislike this video", "remix", "sound")
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val d = o.optString("d").lowercase()
+            val t = o.optString("t").lowercase()
+            if (o.optString("cl") == "SeekBar") watch = true
+            if (o.optBoolean("v")) cards++
+            if (d.isNotEmpty() && (d.length < 40) && watchWords.any { d == it || d.startsWith(it) } && !o.optBoolean("v")) watch = true
+            if (shortWords.any { d == it || d.startsWith(it) } || t == "shorts") shorts++
+        }
+        return when {
+            shorts >= 2 && cards == 0 -> "shorts"
+            cards > 0 -> "feed"
+            watch -> "watch"
+            else -> ""
         }
     }
 
@@ -131,7 +153,21 @@ class JerryAccessibilityService : AccessibilityService() {
         if (keep) {
             val o = JSONObject().put("i", out.length()).put("t", t.take(120)).put("d", d.take(160))
                 .put("r", r).put("c", clickable).put("e", n.isEditable)
+            val cls = (n.className?.toString() ?: "").substringAfterLast('.')
+            if (cls.isNotEmpty()) o.put("cl", cls)
             val dm = resources.displayMetrics
+            // a whole video card: big clickable ViewGroup/FrameLayout whose description reads like a video
+            if (n.isClickable && (cls == "ViewGroup" || cls == "FrameLayout" || cls == "ConstraintLayout") && d.length >= 12) {
+                val low = d.lowercase()
+                val rich = low.contains("go to channel") || low.contains("play video") ||
+                    Regex("\\d+\\s*(minute|second|hour)").containsMatchIn(low) || Regex("\\d\\s*views?").containsMatchIn(low)
+                val w = own.width(); val hFull = own.height()
+                val hVis = minOf(own.bottom, dm.heightPixels) - maxOf(own.top, 0)
+                if (rich && hFull > 0 && w >= dm.widthPixels * 0.55 && w.toFloat() / hFull >= 1.15f &&
+                    hVis >= hFull * 0.6 && !low.contains("shorts")) {
+                    o.put("v", true).put("lb", d.take(160))
+                }
+            }
             val l = rect.left.coerceAtLeast(0); val tp = rect.top.coerceAtLeast(0)
             val rr = rect.right.coerceAtMost(dm.widthPixels); val bb = rect.bottom.coerceAtMost(dm.heightPixels)
             if (rr > l && bb > tp) o.put("b", JSONArray().put(l).put(tp).put(rr).put(bb))
@@ -239,6 +275,46 @@ class JerryAccessibilityService : AccessibilityService() {
                     ok -> done(true)
                     SystemClock.uptimeMillis() - start > timeoutMs -> done(false)
                     else -> main.postDelayed(this, 350)
+                }
+            }
+        }
+        main.postDelayed(step, initialDelayMs)
+    }
+
+    /** Wait for video cards (or a "play video" label) in an allowed app, then open the first one. */
+    fun playFirstVideo(pkgs: Collection<String>?, timeoutMs: Long, initialDelayMs: Long, done: (Boolean) -> Unit) {
+        val start = SystemClock.uptimeMillis()
+        val step = object : Runnable {
+            override fun run() {
+                var ok = false
+                val snap = try { snapshot() } catch (_: Exception) { null }
+                if (snap != null && (pkgs == null || snap.pkg in pkgs)) {
+                    try {
+                        val arr = JSONArray(snap.json)
+                        var best: IntArray? = null
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            if (!o.optBoolean("v")) continue
+                            val b = o.optJSONArray("b") ?: continue
+                            val r = intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))
+                            if (best == null || r[1] < best[1]) best = r
+                        }
+                        if (best != null) ok = tapRect(best)
+                    } catch (_: Exception) {}
+                    if (!ok) {
+                        val root = targetRoot()
+                        if (root != null) {
+                            try {
+                                val n = find(root, "play video", false)
+                                if (n != null && clickNode(n)) ok = true
+                            } finally { recycle(root) }
+                        }
+                    }
+                }
+                when {
+                    ok -> done(true)
+                    SystemClock.uptimeMillis() - start > timeoutMs -> done(false)
+                    else -> main.postDelayed(this, 500)
                 }
             }
         }

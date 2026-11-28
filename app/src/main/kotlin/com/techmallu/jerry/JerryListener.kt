@@ -4,6 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.ParcelFileDescriptor
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
@@ -39,6 +45,63 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     private var netStreak = 0
     private var preferOffline = false
 
+    // ---- own microphone (Android 13+): Jerry records with VOICE_RECOGNITION (echo-cancelled, no audio focus
+    // request of its own) and streams it to the recognizer, so the recognizer doesn't open the mic itself.
+    private var feed: AudioRecord? = null
+    private var feedPfd: ParcelFileDescriptor? = null
+    private var feedThread: Thread? = null
+    @Volatile private var feedRun = false
+    private var feedFails = 0
+
+    private fun wantFeed() = Build.VERSION.SDK_INT >= 33 && feedFails < 2 &&
+        Prefs.flag(ctx, Prefs.OWN_MIC, true) &&
+        ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** Returns the read end of a pipe the recognizer can read from, or null (then the recognizer uses its own mic). */
+    private fun startFeed(): ParcelFileDescriptor? {
+        stopFeed()
+        if (!wantFeed()) return null
+        return try {
+            val rate = 16000
+            val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            if (min <= 0) return null
+            val ar = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, min * 4
+            )
+            if (ar.state != AudioRecord.STATE_INITIALIZED) { ar.release(); return null }
+            val pipe = ParcelFileDescriptor.createPipe()
+            val out = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
+            ar.startRecording()
+            feed = ar; feedPfd = pipe[0]; feedRun = true
+            feedThread = Thread {
+                val buf = ByteArray(min)
+                try {
+                    while (feedRun) {
+                        val n = ar.read(buf, 0, buf.size)
+                        if (n > 0) out.write(buf, 0, n) else if (n < 0) break
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    try { out.close() } catch (_: Exception) {}
+                }
+            }.also { it.isDaemon = true; it.start() }
+            pipe[0]
+        } catch (e: Throwable) {
+            stopFeed(); null
+        }
+    }
+
+    private fun stopFeed() {
+        feedRun = false
+        try { feed?.stop() } catch (_: Exception) {}
+        try { feed?.release() } catch (_: Exception) {}
+        feed = null
+        try { feedPfd?.close() } catch (_: Exception) {}
+        feedPfd = null
+        feedThread = null
+    }
+
     init {
         tagIdx = if (Prefs.str(ctx, Prefs.LAST_LANG, "ml") == "en") 1 else 0
     }
@@ -55,6 +118,7 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
         want = false
         main.removeCallbacksAndMessages(null)
         destroyRec()
+        stopFeed()
         guard.unmute()
     }
 
@@ -79,7 +143,16 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
                     it.setRecognitionListener(listener)
                     rec = it
                 }
-                r.startListening(buildIntent(tag()))
+                // a fresh recognizer session each time: the pipe is one-shot
+                val pfd = startFeed()
+                val intent = buildIntent(tag())
+                if (pfd != null) {
+                    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pfd)
+                    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                    intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000)
+                }
+                r.startListening(intent)
             } catch (e: Exception) {
                 destroyRec()
                 errorStreak++
@@ -108,6 +181,7 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     }
 
     private fun destroyRec() {
+        stopFeed()
         try { rec?.cancel() } catch (_: Exception) {}
         try { rec?.destroy() } catch (_: Exception) {}
         rec = null
@@ -129,7 +203,9 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
         override fun onResults(results: Bundle?) {
             val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull { it.isNotBlank() }
+            stopFeed()
             if (t == null) { retry(150); return }
+            feedFails = 0
             noMatchStreak = 0; errorStreak = 0; netStreak = 0
             Prefs.setStr(ctx, Prefs.LAST_LANG, if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(t)) "ml" else "en")
             tagIdx = if (Prefs.str(ctx, Prefs.LAST_LANG, "ml") == "en") 1 else 0
@@ -139,6 +215,10 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
 
         override fun onError(error: Int) {
             if (!want) return
+            // the recognizer refused our audio stream: after two of these use its own microphone again
+            if (feed != null && (error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_CLIENT ||
+                    error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)) feedFails++
+            stopFeed()
             when (error) {
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> retry(150)            // you were quiet: just keep listening
                 SpeechRecognizer.ERROR_NO_MATCH -> {                            // heard you, didn't understand

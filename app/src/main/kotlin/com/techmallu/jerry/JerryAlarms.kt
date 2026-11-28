@@ -155,6 +155,7 @@ class BootReceiver : BroadcastReceiver() {
         ) {
             JerryAlarms.rescheduleAll(ctx)
             WeatherScheduler.apply(ctx)
+            ReminderScheduler.apply(ctx)
         }
     }
 }

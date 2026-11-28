@@ -60,4 +60,12 @@ Xiaomi: enable Autostart, "pop-up windows in background" and no battery restrict
 - Saying just "Jerry" answers "Tell, Sai." (name set in the app).
 - "Show me videos" only picks wide (rectangular) videos, skipping Shorts and portrait cards.
 - Learning mode: say or type "learning mode", do the steps yourself, say "done learning", name the skill. Say or type that name later to replay it. Type commands in the app's "Type a command" box.
-- "Ask Gemini <question>": Jerry opens the Gemini app, types, sends, waits and reads the answer aloud.
+
+## v0.5
+- Skills list has a **Delete** button per skill (voice "delete skill <name>" still works).
+- Gemini removed.
+- Video detection rewritten: Jerry finds clickable video cards (ViewGroup/FrameLayout with a title/channel/views/duration description, wide, mostly visible), skips Shorts, and classifies the screen as watch / Shorts / feed. On Shorts, "show me videos" goes back to the feed first.
+- **Meow Ultimate** (any app whose package or name contains "meow") is treated as YouTube. "Play X on Meow Ultimate" / "search X on Meow Ultimate" opens the app, uses its Search box, and plays the first card.
+- Battery reminder below 20% (not while charging, repeats at most every 30 min) and a drink-water reminder every 4 hours (paused in quiet hours). Both have switches.
+- Not compiled here: the Kotlin was reviewed by eye only. Meow's real accessibility labels are unknown, so its search flow is a best guess.
+- Own microphone (Android 13+): Jerry records with VOICE_RECOGNITION and streams it to the speech recognizer, so the recognizer doesn't open the mic itself. Falls back to the normal mic after two failures. Switch in Behaviour. Whether it stops videos pausing depends on the phone's Google speech service.

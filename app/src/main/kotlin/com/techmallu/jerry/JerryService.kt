@@ -249,7 +249,7 @@ class JerryService : Service(), JerryListener.Callback {
         val snap = try { JerryAccessibilityService.instance?.snapshot() } catch (_: Exception) { null }
         val label = if (snap != null) Apps.label(this, snap.pkg) else ""
         brainExec.execute {
-            val out = Brain.handleScreen(op, target, snap?.json ?: "[]", label)
+            val out = Brain.handleScreen(op, target, snap?.json ?: "[]", label, snap?.ctx ?: "")
             main.post { dispatch(out) }
         }
     }
@@ -265,7 +265,7 @@ class JerryService : Service(), JerryListener.Callback {
         val needsScreenAccess = JerryAccessibilityService.instance == null && (
             kind in setOf("ui_click", "scroll", "back", "home", "double_tap", "global", "type", "ime_enter",
                 "clear_text", "install", "click_any", "tap_rect", "autoscroll", "colors", "wa_call", "send_typed",
-                "learn_start", "learn_stop", "run_skill", "ask_gemini") ||
+                "learn_start", "learn_stop", "run_skill") ||
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()

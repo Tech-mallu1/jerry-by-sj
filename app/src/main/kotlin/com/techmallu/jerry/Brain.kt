@@ -43,8 +43,8 @@ object Brain {
         fallback("Sorry, something went wrong.")
     }
 
-    fun handleScreen(op: String, target: String, nodesJson: String, appLabel: String): JSONObject = try {
-        JSONObject(module("brain").callAttr("handle_screen", op, target, nodesJson, appLabel).toString())
+    fun handleScreen(op: String, target: String, nodesJson: String, appLabel: String, screenCtx: String = ""): JSONObject = try {
+        JSONObject(module("brain").callAttr("handle_screen", op, target, nodesJson, appLabel, screenCtx).toString())
     } catch (e: Exception) {
         fallback("Sorry, I couldn't read the screen.")
     }

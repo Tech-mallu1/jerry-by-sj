@@ -117,6 +117,12 @@
             android:launchMode="singleInstance"
             android:screenOrientation="portrait" />
 
+        <receiver android:name=".BatteryLowReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BATTERY_LOW" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".AlarmReceiver"
             android:exported="false" />

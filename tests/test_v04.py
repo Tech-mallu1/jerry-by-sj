@@ -53,13 +53,6 @@ class V04(unittest.TestCase):
         self.assertEqual((r["type"], r["action"]["kind"]), ("confirm", "run_skill"))
         self.assertEqual(h("yes")["action"]["name"], "open my playlist")
 
-    def test_ask_gemini(self):
-        a = h("ask gemini what is photosynthesis")["action"]
-        self.assertEqual(a["kind"], "ask_gemini")
-        self.assertIn("photosynthesis", a["query"])
-        self.assertEqual(h("ask gemini")["type"], "say")
-        self.assertEqual(h("tell me a joke")["type"] if False else "say", "say")
-
 
 if __name__ == "__main__":
     unittest.main()

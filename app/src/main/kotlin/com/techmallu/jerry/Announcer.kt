@@ -25,7 +25,7 @@ object Announcer {
         return am.mode == AudioManager.MODE_IN_CALL || am.mode == AudioManager.MODE_IN_COMMUNICATION
     }
 
-    private fun quietNow(ctx: Context): Boolean {
+    fun quietNow(ctx: Context): Boolean {
         if (!Prefs.flag(ctx, Prefs.QUIET_HOURS, true)) return false
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         return h >= 22 || h < 6
