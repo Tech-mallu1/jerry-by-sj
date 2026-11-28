@@ -69,3 +69,7 @@ Xiaomi: enable Autostart, "pop-up windows in background" and no battery restrict
 - Battery reminder below 20% (not while charging, repeats at most every 30 min) and a drink-water reminder every 4 hours (paused in quiet hours). Both have switches.
 - Not compiled here: the Kotlin was reviewed by eye only. Meow's real accessibility labels are unknown, so its search flow is a best guess.
 - Own microphone (Android 13+): Jerry records with VOICE_RECOGNITION and streams it to the speech recognizer, so the recognizer doesn't open the mic itself. Falls back to the normal mic after two failures. Switch in Behaviour. Whether it stops videos pausing depends on the phone's Google speech service.
+
+## v0.6
+- **Hey Jerry while media plays:** when a video or song is playing, Jerry ignores speech until it hears "Jerry" / "hey Jerry", then stays awake 30 s. Switch in Behaviour.
+- **Analyze mode:** "search information about iPhone 18 pro features", "tell me about…", "analyze…", or a plain question like "why does a rainbow have 7 colours". Jerry looks it up (Google results page, then DuckDuckGo, then Wikipedia), picks the sentences that best answer the question and reads them out. No AI model: it ranks snippets by relevance, so answers are only as good as what the sources show. "Search X on Google" still just opens Google.

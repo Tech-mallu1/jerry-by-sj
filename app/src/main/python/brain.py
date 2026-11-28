@@ -224,6 +224,11 @@ ALARM_CLEAR_W = ["cancel alarm", "delete alarm", "remove alarm", "cancel all ala
                  "delete all alarms", "clear alarms", "cancel my alarm", "അലാറം റദ്ദാക്ക",
                  "അലാറം ഡിലീറ്റ്"]
 INSTALL_W = ["install", "download app", "get the app", "ഇൻസ്റ്റാൾ", "ഡൗൺലോഡ് ചെയ്യ"]
+ANALYZE_W = ["analyze", "analyse", "research", "find out", "investigate", "information about", "info about",
+             "information on", "details about", "tell me about", "learn about", "വിശകലനം", "വിവരങ്ങൾ", "അന്വേഷിച്ച്"]
+QUESTION_RE = re.compile(r"(?i)^(why|what|who|whom|when|where|how|which|is|are|does|do|did|can|could|should|will)\b")
+ASK_ML = ["എന്താണ്", "എന്തുകൊണ്ട്", "ആരാണ്", "എങ്ങനെ", "എപ്പോൾ", "എവിടെ"]
+
 SEARCH_W = ["google", "search for", "search", "look up", "ഗൂഗിൾ", "തിരയ", "സെർച്ച്"]
 DOUBLE_W = ["double tap", "double click", "double-tap", "ഡബിൾ ടാപ്പ്"]
 RECENTS_W = ["recent apps", "recents", "app switcher", "റീസെന്റ്"]
@@ -1562,6 +1567,12 @@ def _route(raw, t, lang):
         target = _clean_name(t, OPEN_W)
         return _begin("open", lang, target=target)
 
+    # --- analyze mode: research a topic and tell the answer
+    if has_any(t, ANALYZE_W) or (has_any(t, SEARCH_W) and re.search(
+            r"(?i)\b(information|info|details|features|specs|specifications|review|reviews|price|compare|"
+            r"vs|versus|why|what is|what are|who is|how does|how do)\b", raw)) and not has_any(t, ["youtube", "യൂട്യൂബ്"]):
+        return _analyze(raw, lang)
+
     # --- Google / YouTube search
     if has_any(t, SEARCH_W):
         q0 = strip_words(rawc, SEARCH_W + ["for", "please", "jerry"] + FILLER)
@@ -1586,11 +1597,35 @@ def _route(raw, t, lang):
     if t in {norm(x) for x in HELLO_W} or (len(t.split()) <= 2 and has_any(t, HELLO_W)):
         return _say("hello", lang)
 
+    # a plain question ("why does a rainbow have 7 colours") is answered from the web
+    if (QUESTION_RE.match(raw.strip()) and len(raw.split()) >= 3) or (has_any(t, ASK_ML) and len(raw.split()) >= 2):
+        return _analyze(raw, lang)
+
     _S["misses"] += 1
     if _S["misses"] >= 2:
         return _out("say", _txt(lang, "I don't know that yet. Say learning mode to teach me.",
                                 "അത് എനിക്ക് അറിയില്ല. ലേണിംഗ് മോഡ് എന്ന് പറഞ്ഞ് പഠിപ്പിക്കൂ."), lang)
     return _say("sorry", lang)
+
+
+
+def _analyze_query(raw):
+    q = re.sub(r"(?i)\b(hey\s+)?jerry\b", " ", raw)
+    q = re.sub(r"(?i)\b(go and|go|please|can you|could you|for me|and tell me|then tell me|and then tell me)\b", " ", q)
+    q = re.sub(r"(?i)\b(search|google|look up|analy[sz]e|research|find out|investigate|learn)\b", " ", q)
+    q = re.sub(r"(?i)\b(information|info|details)\s+(about|on|of)\b", " ", q)
+    q = re.sub(r"(?i)\btell me about\b", " ", q)
+    return re.sub(r"\s+", " ", q).strip(" ?.,")
+
+
+def _analyze(raw, lang):
+    q = _analyze_query(raw)
+    if len(q) < 2:
+        q = raw.strip()
+    return _simple_action({"kind": "analyze", "query": q},
+                          _txt(lang, "Let me look that up.", "ഒന്ന് തിരഞ്ഞു നോക്കട്ടെ."), lang,
+                          fail=_txt(lang, "I couldn't look that up. Is the internet on?",
+                                    "തിരയാൻ കഴിഞ്ഞില്ല. ഇന്റർനെറ്റ് ഉണ്ടോ?"))
 
 
 def _simple_action(action, say, lang, fail=None, ok=""):

@@ -17,6 +17,15 @@ object MediaGuard {
     private var running = false
     @Volatile private var lastEvent = 0L
     private var lastPlaying = 0L
+    @Volatile private var lastMedia = 0L
+
+    /** True while a video/song is playing, or was a moment ago (the listener itself can pause it). */
+    fun mediaActive(ctx: Context): Boolean {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val now = SystemClock.uptimeMillis()
+        if (am.isMusicActive && !Speaker.isSpeaking) lastMedia = now
+        return now - lastMedia < 8_000
+    }
     private var suppressUntil = 0L
     private var ctx: Context? = null
 
@@ -53,7 +62,7 @@ object MediaGuard {
         val now = SystemClock.uptimeMillis()
         val playing = am.isMusicActive
         if (playing) {
-            if (!Speaker.isSpeaking) lastPlaying = now          // Jerry's own voice doesn't count
+            if (!Speaker.isSpeaking) { lastPlaying = now; lastMedia = now }          // Jerry's own voice doesn't count
             return
         }
         if (Speaker.isSpeaking) return

@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity() {
         val c3 = card(col, "Behaviour")
         switch(c3, "Ask before tapping on screen", Prefs.CONFIRM_SCREEN, true)
         switch(c3, "Silence the mic beeps", Prefs.SILENT_MIC, true)
+        switch(c3, "While a video plays, wait for \"hey Jerry\"", Prefs.MEDIA_WAKE, true)
         switch(c3, "Own microphone, less pausing (Android 13+)", Prefs.OWN_MIC, true)
         switch(c3, "Keep videos playing while Jerry listens", Prefs.KEEP_MEDIA, true)
         switch(c3, "Announce incoming calls", Prefs.ANN_CALLS, true)

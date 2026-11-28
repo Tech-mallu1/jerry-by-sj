@@ -168,7 +168,7 @@ class JerryService : Service(), JerryListener.Callback {
                 val lang = Announcer.pickLang(this)
                 val typed = pendingText
                 pendingText = null
-                if (typed != null) { busy = false; onFinal(typed) }
+                if (typed != null) { busy = false; process(typed) }
                 else speakThen(if (lang == "ml") "കേൾക്കുന്നുണ്ട്." else "Listening.", lang) { listen() }
                 main.postDelayed(idleCheck, 15_000)
             }
@@ -210,8 +210,23 @@ class JerryService : Service(), JerryListener.Callback {
     override fun onPartial(text: String) = JerryBus.heard(text)
     override fun onLevel(level: Float) { JerryBus.level = level }
 
+    @Volatile private var awakeUntil = 0L
+
+    /** While a video or song plays, Jerry ignores everything until it hears "hey Jerry". */
     override fun onFinal(text: String) {
         if (!active) return
+        val now = SystemClock.uptimeMillis()
+        if (Prefs.flag(this, Prefs.MEDIA_WAKE, true) && MediaGuard.mediaActive(this) && now > awakeUntil) {
+            val woke = Regex("(?i)\\bjerry\\b|ജെറി").containsMatchIn(text)
+            if (!woke) { listen(); return }            // not for Jerry: keep quietly listening
+        }
+        awakeUntil = now + 30_000                      // after "hey Jerry" the chat stays open for 30 s
+        process(text)
+    }
+
+    private fun process(text: String) {
+        if (!active) return
+        awakeUntil = SystemClock.uptimeMillis() + 30_000
         busy = true
         lastActivity = SystemClock.uptimeMillis()
         JerryBus.commit(text)

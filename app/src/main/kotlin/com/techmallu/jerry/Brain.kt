@@ -49,6 +49,13 @@ object Brain {
         fallback("Sorry, I couldn't read the screen.")
     }
 
+    /** Web research (runs Python, which uses the network: call off the main thread). Returns {ok, say, lang}. */
+    fun analyze(query: String, lang: String): JSONObject = try {
+        JSONObject(module("analyze").callAttr("run", query, lang).toString())
+    } catch (e: Throwable) {
+        JSONObject().put("ok", false).put("say", "I couldn't look that up.").put("lang", "en")
+    }
+
     fun weatherReport(json: String, lang: String): String = try {
         JSONObject(module("weather").callAttr("report", json, lang).toString()).optString("say")
     } catch (e: Exception) {

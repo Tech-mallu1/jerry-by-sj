@@ -17,6 +17,7 @@ object Prefs {
     const val REM_BATTERY = "rem_battery"       // remind to charge below 20%
     const val REM_WATER = "rem_water"           // drink-water reminder every 4 hours
     const val OWN_MIC = "own_mic"               // Jerry records the mic itself (Android 13+), keeps media playing
+    const val MEDIA_WAKE = "media_wake"         // while media plays, only react after "hey Jerry"
     const val SILENT_MIC = "silent_mic"         // mute system beeps while listening
 
     private fun sp(c: Context) =

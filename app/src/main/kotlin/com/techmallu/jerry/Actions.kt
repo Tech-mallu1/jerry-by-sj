@@ -144,6 +144,12 @@ object Actions {
                 }
                 "wa_call" -> waCall(ctx, a, done)
                 "play_video" -> playVideo(ctx, a, done)
+                "analyze" -> Thread {
+                    val r = Brain.analyze(a.getString("query"), a.optString("lang", "en"))
+                    note = r.optString("say")
+                    noteLang = r.optString("lang", "en")
+                    done(r.optBoolean("ok"))
+                }.start()
                 "highlight" -> {
                     val b = a.getJSONArray("b")
                     done(Highlight.show(ctx, intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))))
