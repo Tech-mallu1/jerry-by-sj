@@ -25,8 +25,12 @@ object Brain {
 
     fun reset() { module("brain").callAttr("reset_all") }
 
-    fun configure(confirmScreen: Boolean) {
-        module("brain").callAttr("configure", JSONObject().put("confirm_screen", confirmScreen).toString())
+    fun configure(confirmScreen: Boolean, name: String = "Sai") {
+        module("brain").callAttr("configure", JSONObject().put("confirm_screen", confirmScreen).put("name", name).toString())
+    }
+
+    fun setSkills(json: String) {
+        module("brain").callAttr("set_skills", json)
     }
 
     fun setContext(contactsJson: String, appsJson: String) {

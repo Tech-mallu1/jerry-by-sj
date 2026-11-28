@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity() {
         val c3 = card(col, "Behaviour")
         switch(c3, "Ask before tapping on screen", Prefs.CONFIRM_SCREEN, true)
         switch(c3, "Silence the mic beeps", Prefs.SILENT_MIC, true)
+        switch(c3, "Keep videos playing while Jerry listens", Prefs.KEEP_MEDIA, true)
         switch(c3, "Announce incoming calls", Prefs.ANN_CALLS, true)
         switch(c3, "Announce messages", Prefs.ANN_MSGS, true)
         switch(c3, "…and read the message text", Prefs.ANN_PREVIEW, true)
@@ -181,6 +182,42 @@ class MainActivity : AppCompatActivity() {
             "Xiaomi/MIUI: allow Autostart and 'Display pop-up windows while running in background' for Jerry.", 12f, color = C_SECONDARY)
             .apply { setPadding(0, dp(6), 0, 0) }, matchWrap())
         checks.add { showAlarms() }
+
+        // typed commands + learned skills
+        val c5 = card(col, "Type a command / Teach Jerry")
+        val cmdBox = EditText(this).apply {
+            hint = "Type a command, e.g. open youtube"
+            setTextColor(C_PRIMARY); setHintTextColor(C_SECONDARY); textSize = 14f
+            isSingleLine = true
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+        }
+        fun runTyped() {
+            val t = cmdBox.text.toString().trim()
+            if (t.isNotEmpty()) { JerryService.runText(this, t); cmdBox.setText("") }
+        }
+        cmdBox.setOnEditorActionListener { _, _, _ -> runTyped(); true }
+        c5.addView(cmdBox, matchWrap())
+        val skillText = text("", 13f, color = C_SECONDARY)
+        fun showSkills() {
+            val l = Skills.all(this)
+            skillText.text = if (l.isEmpty()) "No skills yet." else l.joinToString("\n") { "• " + it.name + "  (" + it.steps.length() + " steps)" }
+        }
+        val runBtn = text("Run", 14f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button)
+            setPadding(dp(16), dp(9), dp(16), dp(9)); setOnClickListener { runTyped() }
+        }
+        val learnBtn = text("Start learning", 14f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setPadding(dp(16), dp(9), dp(16), dp(9))
+            setOnClickListener { JerryService.runText(this@MainActivity, "learning mode") }
+        }
+        val row5 = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
+        row5.addView(runBtn); row5.addView(learnBtn)
+        c5.addView(row5, matchWrap())
+        c5.addView(skillText, matchWrap())
+        c5.addView(text("Teach: say or type \"learning mode\", do the steps on your phone, say \"done learning\", then give it a name. " +
+            "Later say or type that name and Jerry repeats the steps. Delete with \"delete skill <name>\".", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, dp(6), 0, 0) }, matchWrap())
+        checks.add { showSkills() }
 
         col.addView(text("Jerry always asks you to confirm before it sends, calls or taps. " +
             "Say yes / അതെ to go ahead, no / വേണ്ട to cancel.", 12f, color = C_SECONDARY).apply { setPadding(dp(4), dp(14), dp(4), 0) }, matchWrap())

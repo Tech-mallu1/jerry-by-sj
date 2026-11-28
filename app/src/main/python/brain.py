@@ -16,7 +16,8 @@ from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
                         strip_words, translit)
 
 # ---------------------------------------------------------------- state
-_cfg = {"confirm_screen": True}
+_cfg = {"confirm_screen": True, "name": "Sai"}
+_skills = []
 _ctx = {"contacts": [], "apps": []}
 _S = {}
 
@@ -25,9 +26,10 @@ def reset():
     """End the current flow (typing mode survives; use reset_all for a new session)."""
     typing = _S.get("typing", False)
     auto = _S.get("autoscroll")
+    learning = _S.get("learning", False)
     _S.clear()
     _S.update(wait=None, intent=None, slots={}, pending=None, lang="en",
-              misses=0, last_say="", cands=[], typing=typing, autoscroll=auto)
+              misses=0, last_say="", cands=[], typing=typing, autoscroll=auto, learning=learning)
     return "ok"
 
 
@@ -36,6 +38,7 @@ def reset_all():
     reset()
     _S["typing"] = False
     _S["autoscroll"] = None
+    _S["learning"] = False
     return "ok"
 
 
@@ -47,6 +50,15 @@ def configure(cfg_json):
         _cfg.update(json.loads(cfg_json))
     except Exception:
         pass
+    return "ok"
+
+
+def set_skills(skills_json):
+    """skills: [{name, steps}] the user taught Jerry in learning mode."""
+    try:
+        _skills[:] = json.loads(skills_json)
+    except Exception:
+        _skills[:] = []
     return "ok"
 
 
@@ -608,12 +620,19 @@ def _browse_next(nodes, lang):
     """Highlight the next unseen video on screen, scroll when none are left."""
     seen = _S.setdefault("browse_seen", [])
     cands = []
+    screen_w = max([n["b"][2] for n in nodes if n.get("b")] or [1080])
     for n in nodes:
         lab = _label(n)
         b = n.get("b")
         if not lab or not b or n.get("e"):
             continue
         low = lab.lower()
+        bw, bh = b[2] - b[0], b[3] - b[1]
+        # only wide (rectangular) videos: skip Shorts and other portrait-shaped cards
+        if bh <= 0 or bw / float(bh) < 1.15 or bw < screen_w * 0.5:
+            continue
+        if "play short" in low or "shorts" in low or "short -" in low:
+            continue
         is_vid = "play video" in low or "watch video" in low
         if not is_vid and not (n.get("c") and len(lab) >= 28):
             continue
@@ -663,6 +682,62 @@ def _browse_reply(raw, t, lang):
         return _out("screen", "", lang, op="browse", target="")
     _S["wait"] = "browse"
     return _out("say", _txt(lang, "Say play, or move down.", "പ്ലേ എന്നോ, താഴേക്ക് എന്നോ പറയൂ."), lang, keep=True)
+
+
+# ================================================================ v0.4
+SEND_NOW = ["send", "send it", "send this", "send now", "send message", "send the message", "press send",
+            "click send", "hit send", "tap send", "അയക്കൂ", "അയക്ക്", "അയക്കുക", "സെൻഡ്", "സെൻഡ് ചെയ്യൂ"]
+LEARN_ON = ["learn mode", "learning mode", "start learning", "let me teach you", "i will teach you",
+            "i'll teach you", "teach you", "teach mode", "teaching mode", "പഠിപ്പിക്കാം", "ലേണിംഗ് മോഡ്"]
+LEARN_DONE = ["done learning", "stop learning", "finished learning", "finish learning", "end learning",
+              "save skill", "i am done", "i'm done", "done", "finished", "that's it", "കഴിഞ്ഞു", "പഠിച്ചു"]
+LEARN_CANCEL = ["cancel learning", "discard", "cancel", "never mind", "വേണ്ട"]
+SKILL_LIST_W = ["my skills", "list skills", "show skills", "what skills", "skills you know", "skill list"]
+SKILL_DEL_W = ["delete skill", "forget skill", "remove skill", "forget the skill", "delete the skill"]
+GEM_W = ["gemini", "ജെമിനി"]
+GEM_VERBS = ["ask", "tell", "use", "check", "question", "search", "query", "ചോദിക്ക"]
+
+
+def _is_send_now(t):
+    return t in {norm(x) for x in SEND_NOW}
+
+
+def _match_skill(t):
+    if not _skills:
+        return None
+    core = strip_words(t, ["run", "do", "execute", "start", "play", "skill", "the", "please", "jerry", "ജെറി"]).strip()
+    best, best_s = None, 0.0
+    for sk in _skills:
+        ph = norm(sk.get("name", ""))
+        if not ph:
+            continue
+        for cand in (t, core):
+            if not cand:
+                continue
+            sc = 1.0 if cand == ph else score(cand, sk["name"])
+            if sc > best_s:
+                best, best_s = sk, sc
+    return best if best_s >= 0.88 else None
+
+
+def _learn_reply(raw, t, lang):
+    if has_any(t, LEARN_CANCEL):
+        _S["learning"] = False
+        return _simple_action({"kind": "learn_cancel"}, _txt(lang, "Okay, I forgot that.", "ശരി, അത് ഒഴിവാക്കി."), lang)
+    if has_any(t, LEARN_DONE):
+        _S["learning"] = False
+        _S["wait"] = "skill_name"
+        _S["intent"] = "skill"
+        _S["lang"] = lang
+        return _simple_action({"kind": "learn_stop"}, "", lang)
+    return _out("noop")      # ignore everything else while you are showing me
+
+
+def _gemini_query(raw):
+    q = re.sub(r"(?i)\b(ask|tell|use|check|search|question|query|please|jerry|hey|to|the)\b", " ", raw)
+    q = strip_words(q, GEM_W + GEM_VERBS + ["ജെറി"])
+    q = re.sub(r"(?i)\b(gemini)\b", " ", q)
+    return re.sub(r"\s+", " ", q).strip(" ,.?")
 
 
 def tr(key, lang, **kw):
@@ -1058,6 +1133,10 @@ def handle(text):
     raw = text or ""
     t = _strip_wake(norm(raw))
     if not t:
+        if re.search(r"(?i)\bjerry\b|ജെറി", raw):
+            name = _cfg.get("name") or "Sai"
+            lang0 = "ml" if is_ml(raw) else "en"
+            return _out("say", "പറയൂ, %s." % name if lang0 == "ml" else "Tell, %s." % name, lang0)
         return _out("noop")
     ml_now = is_ml(raw)
     lang = "ml" if ml_now else "en"
@@ -1070,8 +1149,15 @@ def handle(text):
         reset()
         return _out("end", tr("bye", "ml" if ml_now else lang), "ml" if ml_now else lang)
 
+    # --- learning mode: Jerry only watches until you say "done learning"
+    if _S.get("learning") and not wait:
+        return _learn_reply(raw, t, lang)
+
     # --- typing (dictation) mode: everything you say is typed into the focused text box
     if _S.get("typing") and not wait:
+        if _is_send_now(t):
+            return _simple_action({"kind": "send_typed"}, "", lang,
+                                  fail=_txt(lang, "I couldn't find the send button.", "സെൻഡ് ബട്ടൺ കണ്ടില്ല."))
         if has_any(t, TYPING_OFF):
             _S["typing"] = False
             return _say("typing_off", lang)
@@ -1151,6 +1237,18 @@ def handle(text):
             if resp:
                 return resp
             return _apply_contact(contact, lang)
+        if wait == "skill_name":
+            name = raw.strip()
+            reset()
+            return _simple_action({"kind": "learn_save", "name": name}, "", lang,
+                                  fail=_txt(lang, "I didn't record any steps, so nothing was saved.",
+                                            "ഘട്ടങ്ങൾ റെക്കോർഡ് ചെയ്തില്ല, അതിനാൽ സേവ് ചെയ്തില്ല."),
+                                  ok=_txt(lang, "Saved. Say %s any time and I'll do it." % name,
+                                          "സേവ് ചെയ്തു. %s എന്ന് പറഞ്ഞാൽ ഞാൻ ചെയ്യാം." % name))
+        if wait == "gemini_q":
+            return _simple_action({"kind": "ask_gemini", "query": raw.strip()},
+                                  _txt(lang, "Asking Gemini.", "ജെമിനിയോട് ചോദിക്കുന്നു."), lang,
+                                  fail=_txt(lang, "I couldn't get an answer from Gemini.", "ജെമിനിയിൽ നിന്ന് ഉത്തരം കിട്ടിയില്ല."))
         if wait == "alarm_time":
             hm = parse_time(t)
             if hm is None:
@@ -1204,6 +1302,56 @@ def _route(raw, t, lang):
         return _simple_action({"kind": "autoscroll", "dir": d, "speed": sp},
                               _txt(lang, "Scrolling %s %s. Say stop to stop." % (dn[0], names[0]),
                                    "%s %s സ്ക്രോൾ ചെയ്യുന്നു. നിർത്താൻ സ്റ്റോപ്പ് എന്ന് പറയൂ." % (dn[1], names[1])), lang)
+
+    # --- "type hello and send"
+    mt = re.match(r"(?is)^\s*(?:please\s+)?(?:type|dictate)\s+(.+?)\s*$", rawc)
+    if mt and not _S.get("wait"):
+        text, send_after = mt.group(1).strip(), False
+        ms = re.search(r"(?is)^(.*?)[\s,]+(?:and|then)\s+(?:send|press send|send it)\s*$", text)
+        if ms:
+            text, send_after = ms.group(1).strip(), True
+        if text:
+            return _simple_action({"kind": "type", "text": text, "send": send_after}, "", lang,
+                                  fail=tr("no_textbox", lang))
+    # --- "send" after typing, learned skills, learning mode, Gemini
+    if _is_send_now(t):
+        return _simple_action({"kind": "send_typed"}, "", lang,
+                              fail=_txt(lang, "I couldn't find the send button.", "സെൻഡ് ബട്ടൺ കണ്ടില്ല."))
+    if has_any(t, LEARN_ON):
+        _S["learning"] = True
+        name = _cfg.get("name") or "Sai"
+        return _simple_action({"kind": "learn_start"}, _txt(
+            lang, "Okay %s, show me. Do the steps on your phone, then say done learning." % name,
+            "ശരി %s, കാണിച്ചു തരൂ. ഫോണിൽ ചെയ്തു കാണിച്ച ശേഷം ഡൺ ലേണിംഗ് എന്ന് പറയൂ." % name), lang)
+    if has_any(t, SKILL_LIST_W):
+        names = ", ".join(sk["name"] for sk in _skills) if _skills else ""
+        return _out("say", (_txt(lang, "I know: %s." % names, "ഞാൻ പഠിച്ചത്: %s." % names) if names else
+                            _txt(lang, "I haven't learned any skills yet. Say learning mode.",
+                                 "ഞാൻ ഇതുവരെ ഒന്നും പഠിച്ചിട്ടില്ല. ലേണിംഗ് മോഡ് എന്ന് പറയൂ.")), lang)
+    if has_any(t, SKILL_DEL_W):
+        target = strip_words(t, SKILL_DEL_W + ["skill", "the", "please"]).strip()
+        for sk in _skills:
+            if target and score(target, sk["name"]) >= 0.8:
+                act = {"kind": "skill_delete", "name": sk["name"], "lang": lang,
+                       "ok_say": _txt(lang, "Deleted.", "ഡിലീറ്റ് ചെയ്തു."), "fail_say": _txt(lang, "I couldn't delete it.", "ഡിലീറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല.")}
+                return _confirm(act, "Delete the skill %s?" % sk["name"], "%s സ്കിൽ ഡിലീറ്റ് ചെയ്യട്ടെ?" % sk["name"], lang)
+        return _out("say", _txt(lang, "I couldn't find that skill.", "ആ സ്കിൽ കണ്ടില്ല."), lang)
+    sk = _match_skill(t)
+    if sk:
+        act = {"kind": "run_skill", "name": sk["name"], "lang": lang,
+               "ok_say": _txt(lang, "Done.", "ചെയ്തു."),
+               "fail_say": _txt(lang, "I couldn't finish that skill.", "ആ സ്കിൽ പൂർത്തിയാക്കാൻ കഴിഞ്ഞില്ല.")}
+        if _cfg.get("confirm_screen", True):
+            return _confirm(act, "Run the skill %s?" % sk["name"], "%s സ്കിൽ റൺ ചെയ്യട്ടെ?" % sk["name"], lang)
+        return _out("execute", _txt(lang, "Running %s." % sk["name"], "%s ചെയ്യുന്നു." % sk["name"]), lang, action=act)
+    if has_any(t, GEM_W) and has_any(t, GEM_VERBS):
+        q = _gemini_query(rawc)
+        if not q:
+            _S["wait"], _S["intent"], _S["lang"] = "gemini_q", "gemini", lang
+            return _out("say", _txt(lang, "What should I ask Gemini?", "ജെമിനിയോട് എന്താണ് ചോദിക്കേണ്ടത്?"), lang)
+        return _simple_action({"kind": "ask_gemini", "query": q},
+                              _txt(lang, "Asking Gemini.", "ജെമിനിയോട് ചോദിക്കുന്നു."), lang,
+                              fail=_txt(lang, "I couldn't get an answer from Gemini.", "ജെമിനിയിൽ നിന്ന് ഉത്തരം കിട്ടിയില്ല."))
 
     # confirmations/cancels with nothing pending
     if t in ("yes", "ok", "okay", "അതെ", "ശരി") or (_is_no(t) and len(t.split()) <= 2 and not has_any(t, STOP_REC_W)):
@@ -1376,8 +1524,13 @@ def _route(raw, t, lang):
     if has_any(t, TYPE_W) and not has_any(t, CLICK_W):
         m = re.match(r"(?is)^\s*(?:please\s+)?(?:type|write|dictate|enter text)\s+(.+?)\s*$", rawc)
         text = m.group(1) if m else strip_words(rawc, TYPE_W + FILLER)
+        send_after = False
+        ms = re.search(r"(?is)^(.*?)[\s,]+(?:and|then)\s+(?:send|press send|send it)\s*$", text or "")
+        if ms:
+            text, send_after = ms.group(1).strip(), True
         if text:
-            return _simple_action({"kind": "type", "text": text}, "", lang, fail=tr("no_textbox", lang))
+            return _simple_action({"kind": "type", "text": text, "send": send_after}, "", lang,
+                                  fail=tr("no_textbox", lang))
         _S["typing"] = True
         return _say("typing_on", lang)
 
@@ -1420,7 +1573,10 @@ def _route(raw, t, lang):
         return _say("hello", lang)
 
     _S["misses"] += 1
-    return _say("sorry" if _S["misses"] == 1 else "sorry2", lang)
+    if _S["misses"] >= 2:
+        return _out("say", _txt(lang, "I don't know that yet. Say ask Gemini and your question, or say learning mode to teach me.",
+                                "അത് എനിക്ക് അറിയില്ല. ജെമിനിയോട് ചോദിക്കൂ എന്ന് പറയൂ, അല്ലെങ്കിൽ ലേണിംഗ് മോഡ് എന്ന് പറഞ്ഞ് പഠിപ്പിക്കൂ."), lang)
+    return _say("sorry", lang)
 
 
 def _simple_action(action, say, lang, fail=None, ok=""):

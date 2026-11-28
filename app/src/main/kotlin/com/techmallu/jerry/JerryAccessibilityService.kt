@@ -30,7 +30,7 @@ class JerryAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile var instance: JerryAccessibilityService? = null
-        val SEND_LABELS = listOf("send", "അയയ്ക്കുക", "അയക്കുക", "भेजें", "send message")
+        val SEND_LABELS = listOf("send", "അയയ്ക്കുക", "അയക്കുക", "भेजें", "send message", "submit", "post", "reply")
         val ENTER_LABELS = listOf("search", "go", "done", "send", "enter", "next", "തിരയുക")
         private const val MAX_NODES = 400
         const val TILE_OK = 1
@@ -43,7 +43,10 @@ class JerryAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { instance = this }
     override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!recording || event == null) return
+        try { record(event) } catch (_: Exception) {}
+    }
     override fun onInterrupt() {}
 
     // ------------------------------------------------------------ which window?
@@ -263,13 +266,13 @@ class JerryAccessibilityService : AccessibilityService() {
     }
 
     /** Type [text] at the end of what is already in the focused (or first) text box. */
-    fun typeText(text: String): Boolean {
+    fun typeText(text: String, replace: Boolean = false): Boolean {
         val root = targetRoot() ?: return false
         return try {
             val n = focusedEditable(root) ?: return false
             n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             val cur = currentText(n)
-            val joined = if (cur.isEmpty()) text else if (cur.endsWith(" ")) cur + text else "$cur $text"
+            val joined = if (replace || cur.isEmpty()) text else if (cur.endsWith(" ")) cur + text else "$cur $text"
             if (setText(n, joined)) return true
             // fallback: paste through the clipboard
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -311,6 +314,33 @@ class JerryAccessibilityService : AccessibilityService() {
             recycle(root)
         }
         return false
+    }
+
+    /** Press the Send button of whatever app is open (falls back to the keyboard's Enter). */
+    fun sendTyped(cb: (Boolean) -> Unit) {
+        waitAndClick(SEND_LABELS, null, true, 1_800, 0) { ok ->
+            if (ok) cb(true) else cb(imeEnter())
+        }
+    }
+
+    /** Wait until some text box is on screen. */
+    fun awaitEditable(timeoutMs: Long, cb: (Boolean) -> Unit) {
+        val start = SystemClock.uptimeMillis()
+        val step = object : Runnable {
+            override fun run() {
+                var found = false
+                val root = targetRoot()
+                if (root != null) {
+                    try { found = findEditable(root) != null } finally { recycle(root) }
+                }
+                when {
+                    found -> cb(true)
+                    SystemClock.uptimeMillis() - start > timeoutMs -> cb(false)
+                    else -> main.postDelayed(this, 400)
+                }
+            }
+        }
+        main.postDelayed(step, 600)
     }
 
     // ------------------------------------------------------------ gestures
@@ -538,6 +568,124 @@ class JerryAccessibilityService : AccessibilityService() {
             }
         }
         main.postDelayed(step, 1400)
+    }
+
+    // ------------------------------------------------------------ learning mode (recording)
+    @Volatile var recording = false
+        private set
+    private val steps = ArrayList<JSONObject>()
+    private var lastStepAt = 0L
+    private var lastPkg = ""
+    private var launcherPkgs: Set<String>? = null
+
+    fun startRecording() {
+        steps.clear(); lastPkg = ""; lastStepAt = SystemClock.uptimeMillis(); recording = true
+    }
+
+    /** Stop and return the steps you showed. */
+    fun stopRecording(): JSONArray {
+        recording = false
+        val arr = JSONArray()
+        for (s in steps) arr.put(s)
+        steps.clear()
+        return arr
+    }
+
+    private fun launchers(): Set<String> {
+        launcherPkgs?.let { return it }
+        val set = HashSet<String>()
+        try {
+            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            for (r in packageManager.queryIntentActivities(i, 0)) set.add(r.activityInfo.packageName)
+        } catch (_: Exception) {}
+        launcherPkgs = set
+        return set
+    }
+
+    private fun skipPkg(pkg: String) =
+        pkg == packageName || pkg.contains("inputmethod") || pkg.contains("keyboard") ||
+            pkg == "com.android.systemui" || pkg in launchers()
+
+    private fun addStep(o: JSONObject) {
+        val now = SystemClock.uptimeMillis()
+        o.put("d", now - lastStepAt)
+        lastStepAt = now
+        steps.add(o)
+    }
+
+    private fun firstText(n: AccessibilityNodeInfo, depth: Int = 0): String {
+        if (depth > 3) return ""
+        val t = n.text?.toString()?.trim().orEmpty()
+        if (t.isNotEmpty()) return t
+        val d = n.contentDescription?.toString()?.trim().orEmpty()
+        if (d.isNotEmpty()) return d
+        for (i in 0 until n.childCount) {
+            val ch = n.getChild(i) ?: continue
+            val r = try { firstText(ch, depth + 1) } finally { recycle(ch) }
+            if (r.isNotEmpty()) return r
+        }
+        return ""
+    }
+
+    private fun record(e: AccessibilityEvent) {
+        val pkg = e.packageName?.toString() ?: return
+        if (skipPkg(pkg)) return
+        when (e.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                if (pkg == lastPkg) return
+                lastPkg = pkg
+                addStep(JSONObject().put("t", "open").put("pkg", pkg))
+            }
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
+                val src = e.source
+                var label = e.text?.joinToString(" ")?.trim().orEmpty()
+                var rid = ""
+                var b: JSONArray? = null
+                if (src != null) {
+                    try {
+                        val own = firstText(src)
+                        if (own.isNotEmpty()) label = own
+                        rid = idTail(src)
+                        val r = Rect(); src.getBoundsInScreen(r)
+                        if (r.width() > 0) b = JSONArray().put(r.left).put(r.top).put(r.right).put(r.bottom)
+                    } finally { recycle(src) }
+                }
+                if (label.isEmpty() && rid.isEmpty() && b == null) return
+                val o = JSONObject().put("t", "click").put("pkg", pkg).put("label", label.take(100)).put("rid", rid)
+                if (b != null) o.put("b", b)
+                addStep(o)
+            }
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
+                val src = e.source
+                try {
+                    if (src != null && src.isPassword) return
+                    val text = e.text?.joinToString("") ?: return
+                    val last = steps.lastOrNull()
+                    if (last != null && last.optString("t") == "text" && SystemClock.uptimeMillis() - lastStepAt < 8_000) {
+                        last.put("text", text)               // still typing in the same box
+                        lastStepAt = SystemClock.uptimeMillis()
+                    } else addStep(JSONObject().put("t", "text").put("text", text))
+                } finally { recycle(src) }
+            }
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
+                var dir = "down"
+                if (Build.VERSION.SDK_INT >= 28) {
+                    if (e.scrollDeltaY < 0) dir = "up" else if (e.scrollDeltaY == 0 && e.scrollDeltaX != 0) dir = if (e.scrollDeltaX < 0) "right" else "left"
+                } else if (e.toIndex < e.fromIndex) dir = "up"
+                val last = steps.lastOrNull()
+                if (last != null && last.optString("t") == "scroll" && last.optString("dir") == dir &&
+                    SystemClock.uptimeMillis() - lastStepAt < 1_200
+                ) { lastStepAt = SystemClock.uptimeMillis(); return }
+                addStep(JSONObject().put("t", "scroll").put("dir", dir))
+            }
+        }
+    }
+
+    /** Replay one recorded click: by label, then by view id, then by where you tapped. */
+    fun replayClick(label: String, rid: String, b: IntArray?): Boolean {
+        if (label.isNotBlank() && clickByLabel(label)) return true
+        if (rid.isNotBlank() && clickByLabel("id:$rid")) return true
+        return b != null && tapRect(b)
     }
 
     // ------------------------------------------------------------ colours

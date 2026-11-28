@@ -53,3 +53,11 @@ Xiaomi: enable Autostart, "pop-up windows in background" and no battery restrict
 - Continuous scrolling: "scroll down continuously / slowly / fast", change direction or speed by voice, "stop" ends it.
 - "What colour is this?": reads colours from the screen (Android 11+).
 - Wi-Fi, Bluetooth, location, flight mode, NFC, battery saver are switched on their real Settings page (works on HyperOS); other tiles use the Control Center, opened from the top-right edge.
+
+## v0.4 changes
+- YouTube no longer stays paused: Jerry ducks (not pauses) other audio when speaking, and presses Play again if a video it paused by listening. Switch: "Keep videos playing while Jerry listens".
+- After typing, say "send" (or "type hello and send") and Jerry presses the Send button.
+- Saying just "Jerry" answers "Tell, Sai." (name set in the app).
+- "Show me videos" only picks wide (rectangular) videos, skipping Shorts and portrait cards.
+- Learning mode: say or type "learning mode", do the steps yourself, say "done learning", name the skill. Say or type that name later to replay it. Type commands in the app's "Type a command" box.
+- "Ask Gemini <question>": Jerry opens the Gemini app, types, sends, waits and reads the answer aloud.

@@ -35,6 +35,18 @@ class JerryService : Service(), JerryListener.Callback {
         private const val IDLE_LIMIT_MS = 5 * 60 * 1000L
 
         @Volatile var instance: JerryService? = null
+        @Volatile private var pendingText: String? = null
+
+        /** Run a typed command exactly as if you had said it (starts Jerry if needed). */
+        fun runText(ctx: Context, text: String) {
+            val svc = instance
+            if (svc != null && svc.active) {
+                svc.main.post { svc.onFinal(text) }
+            } else {
+                pendingText = text
+                start(ctx)
+            }
+        }
 
         fun start(ctx: Context) {
             ContextCompat.startForegroundService(ctx, Intent(ctx, JerryService::class.java))
@@ -100,6 +112,7 @@ class JerryService : Service(), JerryListener.Callback {
         listener.destroy()
         Speaker.stop()
         overlay?.hide()
+        MediaGuard.stop()
         Highlight.hide()
         JerryAccessibilityService.instance?.stopAutoScroll()
         JerryBus.changeState(JState.IDLE)
@@ -142,16 +155,21 @@ class JerryService : Service(), JerryListener.Callback {
         JerryBus.clearSession()
         JerryBus.changeState(JState.THINKING)
         overlay = OverlayOrb(this) { stopSelf() }.also { it.show() }
+        MediaGuard.start(this)
         brainExec.execute {
             try {
                 Brain.reset()
-                Brain.configure(Prefs.flag(this, Prefs.CONFIRM_SCREEN, true))
+                Brain.configure(Prefs.flag(this, Prefs.CONFIRM_SCREEN, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" })
+                Skills.refreshBrain(this)
                 Brain.setContext(Contacts.json(this), Apps.json(this))
             } catch (_: Throwable) {}
             main.post {
                 if (!active) return@post
                 val lang = Announcer.pickLang(this)
-                speakThen(if (lang == "ml") "കേൾക്കുന്നുണ്ട്." else "Listening.", lang) { listen() }
+                val typed = pendingText
+                pendingText = null
+                if (typed != null) { busy = false; onFinal(typed) }
+                else speakThen(if (lang == "ml") "കേൾക്കുന്നുണ്ട്." else "Listening.", lang) { listen() }
                 main.postDelayed(idleCheck, 15_000)
             }
         }
@@ -246,9 +264,12 @@ class JerryService : Service(), JerryListener.Callback {
         val kind = a.optString("kind")
         val needsScreenAccess = JerryAccessibilityService.instance == null && (
             kind in setOf("ui_click", "scroll", "back", "home", "double_tap", "global", "type", "ime_enter",
-                "clear_text", "install", "click_any", "tap_rect", "autoscroll", "colors", "wa_call") ||
+                "clear_text", "install", "click_any", "tap_rect", "autoscroll", "colors", "wa_call", "send_typed",
+                "learn_start", "learn_stop", "run_skill", "ask_gemini") ||
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
+        val noteLang = Actions.takeNoteLang()
+        val msgLang = if (ok && note.isNotBlank() && noteLang.isNotEmpty()) noteLang else lang
         val msg = when {
             ok && note.isNotBlank() -> note
             ok -> a.optString("ok_say")
@@ -262,6 +283,6 @@ class JerryService : Service(), JerryListener.Callback {
                 else -> listen()
             }
         }
-        if (msg.isBlank()) next() else speakThen(msg, lang) { next() }
+        if (msg.isBlank()) next() else speakThen(msg, msgLang) { next() }
     }
 }

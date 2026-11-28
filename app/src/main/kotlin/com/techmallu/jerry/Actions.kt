@@ -11,6 +11,8 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.Handler
+import android.os.Looper
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
@@ -33,6 +35,11 @@ object Actions {
     fun takeNote(): String { val n = note; note = ""; return n }
 
     private var torchOn = false
+    private val ui = Handler(Looper.getMainLooper())
+    @Volatile private var noteLang: String = ""
+    fun takeNoteLang(): String { val n = noteLang; noteLang = ""; return n }
+    private var recorded: org.json.JSONArray? = null
+    private val GEMINI = listOf("com.google.android.apps.bard")
 
     private val TILES = mapOf(
         "wifi" to listOf("Wi-Fi", "WiFi", "Wi‑Fi", "WLAN"),
@@ -82,6 +89,7 @@ object Actions {
                 "call" -> call(ctx, a, done)
                 "open_app" -> done(openApp(ctx, a.getString("package")))
                 "ui_click" -> a11y(done) {
+                    if (a.optString("op") in setOf("pause", "play")) MediaGuard.suppress()
                     var ok = it.clickByLabel(a.getString("label"))
                     val rid = a.optString("rid")
                     if (!ok && rid.isNotBlank()) ok = it.clickByLabel("id:$rid")
@@ -92,7 +100,33 @@ object Actions {
                 "home" -> a11y(done) { done(it.home()) }
                 "double_tap" -> a11y(done) { done(it.doubleTap()) }
                 "global" -> a11y(done) { done(it.globalOp(a.getString("op"))) }
-                "type" -> a11y(done) { done(it.typeText(a.getString("text"))) }
+                "type" -> a11y(done) {
+                    val ok = it.typeText(a.getString("text"))
+                    if (ok && a.optBoolean("send")) ui.postDelayed({ it.sendTyped(done) }, 600) else done(ok)
+                }
+                "send_typed" -> a11y(done) { it.sendTyped(done) }
+                "learn_start" -> a11y(done) { it.startRecording(); recorded = null; done(true) }
+                "learn_cancel" -> { JerryAccessibilityService.instance?.stopRecording(); recorded = null; done(true) }
+                "learn_stop" -> a11y(done) {
+                    val steps = it.stopRecording()
+                    recorded = steps
+                    val n = steps.length()
+                    note = if (n == 0) tr(a, "I didn't see any steps. Say a name anyway, or say cancel.",
+                        "ഘട്ടങ്ങൾ കണ്ടില്ല. എങ്കിലും ഒരു പേര് പറയൂ, അല്ലെങ്കിൽ റദ്ദാക്കൂ എന്ന് പറയൂ.")
+                    else tr(a, "I saw $n steps. What should I call this skill?", "$n ഘട്ടങ്ങൾ കണ്ടു. ഈ സ്കിൽ എന്ത് വിളിക്കണം?")
+                    done(true)
+                }
+                "learn_save" -> {
+                    val steps = recorded
+                    if (steps == null || steps.length() == 0) done(false)
+                    else { Skills.add(ctx, a.getString("name"), steps); recorded = null; done(true) }
+                }
+                "run_skill" -> {
+                    val sk = Skills.find(ctx, a.getString("name"))
+                    if (sk == null) done(false) else Skills.run(ctx, sk, done)
+                }
+                "skill_delete" -> done(Skills.remove(ctx, a.getString("name")))
+                "ask_gemini" -> askGemini(ctx, a, done)
                 "ime_enter" -> a11y(done) { done(it.imeEnter()) }
                 "clear_text" -> a11y(done) { done(it.clearText()) }
                 "alarm" -> done(JerryAlarms.add(ctx, a.getInt("hour"), a.getInt("minute"), a.optBoolean("repeat"), a.optString("label")))
@@ -200,7 +234,7 @@ object Actions {
         done(start(ctx, Intent(action, Uri.fromParts("tel", a.getString("phone"), null))))
     }
 
-    private fun openApp(ctx: Context, pkg: String): Boolean {
+    fun openApp(ctx: Context, pkg: String): Boolean {
         val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         return start(ctx, i)
     }
@@ -397,5 +431,56 @@ object Actions {
             Highlight.show(ctx, intArrayOf(cx - 130, cy - 130, cx + 130, cy + 130), 3_500)
             done(true)
         }
+    }
+
+    // ------------------------------------------------------------ Gemini
+    /** Open the Gemini app, type the question, send it, wait for the answer and read it out. */
+    private fun askGemini(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
+        val svc = JerryAccessibilityService.instance
+        val pkg = GEMINI.firstOrNull { Apps.installed(ctx, it) }
+        if (svc == null) { done(false); return }
+        if (pkg == null) {
+            note = tr(a, "The Gemini app isn't installed.", "ജെമിനി ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്തിട്ടില്ല.")
+            done(true); return
+        }
+        val q = a.getString("query")
+        if (!openApp(ctx, pkg)) { done(false); return }
+        svc.awaitEditable(14_000) { has ->
+            if (!has) { done(false); return@awaitEditable }
+            svc.typeText(q, true)
+            ui.postDelayed({
+                svc.sendTyped { _ -> pollAnswer(svc, q, 0, "", a, done) }
+            }, 700)
+        }
+    }
+
+    private fun pollAnswer(svc: JerryAccessibilityService, q: String, n: Int, prev: String, a: JSONObject, done: (Boolean) -> Unit) {
+        ui.postDelayed({
+            var answer = ""
+            try {
+                val arr = org.json.JSONArray(svc.snapshot()?.json ?: "[]")
+                val texts = ArrayList<String>()
+                var afterQ = -1
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optBoolean("e")) continue
+                    val t = o.optString("t").ifEmpty { o.optString("d") }
+                    if (t.length < 25) continue
+                    if (afterQ < 0 && t.startsWith(q.take(20))) { afterQ = texts.size; continue }
+                    texts.add(t)
+                }
+                val from = if (afterQ >= 0) afterQ else 0
+                answer = texts.drop(from).take(4).joinToString(". ").take(700)
+            } catch (_: Exception) {}
+            val stable = answer.length > 40 && answer == prev
+            if ((stable && n >= 1) || n >= 9) {
+                if (answer.isBlank()) done(false)
+                else {
+                    note = answer
+                    noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(answer)) "ml" else "en"
+                    done(true)
+                }
+            } else pollAnswer(svc, q, n + 1, answer, a, done)
+        }, 3_000)
     }
 }

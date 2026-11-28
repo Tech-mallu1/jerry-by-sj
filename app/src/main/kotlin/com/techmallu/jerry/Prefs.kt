@@ -13,6 +13,7 @@ object Prefs {
     const val ANN_NOTIFS = "ann_notifs"         // every other notification
     const val ANN_WEATHER = "ann_weather"
     const val QUIET_HOURS = "quiet_hours"       // 22:00 - 06:00 (never silences calls)
+    const val KEEP_MEDIA = "keep_media"         // resume a video that Jerry's listening paused
     const val SILENT_MIC = "silent_mic"         // mute system beeps while listening
 
     private fun sp(c: Context) =

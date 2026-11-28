@@ -69,6 +69,7 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     private fun begin(delayMs: Long) {
         main.postDelayed({
             if (!want) return@postDelayed
+            MediaGuard.note()
             if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
                 cb.onFatal("Speech recognition isn't available. Please install or enable the Google app.")
                 return@postDelayed

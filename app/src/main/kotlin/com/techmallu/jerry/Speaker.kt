@@ -3,6 +3,7 @@ package com.techmallu.jerry
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -21,6 +22,8 @@ object Speaker {
     private val callbacks = HashMap<String, () -> Unit>()
     private var counter = 0
     private var pending = 0
+    val isSpeaking: Boolean get() = pending > 0
+    private var focusReq: android.media.AudioFocusRequest? = null
 
     fun init(ctx: Context) {
         if (tts != null) return
@@ -100,10 +103,31 @@ object Speaker {
 
     @Suppress("DEPRECATION")
     private fun focus(gain: Boolean) {
+        MediaGuard.note()
         val am = appCtx?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         try {
-            if (gain) am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-            else am.abandonAudioFocus(null)
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (gain) {
+                    // like a navigation prompt: other audio is lowered, not paused
+                    val req = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(
+                            android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
+                        )
+                        .setWillPauseWhenDucked(false)
+                        .setOnAudioFocusChangeListener { }
+                        .build()
+                    focusReq = req
+                    am.requestAudioFocus(req)
+                } else {
+                    focusReq?.let { am.abandonAudioFocusRequest(it) }
+                    focusReq = null
+                }
+            } else {
+                if (gain) am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                else am.abandonAudioFocus(null)
+            }
         } catch (_: Exception) {}
     }
 }
