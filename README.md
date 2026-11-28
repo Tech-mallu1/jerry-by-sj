@@ -70,6 +70,15 @@ Xiaomi: enable Autostart, "pop-up windows in background" and no battery restrict
 - Not compiled here: the Kotlin was reviewed by eye only. Meow's real accessibility labels are unknown, so its search flow is a best guess.
 - Own microphone (Android 13+): Jerry records with VOICE_RECOGNITION and streams it to the speech recognizer, so the recognizer doesn't open the mic itself. Falls back to the normal mic after two failures. Switch in Behaviour. Whether it stops videos pausing depends on the phone's Google speech service.
 
-## v0.6
-- **Hey Jerry while media plays:** when a video or song is playing, Jerry ignores speech until it hears "Jerry" / "hey Jerry", then stays awake 30 s. Switch in Behaviour.
-- **Analyze mode:** "search information about iPhone 18 pro features", "tell me about…", "analyze…", or a plain question like "why does a rainbow have 7 colours". Jerry looks it up (Google results page, then DuckDuckGo, then Wikipedia), picks the sentences that best answer the question and reads them out. No AI model: it ranks snippets by relevance, so answers are only as good as what the sources show. "Search X on Google" still just opens Google.
+## v0.7
+- **Removed:** learning mode and analyze mode (and the skills list / Delete buttons).
+- **Just do it mode** (Behaviour switch, on by default): Jerry acts without asking. Emails, WhatsApp and Telegram messages are still confirmed before sending. Calls go straight through.
+- **Own microphone fix:** Jerry submits your sentence itself after ~1.8 s of silence. While a video plays and Jerry ignores speech, the orb shows a hint to say "hey Jerry".
+- **The 5-layer brain** (`mind.py` + `PlanRunner.kt`):
+  1. Sensory: reads the screen and works out the app and screen (watch / Shorts / feed ...).
+  2. World model: app profiles for YouTube (and Meow), WhatsApp, Telegram X, Chrome, Google, Gmail, Camera, JioHotstar, Play Store, Phone, LinkedIn, Instagram, Facebook Lite and X: their tabs, menus, buttons and what should appear after a press.
+  3. Planner: turns "search X in Instagram", "open reels in Instagram", "open incognito in Chrome", "play X on Hotstar", "open example.com" into steps with label alternatives.
+  4. Policy: `PlanRunner` presses, types, scrolls and taps the first result, trying exact then partial labels, with one scroll-and-retry.
+  5. Reflex: failed steps are reported by name; "like" etc. check that the screen changed; messages and emails always ask; the video keeps playing.
+- New voice ops in the current app: like, dislike, comment, share, save/bookmark, subscribe, follow, repost, reply, connect, download, fullscreen, captions, forward/rewind, post it, add friend, easy apply. Say "where am I" to hear which app and screen Jerry sees.
+- **Honest limits:** this is rule-based, not a learned model. The button labels come from my knowledge of these apps, not from testing on your phone, and apps rename things between versions. If a step fails Jerry says which one. Tell me the failing app and phrase and I'll add the real label.

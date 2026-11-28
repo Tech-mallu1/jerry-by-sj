@@ -159,8 +159,7 @@ class JerryService : Service(), JerryListener.Callback {
         brainExec.execute {
             try {
                 Brain.reset()
-                Brain.configure(Prefs.flag(this, Prefs.CONFIRM_SCREEN, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" })
-                Skills.refreshBrain(this)
+                Brain.configure(Prefs.flag(this, Prefs.NO_CONFIRM, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" })
                 Brain.setContext(Contacts.json(this), Apps.json(this))
             } catch (_: Throwable) {}
             main.post {
@@ -218,7 +217,7 @@ class JerryService : Service(), JerryListener.Callback {
         val now = SystemClock.uptimeMillis()
         if (Prefs.flag(this, Prefs.MEDIA_WAKE, true) && MediaGuard.mediaActive(this) && now > awakeUntil) {
             val woke = Regex("(?i)\\bjerry\\b|ജെറി").containsMatchIn(text)
-            if (!woke) { listen(); return }            // not for Jerry: keep quietly listening
+            if (!woke) { JerryBus.heard("(playing: say \"hey Jerry\" first)"); listen(); return }   // not for Jerry: keep quietly listening
         }
         awakeUntil = now + 30_000                      // after "hey Jerry" the chat stays open for 30 s
         process(text)
@@ -264,7 +263,7 @@ class JerryService : Service(), JerryListener.Callback {
         val snap = try { JerryAccessibilityService.instance?.snapshot() } catch (_: Exception) { null }
         val label = if (snap != null) Apps.label(this, snap.pkg) else ""
         brainExec.execute {
-            val out = Brain.handleScreen(op, target, snap?.json ?: "[]", label, snap?.ctx ?: "")
+            val out = Brain.handleScreen(op, target, snap?.json ?: "[]", label, snap?.ctx ?: "", snap?.pkg ?: "")
             main.post { dispatch(out) }
         }
     }
@@ -280,7 +279,7 @@ class JerryService : Service(), JerryListener.Callback {
         val needsScreenAccess = JerryAccessibilityService.instance == null && (
             kind in setOf("ui_click", "scroll", "back", "home", "double_tap", "global", "type", "ime_enter",
                 "clear_text", "install", "click_any", "tap_rect", "autoscroll", "colors", "wa_call", "send_typed",
-                "learn_start", "learn_stop", "run_skill") ||
+                "plan") ||
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()

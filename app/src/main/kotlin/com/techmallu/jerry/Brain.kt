@@ -25,12 +25,8 @@ object Brain {
 
     fun reset() { module("brain").callAttr("reset_all") }
 
-    fun configure(confirmScreen: Boolean, name: String = "Sai") {
-        module("brain").callAttr("configure", JSONObject().put("confirm_screen", confirmScreen).put("name", name).toString())
-    }
-
-    fun setSkills(json: String) {
-        module("brain").callAttr("set_skills", json)
+    fun configure(auto: Boolean, name: String = "Sai") {
+        module("brain").callAttr("configure", JSONObject().put("auto", auto).put("confirm_screen", !auto).put("name", name).toString())
     }
 
     fun setContext(contactsJson: String, appsJson: String) {
@@ -43,17 +39,10 @@ object Brain {
         fallback("Sorry, something went wrong.")
     }
 
-    fun handleScreen(op: String, target: String, nodesJson: String, appLabel: String, screenCtx: String = ""): JSONObject = try {
-        JSONObject(module("brain").callAttr("handle_screen", op, target, nodesJson, appLabel, screenCtx).toString())
+    fun handleScreen(op: String, target: String, nodesJson: String, appLabel: String, screenCtx: String = "", pkg: String = ""): JSONObject = try {
+        JSONObject(module("brain").callAttr("handle_screen", op, target, nodesJson, appLabel, screenCtx, pkg).toString())
     } catch (e: Exception) {
         fallback("Sorry, I couldn't read the screen.")
-    }
-
-    /** Web research (runs Python, which uses the network: call off the main thread). Returns {ok, say, lang}. */
-    fun analyze(query: String, lang: String): JSONObject = try {
-        JSONObject(module("analyze").callAttr("run", query, lang).toString())
-    } catch (e: Throwable) {
-        JSONObject().put("ok", false).put("say", "I couldn't look that up.").put("lang", "en")
     }
 
     fun weatherReport(json: String, lang: String): String = try {

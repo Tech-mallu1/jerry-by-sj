@@ -7,6 +7,7 @@ object Prefs {
     const val LANG = "lang"                     // auto | en | ml
     const val LAST_LANG = "last_lang"           // en | ml  (last language you spoke)
     const val CONFIRM_SCREEN = "confirm_screen" // ask before tapping things on screen
+    const val NO_CONFIRM = "no_confirm"         // act without asking (emails/messages still confirmed)
     const val ANN_CALLS = "ann_calls"
     const val ANN_MSGS = "ann_msgs"
     const val ANN_PREVIEW = "ann_preview"       // read message text, not just the sender

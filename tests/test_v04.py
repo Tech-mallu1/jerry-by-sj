@@ -12,7 +12,6 @@ class V04(unittest.TestCase):
         brain.reset_all()
         brain.configure(json.dumps({"name": "Sai"}))
         brain.set_context("[]", json.dumps(APPS))
-        brain.set_skills("[]")
 
     def test_tell_sai(self):
         self.assertEqual(h("jerry")["say"], "Tell, Sai.")
@@ -39,20 +38,3 @@ class V04(unittest.TestCase):
         r = json.loads(brain.handle_screen("browse", "", json.dumps(nodes), "YouTube"))
         self.assertEqual(r["action"]["b"], [0, 950, 1080, 1700])
 
-    def test_learning_flow(self):
-        self.assertEqual(h("learning mode")["action"]["kind"], "learn_start")
-        self.assertEqual(h("open the thing")["type"], "noop")
-        self.assertEqual(h("done learning")["action"]["kind"], "learn_stop")
-        r = h("open my playlist")
-        self.assertEqual(r["action"]["kind"], "learn_save")
-        self.assertEqual(r["action"]["name"], "open my playlist")
-
-    def test_run_skill(self):
-        brain.set_skills(json.dumps([{"name": "open my playlist", "steps": 3}]))
-        r = h("open my playlist")
-        self.assertEqual((r["type"], r["action"]["kind"]), ("confirm", "run_skill"))
-        self.assertEqual(h("yes")["action"]["name"], "open my playlist")
-
-
-if __name__ == "__main__":
-    unittest.main()

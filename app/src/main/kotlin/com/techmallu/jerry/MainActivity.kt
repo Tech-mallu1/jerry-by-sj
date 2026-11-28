@@ -129,7 +129,7 @@ class MainActivity : AppCompatActivity() {
 
         // switches
         val c3 = card(col, "Behaviour")
-        switch(c3, "Ask before tapping on screen", Prefs.CONFIRM_SCREEN, true)
+        switch(c3, "Just do it: don't ask before acting (emails & messages still ask)", Prefs.NO_CONFIRM, true)
         switch(c3, "Silence the mic beeps", Prefs.SILENT_MIC, true)
         switch(c3, "While a video plays, wait for \"hey Jerry\"", Prefs.MEDIA_WAKE, true)
         switch(c3, "Own microphone, less pausing (Android 13+)", Prefs.OWN_MIC, true)
@@ -187,8 +187,8 @@ class MainActivity : AppCompatActivity() {
             .apply { setPadding(0, dp(6), 0, 0) }, matchWrap())
         checks.add { showAlarms() }
 
-        // typed commands + learned skills
-        val c5 = card(col, "Type a command / Teach Jerry")
+        // typed commands
+        val c5 = card(col, "Type a command")
         val cmdBox = EditText(this).apply {
             hint = "Type a command, e.g. open youtube"
             setTextColor(C_PRIMARY); setHintTextColor(C_SECONDARY); textSize = 14f
@@ -201,40 +201,15 @@ class MainActivity : AppCompatActivity() {
         }
         cmdBox.setOnEditorActionListener { _, _, _ -> runTyped(); true }
         c5.addView(cmdBox, matchWrap())
-        val skillBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun showSkills() {
-            skillBox.removeAllViews()
-            val l = Skills.all(this)
-            if (l.isEmpty()) { skillBox.addView(text("No skills yet.", 13f, color = C_SECONDARY), matchWrap()); return }
-            for (sk in l) {
-                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
-                row.addView(text("• " + sk.name + "  (" + sk.steps.length() + " steps)", 13f, color = C_SECONDARY),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                row.addView(text("Delete", 13f, color = C_PRIMARY).apply {
-                    setPadding(dp(14), dp(8), dp(14), dp(8))
-                    setOnClickListener { Skills.remove(this@MainActivity, sk.name); showSkills() }
-                })
-                skillBox.addView(row, matchWrap())
-            }
-        }
         val runBtn = text("Run", 14f, color = C_PRIMARY).apply {
             gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button)
             setPadding(dp(16), dp(9), dp(16), dp(9)); setOnClickListener { runTyped() }
         }
-        val learnBtn = text("Start learning", 14f, color = C_PRIMARY).apply {
-            gravity = Gravity.CENTER; setPadding(dp(16), dp(9), dp(16), dp(9))
-            setOnClickListener { JerryService.runText(this@MainActivity, "learning mode") }
-        }
         val row5 = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
-        row5.addView(runBtn); row5.addView(learnBtn)
+        row5.addView(runBtn)
         c5.addView(row5, matchWrap())
-        c5.addView(skillBox, matchWrap())
-        c5.addView(text("Teach: say or type \"learning mode\", do the steps on your phone, say \"done learning\", then give it a name. " +
-            "Later say or type that name and Jerry repeats the steps. Tap Delete to remove one, or say \"delete skill <name>\".", 12f, color = C_SECONDARY)
-            .apply { setPadding(0, dp(6), 0, 0) }, matchWrap())
-        checks.add { showSkills() }
 
-        col.addView(text("Jerry always asks you to confirm before it sends, calls or taps. " +
+        col.addView(text("Emails and messages are always confirmed before sending. " +
             "Say yes / അതെ to go ahead, no / വേണ്ട to cancel.", 12f, color = C_SECONDARY).apply { setPadding(dp(4), dp(14), dp(4), 0) }, matchWrap())
 
         val scroll = ScrollView(this).apply { isFillViewport = true; fitsSystemWindows = true; addView(col) }

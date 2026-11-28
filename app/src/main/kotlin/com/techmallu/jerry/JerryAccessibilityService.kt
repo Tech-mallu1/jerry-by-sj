@@ -43,10 +43,7 @@ class JerryAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { instance = this }
     override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!recording || event == null) return
-        try { record(event) } catch (_: Exception) {}
-    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
     // ------------------------------------------------------------ which window?
@@ -315,6 +312,60 @@ class JerryAccessibilityService : AccessibilityService() {
                     ok -> done(true)
                     SystemClock.uptimeMillis() - start > timeoutMs -> done(false)
                     else -> main.postDelayed(this, 500)
+                }
+            }
+        }
+        main.postDelayed(step, initialDelayMs)
+    }
+
+    /** Does any visible text or description on screen contain one of [words]? (used to check a press worked) */
+    fun screenHas(words: List<String>): Boolean {
+        val snap = try { snapshot() } catch (_: Exception) { null } ?: return false
+        val arr = try { JSONArray(snap.json) } catch (_: Exception) { return false }
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val txt = (o.optString("t") + " " + o.optString("d")).lowercase()
+            if (words.any { txt.contains(it.lowercase()) }) return true
+        }
+        return false
+    }
+
+    /** Open the first search result: the first tappable item below the search box. */
+    fun tapFirstResult(timeoutMs: Long, initialDelayMs: Long, done: (Boolean) -> Unit) {
+        val start = SystemClock.uptimeMillis()
+        val skip = listOf("search", "clear", "voice", "back", "close", "cancel", "filter", "all", "navigate up", "more options")
+        val step = object : Runnable {
+            override fun run() {
+                var ok = false
+                try {
+                    val snap = snapshot()
+                    if (snap != null) {
+                        val arr = JSONArray(snap.json)
+                        var editBottom = 0
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            if (o.optBoolean("e")) { val b = o.optJSONArray("b"); if (b != null) editBottom = maxOf(editBottom, b.getInt(3)) }
+                        }
+                        val dm = resources.displayMetrics
+                        var best: IntArray? = null
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            if (!o.optBoolean("c") || o.optBoolean("e")) continue
+                            val label = o.optString("d").ifEmpty { o.optString("t") }.lowercase()
+                            if (label.length < 3 || skip.any { label == it || label.startsWith("$it ") }) continue
+                            val b = o.optJSONArray("b") ?: continue
+                            val r = intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))
+                            if (r[1] < editBottom || r[1] < dm.heightPixels * 0.18) continue
+                            if (r[2] - r[0] < dm.widthPixels * 0.25) continue
+                            if (best == null || r[1] < best[1]) best = r
+                        }
+                        if (best != null) ok = tapRect(best)
+                    }
+                } catch (_: Exception) {}
+                when {
+                    ok -> done(true)
+                    SystemClock.uptimeMillis() - start > timeoutMs -> done(false)
+                    else -> main.postDelayed(this, 600)
                 }
             }
         }
@@ -644,124 +695,6 @@ class JerryAccessibilityService : AccessibilityService() {
             }
         }
         main.postDelayed(step, 1400)
-    }
-
-    // ------------------------------------------------------------ learning mode (recording)
-    @Volatile var recording = false
-        private set
-    private val steps = ArrayList<JSONObject>()
-    private var lastStepAt = 0L
-    private var lastPkg = ""
-    private var launcherPkgs: Set<String>? = null
-
-    fun startRecording() {
-        steps.clear(); lastPkg = ""; lastStepAt = SystemClock.uptimeMillis(); recording = true
-    }
-
-    /** Stop and return the steps you showed. */
-    fun stopRecording(): JSONArray {
-        recording = false
-        val arr = JSONArray()
-        for (s in steps) arr.put(s)
-        steps.clear()
-        return arr
-    }
-
-    private fun launchers(): Set<String> {
-        launcherPkgs?.let { return it }
-        val set = HashSet<String>()
-        try {
-            val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-            for (r in packageManager.queryIntentActivities(i, 0)) set.add(r.activityInfo.packageName)
-        } catch (_: Exception) {}
-        launcherPkgs = set
-        return set
-    }
-
-    private fun skipPkg(pkg: String) =
-        pkg == packageName || pkg.contains("inputmethod") || pkg.contains("keyboard") ||
-            pkg == "com.android.systemui" || pkg in launchers()
-
-    private fun addStep(o: JSONObject) {
-        val now = SystemClock.uptimeMillis()
-        o.put("d", now - lastStepAt)
-        lastStepAt = now
-        steps.add(o)
-    }
-
-    private fun firstText(n: AccessibilityNodeInfo, depth: Int = 0): String {
-        if (depth > 3) return ""
-        val t = n.text?.toString()?.trim().orEmpty()
-        if (t.isNotEmpty()) return t
-        val d = n.contentDescription?.toString()?.trim().orEmpty()
-        if (d.isNotEmpty()) return d
-        for (i in 0 until n.childCount) {
-            val ch = n.getChild(i) ?: continue
-            val r = try { firstText(ch, depth + 1) } finally { recycle(ch) }
-            if (r.isNotEmpty()) return r
-        }
-        return ""
-    }
-
-    private fun record(e: AccessibilityEvent) {
-        val pkg = e.packageName?.toString() ?: return
-        if (skipPkg(pkg)) return
-        when (e.eventType) {
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                if (pkg == lastPkg) return
-                lastPkg = pkg
-                addStep(JSONObject().put("t", "open").put("pkg", pkg))
-            }
-            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
-                val src = e.source
-                var label = e.text?.joinToString(" ")?.trim().orEmpty()
-                var rid = ""
-                var b: JSONArray? = null
-                if (src != null) {
-                    try {
-                        val own = firstText(src)
-                        if (own.isNotEmpty()) label = own
-                        rid = idTail(src)
-                        val r = Rect(); src.getBoundsInScreen(r)
-                        if (r.width() > 0) b = JSONArray().put(r.left).put(r.top).put(r.right).put(r.bottom)
-                    } finally { recycle(src) }
-                }
-                if (label.isEmpty() && rid.isEmpty() && b == null) return
-                val o = JSONObject().put("t", "click").put("pkg", pkg).put("label", label.take(100)).put("rid", rid)
-                if (b != null) o.put("b", b)
-                addStep(o)
-            }
-            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
-                val src = e.source
-                try {
-                    if (src != null && src.isPassword) return
-                    val text = e.text?.joinToString("") ?: return
-                    val last = steps.lastOrNull()
-                    if (last != null && last.optString("t") == "text" && SystemClock.uptimeMillis() - lastStepAt < 8_000) {
-                        last.put("text", text)               // still typing in the same box
-                        lastStepAt = SystemClock.uptimeMillis()
-                    } else addStep(JSONObject().put("t", "text").put("text", text))
-                } finally { recycle(src) }
-            }
-            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
-                var dir = "down"
-                if (Build.VERSION.SDK_INT >= 28) {
-                    if (e.scrollDeltaY < 0) dir = "up" else if (e.scrollDeltaY == 0 && e.scrollDeltaX != 0) dir = if (e.scrollDeltaX < 0) "right" else "left"
-                } else if (e.toIndex < e.fromIndex) dir = "up"
-                val last = steps.lastOrNull()
-                if (last != null && last.optString("t") == "scroll" && last.optString("dir") == dir &&
-                    SystemClock.uptimeMillis() - lastStepAt < 1_200
-                ) { lastStepAt = SystemClock.uptimeMillis(); return }
-                addStep(JSONObject().put("t", "scroll").put("dir", dir))
-            }
-        }
-    }
-
-    /** Replay one recorded click: by label, then by view id, then by where you tapped. */
-    fun replayClick(label: String, rid: String, b: IntArray?): Boolean {
-        if (label.isNotBlank() && clickByLabel(label)) return true
-        if (rid.isNotBlank() && clickByLabel("id:$rid")) return true
-        return b != null && tapRect(b)
     }
 
     // ------------------------------------------------------------ colours

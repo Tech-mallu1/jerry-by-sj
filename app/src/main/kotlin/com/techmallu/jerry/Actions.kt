@@ -38,7 +38,6 @@ object Actions {
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var noteLang: String = ""
     fun takeNoteLang(): String { val n = noteLang; noteLang = ""; return n }
-    private var recorded: org.json.JSONArray? = null
 
     private val TILES = mapOf(
         "wifi" to listOf("Wi-Fi", "WiFi", "Wi‑Fi", "WLAN"),
@@ -92,7 +91,16 @@ object Actions {
                     var ok = it.clickByLabel(a.getString("label"))
                     val rid = a.optString("rid")
                     if (!ok && rid.isNotBlank()) ok = it.clickByLabel("id:$rid")
-                    done(ok)
+                    val vw = a.optJSONArray("verify")
+                    if (ok && vw != null && vw.length() > 0) {
+                        // layer 2 check: did the screen change the way this app normally does?
+                        val words = (0 until vw.length()).map { k -> vw.getString(k) }
+                        ui.postDelayed({
+                            if (!it.screenHas(words)) note = tr(a, "I pressed it, but I can't tell if it worked.",
+                                "അമർത്തി, പക്ഷേ ശരിയായോ എന്ന് ഉറപ്പില്ല.")
+                            done(true)
+                        }, 1_000)
+                    } else done(ok)
                 }
                 "scroll" -> a11y(done) { done(it.swipe(a.getString("dir"))) }
                 "back" -> a11y(done) { done(it.back()) }
@@ -104,27 +112,6 @@ object Actions {
                     if (ok && a.optBoolean("send")) ui.postDelayed({ it.sendTyped(done) }, 600) else done(ok)
                 }
                 "send_typed" -> a11y(done) { it.sendTyped(done) }
-                "learn_start" -> a11y(done) { it.startRecording(); recorded = null; done(true) }
-                "learn_cancel" -> { JerryAccessibilityService.instance?.stopRecording(); recorded = null; done(true) }
-                "learn_stop" -> a11y(done) {
-                    val steps = it.stopRecording()
-                    recorded = steps
-                    val n = steps.length()
-                    note = if (n == 0) tr(a, "I didn't see any steps. Say a name anyway, or say cancel.",
-                        "ഘട്ടങ്ങൾ കണ്ടില്ല. എങ്കിലും ഒരു പേര് പറയൂ, അല്ലെങ്കിൽ റദ്ദാക്കൂ എന്ന് പറയൂ.")
-                    else tr(a, "I saw $n steps. What should I call this skill?", "$n ഘട്ടങ്ങൾ കണ്ടു. ഈ സ്കിൽ എന്ത് വിളിക്കണം?")
-                    done(true)
-                }
-                "learn_save" -> {
-                    val steps = recorded
-                    if (steps == null || steps.length() == 0) done(false)
-                    else { Skills.add(ctx, a.getString("name"), steps); recorded = null; done(true) }
-                }
-                "run_skill" -> {
-                    val sk = Skills.find(ctx, a.getString("name"))
-                    if (sk == null) done(false) else Skills.run(ctx, sk, done)
-                }
-                "skill_delete" -> done(Skills.remove(ctx, a.getString("name")))
                 "ime_enter" -> a11y(done) { done(it.imeEnter()) }
                 "clear_text" -> a11y(done) { done(it.clearText()) }
                 "alarm" -> done(JerryAlarms.add(ctx, a.getInt("hour"), a.getInt("minute"), a.optBoolean("repeat"), a.optString("label")))
@@ -144,12 +131,7 @@ object Actions {
                 }
                 "wa_call" -> waCall(ctx, a, done)
                 "play_video" -> playVideo(ctx, a, done)
-                "analyze" -> Thread {
-                    val r = Brain.analyze(a.getString("query"), a.optString("lang", "en"))
-                    note = r.optString("say")
-                    noteLang = r.optString("lang", "en")
-                    done(r.optBoolean("ok"))
-                }.start()
+                "plan" -> PlanRunner.run(ctx, a, done)
                 "highlight" -> {
                     val b = a.getJSONArray("b")
                     done(Highlight.show(ctx, intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))))

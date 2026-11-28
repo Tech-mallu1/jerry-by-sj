@@ -53,6 +53,21 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     @Volatile private var feedRun = false
     private var feedFails = 0
 
+    // With the own microphone the recognizer can keep waiting for more audio, so a finished sentence is
+    // also submitted by Jerry itself after a short silence.
+    private var lastPartial = ""
+    private val commitPartial = Runnable {
+        val t = lastPartial.trim()
+        if (!want || t.isEmpty()) return@Runnable
+        lastPartial = ""
+        want = false
+        destroyRec()
+        noMatchStreak = 0; errorStreak = 0; netStreak = 0
+        Prefs.setStr(ctx, Prefs.LAST_LANG, if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(t)) "ml" else "en")
+        tagIdx = if (Prefs.str(ctx, Prefs.LAST_LANG, "ml") == "en") 1 else 0
+        cb.onFinal(t)
+    }
+
     private fun wantFeed() = Build.VERSION.SDK_INT >= 33 && feedFails < 2 &&
         Prefs.flag(ctx, Prefs.OWN_MIC, true) &&
         ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -181,6 +196,7 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     }
 
     private fun destroyRec() {
+        main.removeCallbacks(commitPartial)
         stopFeed()
         try { rec?.cancel() } catch (_: Exception) {}
         try { rec?.destroy() } catch (_: Exception) {}
@@ -197,12 +213,20 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
 
         override fun onPartialResults(partialResults: Bundle?) {
             val t = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-            if (!t.isNullOrBlank()) cb.onPartial(t)
+            if (!t.isNullOrBlank()) {
+                cb.onPartial(t)
+                if (feed != null) {
+                    lastPartial = t
+                    main.removeCallbacks(commitPartial)
+                    main.postDelayed(commitPartial, 1_800)
+                }
+            }
         }
 
         override fun onResults(results: Bundle?) {
             val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull { it.isNotBlank() }
+            main.removeCallbacks(commitPartial); lastPartial = ""
             stopFeed()
             if (t == null) { retry(150); return }
             feedFails = 0

@@ -12,12 +12,13 @@ import json
 import re
 import time
 
+import mind
+
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
                         strip_words, translit)
 
 # ---------------------------------------------------------------- state
-_cfg = {"confirm_screen": True, "name": "Sai"}
-_skills = []
+_cfg = {"confirm_screen": True, "name": "Sai", "auto": False}
 _ctx = {"contacts": [], "apps": []}
 _S = {}
 
@@ -26,10 +27,9 @@ def reset():
     """End the current flow (typing mode survives; use reset_all for a new session)."""
     typing = _S.get("typing", False)
     auto = _S.get("autoscroll")
-    learning = _S.get("learning", False)
     _S.clear()
     _S.update(wait=None, intent=None, slots={}, pending=None, lang="en",
-              misses=0, last_say="", cands=[], typing=typing, autoscroll=auto, learning=learning)
+              misses=0, last_say="", cands=[], typing=typing, autoscroll=auto)
     return "ok"
 
 
@@ -38,7 +38,6 @@ def reset_all():
     reset()
     _S["typing"] = False
     _S["autoscroll"] = None
-    _S["learning"] = False
     return "ok"
 
 
@@ -50,15 +49,6 @@ def configure(cfg_json):
         _cfg.update(json.loads(cfg_json))
     except Exception:
         pass
-    return "ok"
-
-
-def set_skills(skills_json):
-    """skills: [{name, steps}] the user taught Jerry in learning mode."""
-    try:
-        _skills[:] = json.loads(skills_json)
-    except Exception:
-        _skills[:] = []
     return "ok"
 
 
@@ -136,7 +126,10 @@ OPS = {
                       "replay", "display"]),
     "pause": dict(w=["pause", "pause video", "pause button", "പോസ്"], neg=["paused"]),
 }
-QUIET_OPS = {"play", "pause"}      # never need a confirmation
+for _op, _w in mind.OP_VOCAB.items():
+    if _op not in OPS:
+        OPS[_op] = dict(w=list(_w), neg=mind.OP_NEG.get(_op, []))
+QUIET_OPS = {"play", "pause", "fullscreen", "captions", "forward", "rewind"}      # never need a confirmation
 OP_WORDS = {
     "like": ["like", "ലൈക്ക്", "ലൈക്"],
     "share": ["share", "ഷെയർ"],
@@ -224,11 +217,6 @@ ALARM_CLEAR_W = ["cancel alarm", "delete alarm", "remove alarm", "cancel all ala
                  "delete all alarms", "clear alarms", "cancel my alarm", "അലാറം റദ്ദാക്ക",
                  "അലാറം ഡിലീറ്റ്"]
 INSTALL_W = ["install", "download app", "get the app", "ഇൻസ്റ്റാൾ", "ഡൗൺലോഡ് ചെയ്യ"]
-ANALYZE_W = ["analyze", "analyse", "research", "find out", "investigate", "information about", "info about",
-             "information on", "details about", "tell me about", "learn about", "വിശകലനം", "വിവരങ്ങൾ", "അന്വേഷിച്ച്"]
-QUESTION_RE = re.compile(r"(?i)^(why|what|who|whom|when|where|how|which|is|are|does|do|did|can|could|should|will)\b")
-ASK_ML = ["എന്താണ്", "എന്തുകൊണ്ട്", "ആരാണ്", "എങ്ങനെ", "എപ്പോൾ", "എവിടെ"]
-
 SEARCH_W = ["google", "search for", "search", "look up", "ഗൂഗിൾ", "തിരയ", "സെർച്ച്"]
 DOUBLE_W = ["double tap", "double click", "double-tap", "ഡബിൾ ടാപ്പ്"]
 RECENTS_W = ["recent apps", "recents", "app switcher", "റീസെന്റ്"]
@@ -262,6 +250,10 @@ FEATURES = [
     ("dark_mode", "dark mode", ["dark mode", "dark theme", "ഡാർക്ക് മോഡ്"]),
 ]
 CONFIRM_FEATURES = {"wifi", "bluetooth", "airplane", "data", "hotspot", "location"}
+
+for _op in mind.OP_VOCAB:
+    if _op not in OP_WORDS:
+        OP_WORDS[_op] = list(mind.OP_VOCAB[_op])
 
 KNOWN_APPS = {
     "instagram": "com.instagram.android", "whatsapp": "com.whatsapp",
@@ -703,50 +695,10 @@ def _browse_reply(raw, t, lang):
 # ================================================================ v0.4
 SEND_NOW = ["send", "send it", "send this", "send now", "send message", "send the message", "press send",
             "click send", "hit send", "tap send", "അയക്കൂ", "അയക്ക്", "അയക്കുക", "സെൻഡ്", "സെൻഡ് ചെയ്യൂ"]
-LEARN_ON = ["learn mode", "learning mode", "start learning", "let me teach you", "i will teach you",
-            "i'll teach you", "teach you", "teach mode", "teaching mode", "പഠിപ്പിക്കാം", "ലേണിംഗ് മോഡ്"]
-LEARN_DONE = ["done learning", "stop learning", "finished learning", "finish learning", "end learning",
-              "save skill", "i am done", "i'm done", "done", "finished", "that's it", "കഴിഞ്ഞു", "പഠിച്ചു"]
-LEARN_CANCEL = ["cancel learning", "discard", "cancel", "never mind", "വേണ്ട"]
-SKILL_LIST_W = ["my skills", "list skills", "show skills", "what skills", "skills you know", "skill list"]
-SKILL_DEL_W = ["delete skill", "forget skill", "remove skill", "forget the skill", "delete the skill"]
 
 
 def _is_send_now(t):
     return t in {norm(x) for x in SEND_NOW}
-
-
-def _match_skill(t):
-    if not _skills:
-        return None
-    core = strip_words(t, ["run", "do", "execute", "start", "play", "skill", "the", "please", "jerry", "ജെറി"]).strip()
-    best, best_s = None, 0.0
-    for sk in _skills:
-        ph = norm(sk.get("name", ""))
-        if not ph:
-            continue
-        for cand in (t, core):
-            if not cand:
-                continue
-            sc = 1.0 if cand == ph else score(cand, sk["name"])
-            if sc > best_s:
-                best, best_s = sk, sc
-    return best if best_s >= 0.88 else None
-
-
-def _learn_reply(raw, t, lang):
-    if has_any(t, LEARN_CANCEL):
-        _S["learning"] = False
-        return _simple_action({"kind": "learn_cancel"}, _txt(lang, "Okay, I forgot that.", "ശരി, അത് ഒഴിവാക്കി."), lang)
-    if has_any(t, LEARN_DONE):
-        _S["learning"] = False
-        _S["wait"] = "skill_name"
-        _S["intent"] = "skill"
-        _S["lang"] = lang
-        return _simple_action({"kind": "learn_stop"}, "", lang)
-    return _out("noop")      # ignore everything else while you are showing me
-
-
 
 
 def _split_app(q):
@@ -898,7 +850,14 @@ def _find_contacts(query, need=None):
 
 
 # ---------------------------------------------------------------- confirm
+ALWAYS_ASK = {"email", "whatsapp", "telegram"}      # sending to people is always confirmed
+
+
 def _confirm(action, summary_en, summary_ml, lang):
+    if _cfg.get("auto") and action.get("kind") not in ALWAYS_ASK:
+        action["lang"] = lang
+        reset()
+        return _out("execute", "", lang, action=action)
     _S["pending"] = action
     _S["wait"] = "confirm"
     action["lang"] = lang
@@ -1172,10 +1131,6 @@ def handle(text):
         reset()
         return _out("end", tr("bye", "ml" if ml_now else lang), "ml" if ml_now else lang)
 
-    # --- learning mode: Jerry only watches until you say "done learning"
-    if _S.get("learning") and not wait:
-        return _learn_reply(raw, t, lang)
-
     # --- typing (dictation) mode: everything you say is typed into the focused text box
     if _S.get("typing") and not wait:
         if _is_send_now(t):
@@ -1260,14 +1215,6 @@ def handle(text):
             if resp:
                 return resp
             return _apply_contact(contact, lang)
-        if wait == "skill_name":
-            name = raw.strip()
-            reset()
-            return _simple_action({"kind": "learn_save", "name": name}, "", lang,
-                                  fail=_txt(lang, "I didn't record any steps, so nothing was saved.",
-                                            "ഘട്ടങ്ങൾ റെക്കോർഡ് ചെയ്തില്ല, അതിനാൽ സേവ് ചെയ്തില്ല."),
-                                  ok=_txt(lang, "Saved. Say %s any time and I'll do it." % name,
-                                          "സേവ് ചെയ്തു. %s എന്ന് പറഞ്ഞാൽ ഞാൻ ചെയ്യാം." % name))
         if wait == "alarm_time":
             hm = parse_time(t)
             if hm is None:
@@ -1322,6 +1269,18 @@ def _route(raw, t, lang):
                               _txt(lang, "Scrolling %s %s. Say stop to stop." % (dn[0], names[0]),
                                    "%s %s സ്ക്രോൾ ചെയ്യുന്നു. നിർത്താൻ സ്റ്റോപ്പ് എന്ന് പറയൂ." % (dn[1], names[1])), lang)
 
+    # --- app goals (search inside an app, tabs, websites, "where am I")
+    if not _S.get("wait"):
+        pl = mind.plan_for(rawc, t, lang, _ctx["apps"])
+        if isinstance(pl, tuple):
+            return _out("screen", "", lang, op=pl[1], target=pl[2])
+        if pl and pl.get("kind") == "say_only":
+            return _out("say", _txt(lang, pl["say_en"], pl["say_ml"]), lang)
+        if pl:
+            return _simple_action(pl, _txt(lang, pl["say_en"], pl["say_ml"]), lang,
+                                  fail=_txt(lang, pl["fail_en"], pl["fail_ml"]),
+                                  ok=_txt(lang, pl["ok_en"], pl["ok_ml"]))
+
     # --- "type hello and send"
     mt = re.match(r"(?is)^\s*(?:please\s+)?(?:type|dictate)\s+(.+?)\s*$", rawc)
     if mt and not _S.get("wait"):
@@ -1332,38 +1291,10 @@ def _route(raw, t, lang):
         if text:
             return _simple_action({"kind": "type", "text": text, "send": send_after}, "", lang,
                                   fail=tr("no_textbox", lang))
-    # --- "send" after typing, learned skills, learning mode
+    # --- "send" after typing
     if _is_send_now(t):
         return _simple_action({"kind": "send_typed"}, "", lang,
                               fail=_txt(lang, "I couldn't find the send button.", "സെൻഡ് ബട്ടൺ കണ്ടില്ല."))
-    if has_any(t, LEARN_ON):
-        _S["learning"] = True
-        name = _cfg.get("name") or "Sai"
-        return _simple_action({"kind": "learn_start"}, _txt(
-            lang, "Okay %s, show me. Do the steps on your phone, then say done learning." % name,
-            "ശരി %s, കാണിച്ചു തരൂ. ഫോണിൽ ചെയ്തു കാണിച്ച ശേഷം ഡൺ ലേണിംഗ് എന്ന് പറയൂ." % name), lang)
-    if has_any(t, SKILL_LIST_W):
-        names = ", ".join(sk["name"] for sk in _skills) if _skills else ""
-        return _out("say", (_txt(lang, "I know: %s." % names, "ഞാൻ പഠിച്ചത്: %s." % names) if names else
-                            _txt(lang, "I haven't learned any skills yet. Say learning mode.",
-                                 "ഞാൻ ഇതുവരെ ഒന്നും പഠിച്ചിട്ടില്ല. ലേണിംഗ് മോഡ് എന്ന് പറയൂ.")), lang)
-    if has_any(t, SKILL_DEL_W):
-        target = strip_words(t, SKILL_DEL_W + ["skill", "the", "please"]).strip()
-        for sk in _skills:
-            if target and score(target, sk["name"]) >= 0.8:
-                act = {"kind": "skill_delete", "name": sk["name"], "lang": lang,
-                       "ok_say": _txt(lang, "Deleted.", "ഡിലീറ്റ് ചെയ്തു."), "fail_say": _txt(lang, "I couldn't delete it.", "ഡിലീറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല.")}
-                return _confirm(act, "Delete the skill %s?" % sk["name"], "%s സ്കിൽ ഡിലീറ്റ് ചെയ്യട്ടെ?" % sk["name"], lang)
-        return _out("say", _txt(lang, "I couldn't find that skill.", "ആ സ്കിൽ കണ്ടില്ല."), lang)
-    sk = _match_skill(t)
-    if sk:
-        act = {"kind": "run_skill", "name": sk["name"], "lang": lang,
-               "ok_say": _txt(lang, "Done.", "ചെയ്തു."),
-               "fail_say": _txt(lang, "I couldn't finish that skill.", "ആ സ്കിൽ പൂർത്തിയാക്കാൻ കഴിഞ്ഞില്ല.")}
-        if _cfg.get("confirm_screen", True):
-            return _confirm(act, "Run the skill %s?" % sk["name"], "%s സ്കിൽ റൺ ചെയ്യട്ടെ?" % sk["name"], lang)
-        return _out("execute", _txt(lang, "Running %s." % sk["name"], "%s ചെയ്യുന്നു." % sk["name"]), lang, action=act)
-
     # confirmations/cancels with nothing pending
     if t in ("yes", "ok", "okay", "അതെ", "ശരി") or (_is_no(t) and len(t.split()) <= 2 and not has_any(t, STOP_REC_W)):
         return _say("ok", lang)
@@ -1567,12 +1498,6 @@ def _route(raw, t, lang):
         target = _clean_name(t, OPEN_W)
         return _begin("open", lang, target=target)
 
-    # --- analyze mode: research a topic and tell the answer
-    if has_any(t, ANALYZE_W) or (has_any(t, SEARCH_W) and re.search(
-            r"(?i)\b(information|info|details|features|specs|specifications|review|reviews|price|compare|"
-            r"vs|versus|why|what is|what are|who is|how does|how do)\b", raw)) and not has_any(t, ["youtube", "യൂട്യൂബ്"]):
-        return _analyze(raw, lang)
-
     # --- Google / YouTube search
     if has_any(t, SEARCH_W):
         q0 = strip_words(rawc, SEARCH_W + ["for", "please", "jerry"] + FILLER)
@@ -1597,35 +1522,12 @@ def _route(raw, t, lang):
     if t in {norm(x) for x in HELLO_W} or (len(t.split()) <= 2 and has_any(t, HELLO_W)):
         return _say("hello", lang)
 
-    # a plain question ("why does a rainbow have 7 colours") is answered from the web
-    if (QUESTION_RE.match(raw.strip()) and len(raw.split()) >= 3) or (has_any(t, ASK_ML) and len(raw.split()) >= 2):
-        return _analyze(raw, lang)
-
     _S["misses"] += 1
     if _S["misses"] >= 2:
-        return _out("say", _txt(lang, "I don't know that yet. Say learning mode to teach me.",
-                                "അത് എനിക്ക് അറിയില്ല. ലേണിംഗ് മോഡ് എന്ന് പറഞ്ഞ് പഠിപ്പിക്കൂ."), lang)
+        return _out("say", _txt(lang, "I don't know that yet. Try saying help.",
+                                "അത് എനിക്ക് അറിയില്ല. സഹായം എന്ന് പറഞ്ഞു നോക്കൂ."), lang)
     return _say("sorry", lang)
 
-
-
-def _analyze_query(raw):
-    q = re.sub(r"(?i)\b(hey\s+)?jerry\b", " ", raw)
-    q = re.sub(r"(?i)\b(go and|go|please|can you|could you|for me|and tell me|then tell me|and then tell me)\b", " ", q)
-    q = re.sub(r"(?i)\b(search|google|look up|analy[sz]e|research|find out|investigate|learn)\b", " ", q)
-    q = re.sub(r"(?i)\b(information|info|details)\s+(about|on|of)\b", " ", q)
-    q = re.sub(r"(?i)\btell me about\b", " ", q)
-    return re.sub(r"\s+", " ", q).strip(" ?.,")
-
-
-def _analyze(raw, lang):
-    q = _analyze_query(raw)
-    if len(q) < 2:
-        q = raw.strip()
-    return _simple_action({"kind": "analyze", "query": q},
-                          _txt(lang, "Let me look that up.", "ഒന്ന് തിരഞ്ഞു നോക്കട്ടെ."), lang,
-                          fail=_txt(lang, "I couldn't look that up. Is the internet on?",
-                                    "തിരയാൻ കഴിഞ്ഞില്ല. ഇന്റർനെറ്റ് ഉണ്ടോ?"))
 
 
 def _simple_action(action, say, lang, fail=None, ok=""):
@@ -1778,13 +1680,26 @@ def _label_score(wanted, neg, label):
     return best
 
 
-def handle_screen(op, target, nodes_json, app_label="", screen_ctx=""):
+def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
     lang = _S["lang"] if _S.get("intent") else ("ml" if is_ml(target) else "en")
     try:
         nodes = json.loads(nodes_json)
     except Exception:
         nodes = []
     _S["autoscroll"] = None
+    app_key = mind.key_for_pkg(pkg, app_label)
+    if op == "where":
+        reset()
+        return _out("say", mind.where_am_i(nodes, pkg, app_label, screen_ctx, lang)[1 if lang == "ml" else 0], lang)
+    if op == "tab":
+        act = mind.tab_action_for_screen(app_key, pkg, target, lang) if app_key else None
+        if act:
+            act["lang"] = lang
+            act["ok_say"] = ""
+            act["fail_say"] = _txt(lang, act["fail_en"], act["fail_ml"])
+            reset()
+            return _out("execute", "", lang, action=act)
+        op = "click"
     if op == "read":
         return describe_screen(nodes, app_label, lang)
     if op == "browse":
@@ -1806,7 +1721,7 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx=""):
         return _say("no_screen", lang)
     wanted, neg = [], []
     if op in OPS:
-        wanted = list(OPS[op]["w"])
+        wanted = [x for x in mind.labels_for(app_key, op) if not x.startswith("id:")] + list(OPS[op]["w"])
         neg = OPS[op]["neg"]
     if target:
         wanted.append(target)
@@ -1844,6 +1759,7 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx=""):
         label = label or ""
     act = {"kind": "ui_click", "label": label or ("id:" + (best.get("r") or "")), "rid": best.get("r") or "",
            "op": op,
+           "verify": (mind.PROFILES.get(app_key or "", {}).get("verify", {}) or {}).get(op, []),
            "ok_say": "Done." if lang == "en" else "ശരി, ചെയ്തു.",
            "fail_say": "I couldn't press it." if lang == "en" else "അത് അമർത്താൻ കഴിഞ്ഞില്ല.",
            "lang": lang}

@@ -16,7 +16,6 @@ class V05(unittest.TestCase):
         brain.reset_all()
         brain.configure(json.dumps({"name": "Sai"}))
         brain.set_context("[]", json.dumps(APPS))
-        brain.set_skills("[]")
 
     def test_cards_all_found(self):
         nodes = [card("A video 10 minutes, 3 seconds - Go to channel", [0, 300, 1080, 900]),
