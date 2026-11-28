@@ -51,6 +51,12 @@ object Brain {
         "I couldn't get the weather right now."
     }
 
+    fun describeColors(samplesJson: String, lang: String): String = try {
+        JSONObject(module("brain").callAttr("describe_colors", samplesJson, lang).toString()).optString("say")
+    } catch (e: Exception) {
+        if (lang == "ml") "നിറം തിരിച്ചറിയാൻ കഴിഞ്ഞില്ല." else "I couldn't work out the colours."
+    }
+
     fun weatherAlert(json: String, lang: String): JSONObject = try {
         JSONObject(module("weather").callAttr("alert", json, lang).toString())
     } catch (e: Exception) {

@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
@@ -13,9 +14,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -67,6 +70,21 @@ class JerryAccessibilityService : AccessibilityService() {
         return active
     }
 
+    private fun allRoots(): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
+        try {
+            val ws = windows
+            if (ws != null) for (w in ws.sortedByDescending { it.layer }) {
+                val r = w.root ?: continue
+                if (r.packageName?.toString() == packageName) recycle(r) else out.add(r)
+            }
+        } catch (_: Exception) {}
+        if (out.isEmpty()) {
+            try { rootInActiveWindow?.let { out.add(it) } } catch (_: Exception) {}
+        }
+        return out
+    }
+
     // ------------------------------------------------------------ reading
     class Snapshot(val pkg: String, val json: String)
 
@@ -75,10 +93,10 @@ class JerryAccessibilityService : AccessibilityService() {
         val root = targetRoot() ?: return null
         return try {
             var arr = JSONArray()
-            walk(root, false, arr, 0, true)
+            walk(root, false, arr, 0, true, null)
             if (arr.length() == 0) {        // some apps report nothing as "visible": try again without that filter
                 arr = JSONArray()
-                walk(root, false, arr, 0, false)
+                walk(root, false, arr, 0, false, null)
             }
             Snapshot(root.packageName?.toString() ?: "", arr.toString())
         } finally {
@@ -91,24 +109,34 @@ class JerryAccessibilityService : AccessibilityService() {
         return id.substringAfter('/', id)
     }
 
-    private fun walk(n: AccessibilityNodeInfo, clickableAbove: Boolean, out: JSONArray, depth: Int, visibleOnly: Boolean) {
+    private fun walk(
+        n: AccessibilityNodeInfo, clickableAbove: Boolean, out: JSONArray, depth: Int, visibleOnly: Boolean,
+        parentRect: Rect?
+    ) {
         if (out.length() >= MAX_NODES || depth > 45) return
         if (visibleOnly && !n.isVisibleToUser) return
         val t = n.text?.toString()?.trim().orEmpty()
         val d = n.contentDescription?.toString()?.trim().orEmpty()
         val r = idTail(n)
         val clickable = clickableAbove || n.isClickable
+        val own = Rect()
+        n.getBoundsInScreen(own)
+        // the rectangle of the tappable thing this text belongs to (a whole video card, say)
+        val rect = if (n.isClickable) own else (parentRect ?: own)
         // icon-only buttons often have no text at all, only an id like "like_button"
         val keep = t.isNotEmpty() || d.isNotEmpty() || (r.isNotEmpty() && n.isClickable)
         if (keep) {
-            out.put(
-                JSONObject().put("i", out.length()).put("t", t.take(120)).put("d", d.take(120))
-                    .put("r", r).put("c", clickable).put("e", n.isEditable)
-            )
+            val o = JSONObject().put("i", out.length()).put("t", t.take(120)).put("d", d.take(160))
+                .put("r", r).put("c", clickable).put("e", n.isEditable)
+            val dm = resources.displayMetrics
+            val l = rect.left.coerceAtLeast(0); val tp = rect.top.coerceAtLeast(0)
+            val rr = rect.right.coerceAtMost(dm.widthPixels); val bb = rect.bottom.coerceAtMost(dm.heightPixels)
+            if (rr > l && bb > tp) o.put("b", JSONArray().put(l).put(tp).put(rr).put(bb))
+            out.put(o)
         }
         for (i in 0 until n.childCount) {
             val ch = n.getChild(i) ?: continue
-            try { walk(ch, clickable, out, depth + 1, visibleOnly) } finally { recycle(ch) }
+            try { walk(ch, clickable, out, depth + 1, visibleOnly, rect) } finally { recycle(ch) }
         }
     }
 
@@ -296,6 +324,9 @@ class JerryAccessibilityService : AccessibilityService() {
 
     private fun tap(x: Float, y: Float) = stroke(x, y, x, y, 60)
 
+    /** Tap the middle of a screen rectangle [l, t, r, b]. */
+    fun tapRect(b: IntArray): Boolean = b.size == 4 && tap((b[0] + b[2]) / 2f, (b[1] + b[3]) / 2f)
+
     /** Two quick taps in the middle of the screen (like a video / photo). */
     fun doubleTap(): Boolean {
         val dm = resources.displayMetrics
@@ -318,6 +349,54 @@ class JerryAccessibilityService : AccessibilityService() {
             "right" -> stroke(w * 0.2f, h / 2, w * 0.8f, h / 2, 280)
             else -> false
         }
+    }
+
+    private fun swipeBy(dir: String, frac: Float, ms: Long): Boolean {
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.toFloat()
+        val h = dm.heightPixels.toFloat()
+        val half = frac / 2f
+        return when (dir) {
+            "down" -> stroke(w / 2, h * (0.5f + half), w / 2, h * (0.5f - half), ms)
+            "up" -> stroke(w / 2, h * (0.5f - half), w / 2, h * (0.5f + half), ms)
+            "left" -> stroke(w * (0.5f + half), h / 2, w * (0.5f - half), h / 2, ms)
+            "right" -> stroke(w * (0.5f - half), h / 2, w * (0.5f + half), h / 2, ms)
+            else -> false
+        }
+    }
+
+    // ------------------------------------------------------------ continuous scrolling
+    @Volatile var autoScrolling = false
+        private set
+    private var autoTask: Runnable? = null
+
+    /** Keep scrolling until [stopAutoScroll]. speed = slow | normal | fast. */
+    fun startAutoScroll(dir: String, speed: String): Boolean {
+        stopAutoScroll()
+        val (interval, dur, frac) = when (speed) {
+            "slow" -> Triple(2800L, 1000L, 0.20f)
+            "fast" -> Triple(900L, 350L, 0.46f)
+            else -> Triple(1600L, 650L, 0.33f)
+        }
+        val began = SystemClock.uptimeMillis()
+        autoScrolling = true
+        val task = object : Runnable {
+            override fun run() {
+                if (!autoScrolling) return
+                if (SystemClock.uptimeMillis() - began > 10 * 60_000L) { stopAutoScroll(); return }
+                swipeBy(dir, frac, dur)
+                main.postDelayed(this, interval)
+            }
+        }
+        autoTask = task
+        main.post(task)
+        return true
+    }
+
+    fun stopAutoScroll() {
+        autoScrolling = false
+        autoTask?.let { main.removeCallbacks(it) }
+        autoTask = null
     }
 
     fun back() = performGlobalAction(GLOBAL_ACTION_BACK)
@@ -365,37 +444,44 @@ class JerryAccessibilityService : AccessibilityService() {
         val start = SystemClock.uptimeMillis()
         var pulled = false
         var paged = false
+        var pulledAgain = false
         val step = object : Runnable {
             override fun run() {
                 var result = -1
-                val root = try { rootInActiveWindow } catch (_: Exception) { null }
-                if (root != null) {
-                    try {
-                        var tile: AccessibilityNodeInfo? = null
-                        for (nm in names) { tile = find(root, nm, false); if (tile != null) break }
-                        if (tile != null) {
-                            val st = tileIsOn(tile)
-                            val skip = (want == "on" && st == true) || (want == "off" && st == false)
-                            result = if (skip) TILE_ALREADY else if (clickNode(tile)) TILE_OK else TILE_FAIL
-                        }
-                    } finally {
-                        recycle(root)
+                // the Control Center is often not the "active" window, so look in every window
+                val roots = allRoots()
+                for (root in roots) {
+                    if (result >= 0) break
+                    var tile: AccessibilityNodeInfo? = null
+                    for (nm in names) { tile = find(root, nm, false); if (tile != null) break }
+                    if (tile != null) {
+                        val st = tileIsOn(tile)
+                        val skip = (want == "on" && st == true) || (want == "off" && st == false)
+                        result = if (skip) TILE_ALREADY else if (clickNode(tile)) TILE_OK else TILE_FAIL
                     }
                 }
+                for (root in roots) recycle(root)
                 val elapsed = SystemClock.uptimeMillis() - start
                 if (result >= 0) {
                     main.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK); cb(result) }, 500)
                     return
                 }
                 val dm = resources.displayMetrics
-                if (!pulled && elapsed > 1500) {      // the panel may be half open: pull it fully down
+                val w = dm.widthPixels.toFloat()
+                val h = dm.heightPixels.toFloat()
+                if (!pulled && elapsed > 1300) {
+                    // HyperOS / MIUI: Control Center comes from the top-RIGHT edge (top-left is notifications)
                     pulled = true
-                    stroke(dm.widthPixels / 2f, 8f, dm.widthPixels / 2f, dm.heightPixels * 0.7f, 250)
-                } else if (!paged && elapsed > 3000) { // tile may be on the second page
+                    stroke(w * 0.88f, 6f, w * 0.88f, h * 0.7f, 280)
+                } else if (!paged && elapsed > 3200) {
                     paged = true
-                    stroke(dm.widthPixels * 0.85f, dm.heightPixels * 0.3f, dm.widthPixels * 0.15f, dm.heightPixels * 0.3f, 250)
+                    stroke(w * 0.85f, h * 0.3f, w * 0.15f, h * 0.3f, 250)     // tile may be on page 2
+                } else if (!pulledAgain && elapsed > 4800) {
+                    pulledAgain = true
+                    performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+                    main.postDelayed({ stroke(w * 0.88f, 6f, w * 0.88f, h * 0.7f, 280) }, 700)
                 }
-                if (elapsed > 6000) {
+                if (elapsed > 8000) {
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     cb(TILE_FAIL)
                 } else {
@@ -404,6 +490,88 @@ class JerryAccessibilityService : AccessibilityService() {
             }
         }
         main.postDelayed(step, 900)
+    }
+
+    // ------------------------------------------------------------ switch on a Settings page
+    private fun findCheckable(n: AccessibilityNodeInfo, depth: Int = 0): AccessibilityNodeInfo? {
+        if (depth > 45) return null
+        if (n.isVisibleToUser && n.isCheckable && n.isEnabled) return n
+        for (i in 0 until n.childCount) {
+            val ch = n.getChild(i) ?: continue
+            val r = findCheckable(ch, depth + 1)
+            if (r != null) return r
+            recycle(ch)
+        }
+        return null
+    }
+
+    /**
+     * A Settings page (Wi-Fi, Bluetooth, Location...) is already open: flip its main switch to [want].
+     * More reliable than the Control Center, whose layout differs on every Xiaomi version.
+     */
+    fun toggleSettingsSwitch(want: String, cb: (Int) -> Unit) {
+        val start = SystemClock.uptimeMillis()
+        val step = object : Runnable {
+            override fun run() {
+                var result = -1
+                val root = targetRoot()
+                if (root != null) {
+                    try {
+                        val sw = findCheckable(root)
+                        if (sw != null) {
+                            val on = sw.isChecked
+                            result = if ((want == "on" && on) || (want == "off" && !on)) TILE_ALREADY
+                            else if (clickNode(sw)) TILE_OK else TILE_FAIL
+                        }
+                    } finally {
+                        recycle(root)
+                    }
+                }
+                if (result >= 0) {
+                    main.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK); cb(result) }, 800)
+                } else if (SystemClock.uptimeMillis() - start > 8000) {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    cb(TILE_FAIL)
+                } else {
+                    main.postDelayed(this, 400)
+                }
+            }
+        }
+        main.postDelayed(step, 1400)
+    }
+
+    // ------------------------------------------------------------ colours
+    /** Takes a screenshot (Android 11+) and returns {"grid":[[r,g,b]..],"center":[r,g,b]} or null. */
+    fun sampleColors(cb: (String?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) { cb(null); return }
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, ContextCompat.getMainExecutor(this),
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(r: AccessibilityService.ScreenshotResult) {
+                        var out: String? = null
+                        try {
+                            val hw = Bitmap.wrapHardwareBuffer(r.hardwareBuffer, r.colorSpace)
+                            val bmp = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                            try { r.hardwareBuffer.close() } catch (_: Exception) {}
+                            if (bmp != null) {
+                                val grid = JSONArray()
+                                val cols = 20; val rows = 36
+                                for (yy in 0 until rows) for (xx in 0 until cols) {
+                                    val px = bmp.getPixel(((xx + 0.5f) * bmp.width / cols).toInt(), ((yy + 0.5f) * bmp.height / rows).toInt())
+                                    grid.put(JSONArray().put((px shr 16) and 255).put((px shr 8) and 255).put(px and 255))
+                                }
+                                val c = bmp.getPixel(bmp.width / 2, bmp.height / 2)
+                                out = JSONObject().put("grid", grid)
+                                    .put("center", JSONArray().put((c shr 16) and 255).put((c shr 8) and 255).put(c and 255))
+                                    .toString()
+                                bmp.recycle()
+                            }
+                        } catch (_: Exception) {}
+                        cb(out)
+                    }
+                    override fun onFailure(errorCode: Int) { cb(null) }
+                })
+        } catch (_: Exception) { cb(null) }
     }
 
     @Suppress("DEPRECATION")

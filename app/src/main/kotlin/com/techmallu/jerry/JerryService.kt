@@ -100,6 +100,8 @@ class JerryService : Service(), JerryListener.Callback {
         listener.destroy()
         Speaker.stop()
         overlay?.hide()
+        Highlight.hide()
+        JerryAccessibilityService.instance?.stopAutoScroll()
         JerryBus.changeState(JState.IDLE)
         JerryBus.clearSession()
         brainExec.shutdownNow()
@@ -216,7 +218,10 @@ class JerryService : Service(), JerryListener.Callback {
             "say", "confirm" -> speakThen(say, lang) { listen() }
             "end" -> speakThen(say, lang) { stopSelf() }
             "execute" -> execute(r.getJSONObject("action"), say, lang)
-            "screen" -> screen(r.optString("op"), r.optString("target"))
+            "screen" -> {
+                if (r.optString("op") != "browse") Highlight.hide()
+                screen(r.optString("op"), r.optString("target"))
+            }
             "weather" -> WeatherFetcher.report(this, lang) { t -> main.post { speakThen(t, lang) { listen() } } }
             else -> listen()
         }
@@ -241,8 +246,7 @@ class JerryService : Service(), JerryListener.Callback {
         val kind = a.optString("kind")
         val needsScreenAccess = JerryAccessibilityService.instance == null && (
             kind in setOf("ui_click", "scroll", "back", "home", "double_tap", "global", "type", "ime_enter",
-                "clear_text", "install") ||
-                (kind == "camera") ||
+                "clear_text", "install", "click_any", "tap_rect", "autoscroll", "colors", "wa_call") ||
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val msg = when {
@@ -251,7 +255,13 @@ class JerryService : Service(), JerryListener.Callback {
             needsScreenAccess -> if (lang == "ml") NEED_A11Y_ML else NEED_A11Y_EN
             else -> a.optString("fail_say")
         }
-        val next = { if (ok && kind == "call") stopSelf() else listen() }   // can't listen during a call
+        val next = {
+            when {
+                ok && kind == "call" -> stopSelf()                     // can't listen during a call
+                a.optString("then") == "browse" -> main.postDelayed({ if (active) screen("browse", "") }, 800)
+                else -> listen()
+            }
+        }
         if (msg.isBlank()) next() else speakThen(msg, lang) { next() }
     }
 }

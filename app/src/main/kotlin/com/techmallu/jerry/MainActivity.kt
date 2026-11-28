@@ -107,6 +107,9 @@ class MainActivity : AppCompatActivity() {
         row(c2, "Location (weather)", "Rain and thunderstorm alerts for where you are", {
             has(Manifest.permission.ACCESS_COARSE_LOCATION)
         }) { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 3) }
+        row(c2, "Camera", "Jerry's own camera: photo, selfie, switch, video", { has(Manifest.permission.CAMERA) }) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 5)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             row(c2, "Notifications", "Show the 'Jerry is listening' notice", { has(Manifest.permission.POST_NOTIFICATIONS) }) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4)

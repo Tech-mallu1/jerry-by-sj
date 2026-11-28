@@ -24,9 +24,10 @@ _S = {}
 def reset():
     """End the current flow (typing mode survives; use reset_all for a new session)."""
     typing = _S.get("typing", False)
+    auto = _S.get("autoscroll")
     _S.clear()
     _S.update(wait=None, intent=None, slots={}, pending=None, lang="en",
-              misses=0, last_say="", cands=[], typing=typing)
+              misses=0, last_say="", cands=[], typing=typing, autoscroll=auto)
     return "ok"
 
 
@@ -34,6 +35,7 @@ def reset_all():
     _S.clear()
     reset()
     _S["typing"] = False
+    _S["autoscroll"] = None
     return "ok"
 
 
@@ -117,12 +119,19 @@ OPS = {
     "subscribe": dict(w=["subscribe", "സബ്സ്ക്രൈബ്", "സബ്സ്ക്രൈബ"],
                       neg=["subscribed", "unsubscribe", "subscriptions", "subscription"]),
     "follow": dict(w=["follow", "ഫോളോ"], neg=["following", "followers", "unfollow", "follows"]),
+    "play": dict(w=["play", "play video", "resume", "play button", "പ്ലേ"],
+                 neg=["playlist", "playlists", "playing", "player", "play store", "play next", "play all",
+                      "replay", "display"]),
+    "pause": dict(w=["pause", "pause video", "pause button", "പോസ്"], neg=["paused"]),
 }
+QUIET_OPS = {"play", "pause"}      # never need a confirmation
 OP_WORDS = {
     "like": ["like", "ലൈക്ക്", "ലൈക്"],
     "share": ["share", "ഷെയർ"],
     "subscribe": ["subscribe", "സബ്സ്ക്രൈബ്", "സബ്സ്ക്രൈബ"],
     "follow": ["follow", "ഫോളോ"],
+    "play": ["play", "resume", "പ്ലേ"],
+    "pause": ["pause", "പോസ്"],
 }
 
 FILLER = ["please", "jerry", "ജെറി", "can you", "could you", "would you", "will you", "kindly",
@@ -396,6 +405,266 @@ def _add_seconds_to_now(sec):
     return tm.tm_hour, tm.tm_min
 
 
+
+# ================================================================ v0.3
+OPEN_STRICT = ["open", "launch", "തുറക്ക", "തുറ", "ഓപ്പൺ"]
+WA_STATUS = ["status", "updates", "stories", "സ്റ്റാറ്റസ്"]
+WA_CALLS_TAB = ["call history", "call log", "calls tab", "recent calls"]
+VIDEO_CALL_W = ["video call", "video calling", "വീഡിയോ കോൾ"]
+VOICE_CALL_W = ["voice call", "audio call", "voice", "call", "വോയ്സ് കോൾ", "കോൾ"]
+CHAT_W = ["chat", "message", "text", "msg", "send", "ചാറ്റ്", "മെസ്സേജ്", "സന്ദേശം"]
+CONT_W = ["continuous", "continuously", "keep scrolling", "keep going", "auto scroll", "autoscroll",
+          "auto scrolling", "automatically", "non stop", "nonstop", "തുടർച്ചയായി", "നിർത്താതെ", "ഓട്ടോ"]
+SLOW_W = ["slow", "slowly", "slower", "gently", "പതുക്കെ", "സ്ലോ"]
+FAST_W = ["fast", "faster", "quickly", "quick", "വേഗത്തിൽ", "വേഗം", "ഫാസ്റ്റ്"]
+MID_W = ["normal", "medium", "average", "moderate", "regular", "സാധാരണ", "ആവറേജ്"]
+STOP_W = ["stop", "enough", "halt", "freeze", "നിർത്തൂ", "നിർത്തു", "നിർത്ത്", "മതി", "നിർത്തുക"]
+COLOR_W = ["color", "colour", "colors", "colours", "നിറം", "നിറങ്ങൾ", "കളർ"]
+BROWSE_W = ["show videos", "show me videos", "show me some videos", "suggest a video", "suggest videos",
+            "browse videos", "browse", "highlight", "pick a video", "choose a video", "recommend a video",
+            "which video", "what videos", "videos"]
+BROWSE_PLAY = ["play", "play it", "play this", "watch", "watch it", "open it", "open this", "yes", "yeah", "ok",
+               "okay", "sure", "go ahead", "അതെ", "ശരി", "പ്ലേ", "കാണിക്ക"]
+BROWSE_NEXT = ["next", "move down", "down", "skip", "another", "not this", "no", "nope", "scroll", "later",
+               "അടുത്തത്", "താഴേക്ക്", "വേണ്ട", "താഴെ", "ഇല്ല"]
+BROWSE_END = ["stop", "cancel", "exit", "done", "enough", "never mind", "close", "മതി", "നിർത്തൂ", "റദ്ദാക്കൂ"]
+PLAY_BARE = {"video", "this", "it", "this video", "the video", "that", "that video", "music", "song", "audio", "now"}
+CAM_OPEN_W = ["camera", "കാമറ", "ക്യാമറ", "കാമെറ"]
+
+_ML_COLORS = {
+    "black": "കറുപ്പ്", "white": "വെള്ള", "gray": "ചാരനിറം", "light gray": "ഇളം ചാരനിറം",
+    "dark gray": "കടും ചാരനിറം", "red": "ചുവപ്പ്", "orange": "ഓറഞ്ച്", "yellow": "മഞ്ഞ",
+    "green": "പച്ച", "teal": "ടീൽ", "cyan": "സിയാൻ", "blue": "നീല", "purple": "വയലറ്റ്",
+    "pink": "പിങ്ക്", "magenta": "മജന്ത", "brown": "തവിട്ട്",
+}
+
+
+def color_name(r, g, b, lang="en"):
+    import colorsys
+    h, sat, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+    h *= 360.0
+    mod = ""
+    if v < 0.16:
+        base = "black"
+    elif sat < 0.14:
+        base = "white" if v > 0.88 else ("light gray" if v > 0.62 else ("gray" if v > 0.35 else "dark gray"))
+    else:
+        if h < 12 or h >= 345:
+            base = "red"
+        elif h < 42:
+            base = "orange"
+        elif h < 70:
+            base = "yellow"
+        elif h < 150:
+            base = "green"
+        elif h < 175:
+            base = "teal"
+        elif h < 200:
+            base = "cyan"
+        elif h < 255:
+            base = "blue"
+        elif h < 290:
+            base = "purple"
+        elif h < 330:
+            base = "magenta"
+        else:
+            base = "pink"
+        if base in ("red", "orange") and v < 0.62 and sat > 0.3:
+            base = "brown"
+        elif base in ("red", "magenta") and sat < 0.5 and v > 0.7:
+            base = "pink"
+        elif v > 0.85 and sat < 0.45:
+            mod = "light "
+        elif v < 0.42 and base != "brown":
+            mod = "dark "
+    if lang == "ml":
+        word = _ML_COLORS.get(base, base)
+        if mod == "light ":
+            word = "ഇളം " + word
+        elif mod == "dark ":
+            word = "കടും " + word
+        return word
+    return mod + base
+
+
+def describe_colors(samples_json, lang="en"):
+    """samples_json: {"grid": [[r,g,b],...], "center": [r,g,b]} -> {"say": ...}"""
+    try:
+        d = json.loads(samples_json)
+        grid = d.get("grid") or []
+        center = d.get("center")
+    except Exception:
+        grid, center = [], None
+    if not grid and not center:
+        return json.dumps({"say": tr("no_screen", lang)}, ensure_ascii=False)
+    counts = {}
+    for px in grid:
+        n = color_name(px[0], px[1], px[2], lang)
+        counts[n] = counts.get(n, 0) + 1
+    top = [n for n, _ in sorted(counts.items(), key=lambda kv: -kv[1])][:3]
+    parts = []
+    cn = color_name(center[0], center[1], center[2], lang) if center else None
+    if lang == "ml":
+        if cn:
+            parts.append("നടുവിൽ %s ആണ്." % cn)
+        if top:
+            parts.append("സ്ക്രീനിലെ പ്രധാന നിറങ്ങൾ: %s." % ", ".join(top))
+    else:
+        if cn:
+            parts.append("The center is %s." % cn)
+        if top:
+            parts.append("Main colors on screen: %s." % (", ".join(top[:-1]) + " and " + top[-1] if len(top) > 1 else top[0]))
+    return json.dumps({"say": " ".join(parts), "center": cn, "top": top}, ensure_ascii=False)
+
+
+def _txt(lang, en, ml):
+    return ml if lang == "ml" else en
+
+
+def _app_key(pkg):
+    if pkg.startswith("com.whatsapp"):
+        return "whatsapp"
+    if pkg.startswith("org.telegram") or pkg == "org.thunderdog.challegram":
+        return "telegram"
+    if pkg == "com.google.android.gm":
+        return "gmail"
+    if pkg == "com.google.android.youtube":
+        return "youtube"
+    return ""
+
+
+def _try_open(target, lang):
+    """Open an app. For chat/mail apps, then ask what to do next. None if no app matches."""
+    if not target:
+        return None
+    best = rank(target, _ctx["apps"], key=lambda a: a.get("label", ""))
+    if not best or best[0][0] < 0.68:
+        return None
+    app = best[0][1]
+    key = _app_key(app["pkg"])
+    label = app["label"]
+    follow = {
+        "whatsapp": ("%s is open. What would you like to do? Chat, voice call, video call, or status?" % label,
+                     "%s തുറന്നു. എന്താണ് ചെയ്യേണ്ടത്? ചാറ്റ്, വോയ്സ് കോൾ, വീഡിയോ കോൾ, അല്ലെങ്കിൽ സ്റ്റാറ്റസ്?" % label),
+        "telegram": ("%s is open. Do you want to send a message?" % label,
+                     "%s തുറന്നു. സന്ദേശം അയക്കണോ?" % label),
+        "gmail": ("%s is open. Do you want to write an email?" % label,
+                  "%s തുറന്നു. ഇമെയിൽ എഴുതണോ?" % label),
+        "youtube": ("%s is open. Say play and a name, search for something, or show me videos." % label,
+                    "%s തുറന്നു. പ്ലേ എന്നും പേരും പറയൂ, തിരയൂ, അല്ലെങ്കിൽ വീഡിയോകൾ കാണിക്കൂ എന്ന് പറയൂ." % label),
+    }.get(key)
+    act = {"kind": "open_app", "package": app["pkg"], "label": label,
+           "ok_say": _txt(lang, follow[0], follow[1]) if follow else "",
+           "fail_say": _txt(lang, "I couldn't open it.", "തുറക്കാൻ കഴിഞ്ഞില്ല.")}
+    reset()
+    if key in ("whatsapp", "telegram", "gmail"):
+        _S["wait"] = "app_task"
+        _S["intent"] = "app_task"
+        _S["slots"] = {"app": key}
+        _S["lang"] = lang
+    return _out("execute", _txt(lang, "Opening %s." % label, "%s തുറക്കുന്നു." % label), lang, action=act)
+
+
+def _app_task(raw, t, lang):
+    app = _S["slots"].get("app")
+    reset()
+    if app == "whatsapp":
+        if has_any(t, WA_CALLS_TAB) or t.strip() == "calls":
+            return _simple_action({"kind": "click_any", "labels": ["Calls"]}, _txt(lang, "Opening calls.", "കോളുകൾ തുറക്കുന്നു."), lang)
+        if has_any(t, WA_STATUS):
+            return _simple_action({"kind": "click_any", "labels": ["Updates", "Status"]},
+                                  _txt(lang, "Opening status.", "സ്റ്റാറ്റസ് തുറക്കുന്നു."), lang)
+        if has_any(t, VIDEO_CALL_W):
+            return _start_wa_call(raw, t, lang, True)
+        if has_any(t, VOICE_CALL_W):
+            return _start_wa_call(raw, t, lang, False)
+        if has_any(t, CHAT_W):
+            return _parse_msg("whatsapp", "send whatsapp message", "send whatsapp message", lang)
+    elif app == "telegram":
+        if has_any(t, CHAT_W) or _is_yes(t):
+            return _parse_msg("telegram", "send telegram message", "send telegram message", lang)
+    elif app == "gmail":
+        if has_any(t, CHAT_W + ["email", "mail", "compose", "write", "ഇമെയിൽ"]) or _is_yes(t):
+            return _parse_email("send email", "send email", lang)
+    return _route(raw, t, lang)
+
+
+def _start_wa_call(raw, t, lang, video):
+    _S["intent"], _S["slots"], _S["lang"] = "call", {"via": "whatsapp", "video": video}, lang
+    name = _clean_name(t, CALL_W + WA_W + VIDEO_CALL_W + VOICE_CALL_W + SEND_W + ["on", "using", "via"])
+    if name and _ctx["contacts"]:
+        contact, resp = _resolve_person(name, lang, need="phone")
+        if resp:
+            return resp
+        return _apply_contact(contact, lang)
+    return _advance()
+
+
+def _video_title(label):
+    return (label or "").split(" - ")[0].strip()[:90]
+
+
+def _browse_next(nodes, lang):
+    """Highlight the next unseen video on screen, scroll when none are left."""
+    seen = _S.setdefault("browse_seen", [])
+    cands = []
+    for n in nodes:
+        lab = _label(n)
+        b = n.get("b")
+        if not lab or not b or n.get("e"):
+            continue
+        low = lab.lower()
+        is_vid = "play video" in low or "watch video" in low
+        if not is_vid and not (n.get("c") and len(lab) >= 28):
+            continue
+        if low in seen or b[3] - b[1] < 120:
+            continue
+        cands.append((0 if is_vid else 1, b[1], n))
+    if cands:
+        cands.sort(key=lambda c: (c[0], c[1]))
+        n = cands[0][2]
+        lab = _label(n)
+        seen.append(lab.lower())
+        _S["wait"] = "browse"
+        _S["intent"] = "browse"
+        _S["lang"] = lang
+        _S["browse"] = {"b": n["b"], "label": lab}
+        title = _video_title(lab)
+        q = _txt(lang, "Play this video: %s? Say play, or move down." % title,
+                 "ഈ വീഡിയോ പ്ലേ ചെയ്യട്ടെ: %s? പ്ലേ എന്നോ, താഴേക്ക് എന്നോ പറയൂ." % title)
+        return _out("execute", "", lang, action={"kind": "highlight", "b": n["b"], "ok_say": q, "lang": lang,
+                                                  "fail_say": q})
+    _S["browse_scrolls"] = _S.get("browse_scrolls", 0) + 1
+    if _S["browse_scrolls"] > 6:
+        reset()
+        return _out("execute", "", lang, action={"kind": "unhighlight", "lang": lang,
+                    "ok_say": _txt(lang, "I couldn't find more videos.", "കൂടുതൽ വീഡിയോകൾ കണ്ടില്ല."),
+                    "fail_say": ""})
+    _S["wait"] = "browse"
+    _S["intent"] = "browse"
+    _S["lang"] = lang
+    return _out("execute", "", lang, action={"kind": "scroll", "dir": "down", "then": "browse", "lang": lang,
+                                             "ok_say": "", "fail_say": ""})
+
+
+def _browse_reply(raw, t, lang):
+    br = _S.get("browse") or {}
+    if has_any(t, BROWSE_END):
+        reset()
+        return _out("execute", "", lang, action={"kind": "unhighlight", "lang": lang, "ok_say":
+                                                 _txt(lang, "Okay.", "ശരി."), "fail_say": ""})
+    if has_any(t, BROWSE_PLAY) and not has_any(t, BROWSE_NEXT):
+        reset()
+        return _out("execute", "", lang, action={"kind": "tap_rect", "b": br.get("b"), "lang": lang,
+                    "ok_say": _txt(lang, "Playing.", "പ്ലേ ചെയ്യുന്നു."), "fail_say":
+                    _txt(lang, "I couldn't tap it.", "ടാപ്പ് ചെയ്യാൻ കഴിഞ്ഞില്ല.")})
+    if has_any(t, BROWSE_NEXT):
+        _S["wait"] = "browse"
+        return _out("screen", "", lang, op="browse", target="")
+    _S["wait"] = "browse"
+    return _out("say", _txt(lang, "Say play, or move down.", "പ്ലേ എന്നോ, താഴേക്ക് എന്നോ പറയൂ."), lang, keep=True)
+
+
 def tr(key, lang, **kw):
     s = T[key][lang]
     return s.format(**kw) if kw else s
@@ -574,6 +843,15 @@ def _finish_msg(lang):
 def _finish_call(lang):
     s = _S["slots"]
     name = s["name"]
+    if s.get("via") == "whatsapp":
+        video = bool(s.get("video"))
+        kind_en = "video call" if video else "voice call"
+        kind_ml = "വീഡിയോ കോൾ" if video else "വോയ്സ് കോൾ"
+        act = {"kind": "wa_call", "name": name, "phone": s["phone"], "video": video,
+               "ok_say": _txt(lang, "Calling %s on WhatsApp." % name, "%s നെ വാട്സ്ആപ്പിൽ വിളിക്കുന്നു." % name),
+               "fail_say": _txt(lang, "I couldn't start the WhatsApp call.", "വാട്സ്ആപ്പ് കോൾ തുടങ്ങാൻ കഴിഞ്ഞില്ല.")}
+        return _confirm(act, "Start a WhatsApp %s with %s?" % (kind_en, name),
+                        "%s നെ വാട്സ്ആപ്പ് %s ചെയ്യട്ടെ?" % (name, kind_ml), lang)
     act = {"kind": "call", "name": name, "phone": s["phone"],
            "ok_say": "Calling %s." % name if lang == "en" else "%s നെ വിളിക്കുന്നു." % name,
            "fail_say": "I couldn't start the call." if lang == "en" else "വിളിക്കാൻ കഴിഞ്ഞില്ല."}
@@ -788,7 +1066,7 @@ def handle(text):
         lang = _S["lang"]
 
     # --- global: end the listening session
-    if _is_end(t):
+    if _is_end(t) and not (_S.get("autoscroll") and t in {norm(x) for x in STOP_W}):
         reset()
         return _out("end", tr("bye", "ml" if ml_now else lang), "ml" if ml_now else lang)
 
@@ -825,6 +1103,11 @@ def handle(text):
             reset()
             return _say("cancelled", lang)
         return _say("pick", lang, x=", ".join(c["name"] for c in _S["cands"]))
+
+    if wait == "browse":
+        return _browse_reply(raw, t, lang)
+    if wait == "app_task":
+        return _app_task(raw, t, lang)
 
     if wait:
         if _is_no(t) and len(t.split()) <= 3 and wait != "email_subject":
@@ -901,6 +1184,27 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- continuous scrolling and its stop word
+    asd = _S.get("autoscroll")
+    if (asd or has_any(t, ["scrolling", "scroll"])) and has_any(t, STOP_W) and len(t.split()) <= 4:
+        _S["autoscroll"] = None
+        return _simple_action({"kind": "autoscroll_stop"}, _txt(lang, "Stopped.", "നിർത്തി."), lang)
+    speed = "slow" if has_any(t, SLOW_W) else ("fast" if has_any(t, FAST_W) else ("normal" if has_any(t, MID_W) else None))
+    scrollish = has_any(t, SCROLL_W + ["scrolling"])
+    dirw = _scroll_dir(t) if (scrollish or has_any(t, DOWN_W + UP_W)) else None
+    if (has_any(t, CONT_W) and (scrollish or dirw)) or (speed and (scrollish or asd) and len(t.split()) <= 6) \
+            or (asd and dirw and len(t.split()) <= 4):
+        d = dirw or (asd or {}).get("dir") or "down"
+        sp = speed or (asd or {}).get("speed") or "normal"
+        _S["autoscroll"] = {"dir": d, "speed": sp}
+        names = {"slow": ("slowly", "പതുക്കെ"), "normal": ("at normal speed", "സാധാരണ വേഗത്തിൽ"),
+                 "fast": ("fast", "വേഗത്തിൽ")}[sp]
+        dn = {"down": ("down", "താഴേക്ക്"), "up": ("up", "മുകളിലേക്ക്"), "left": ("left", "ഇടത്തേക്ക്"),
+              "right": ("right", "വലത്തേക്ക്")}[d]
+        return _simple_action({"kind": "autoscroll", "dir": d, "speed": sp},
+                              _txt(lang, "Scrolling %s %s. Say stop to stop." % (dn[0], names[0]),
+                                   "%s %s സ്ക്രോൾ ചെയ്യുന്നു. നിർത്താൻ സ്റ്റോപ്പ് എന്ന് പറയൂ." % (dn[1], names[1])), lang)
+
     # confirmations/cancels with nothing pending
     if t in ("yes", "ok", "okay", "അതെ", "ശരി") or (_is_no(t) and len(t.split()) <= 2 and not has_any(t, STOP_REC_W)):
         return _say("ok", lang)
@@ -930,6 +1234,46 @@ def _route(raw, t, lang):
                                            "play store", "playstore", "app", "application", "ആപ്പ്",
                                            "പ്ലേ സ്റ്റോർ", "പ്ലേസ്റ്റോർ"]), INSTALL_W)
         return _begin("install", lang, **({"name": name} if name else {}))
+
+    # --- colours on screen
+    if has_any(t, COLOR_W) and (has_any(t, ["what", "which", "identify", "detect", "tell", "name", "find", "this",
+                                            "screen", "here", "എന്ത്", "ഏത്"]) or len(t.split()) <= 3):
+        return _simple_action({"kind": "colors"}, "", lang)
+
+    # --- "show me videos": circle one and ask
+    if has_any(t, BROWSE_W) and len(t.split()) <= 6 and not has_any(t, SEARCH_W):
+        _S["browse_seen"] = []
+        _S["browse_scrolls"] = 0
+        return _out("screen", "", lang, op="browse", target="")
+
+    # --- open the camera (Jerry's own camera)
+    if has_any(t, OPEN_STRICT) and has_any(t, CAM_OPEN_W):
+        return _simple_action({"kind": "camera", "mode": "open"}, _txt(
+            lang, "Camera is open. Say take photo, selfie, switch camera, or record video.",
+            "ക്യാമറ തുറന്നു. ഫോട്ടോ എടുക്കൂ, സെൽഫി, ക്യാമറ മാറ്റൂ, അല്ലെങ്കിൽ വീഡിയോ എടുക്കൂ എന്ന് പറയൂ."), lang)
+
+    # --- "open whatsapp" just opens it, then asks what to do
+    if has_any(t, OPEN_STRICT) and not has_any(t, SEND_W) and not is_alarm and not is_timer:
+        target = _clean_name(t, OPEN_STRICT)
+        res = _try_open(target, lang) if target else None
+        if res:
+            return res
+
+    # --- play a video on YouTube
+    mplay = re.match(r"(?is)^\s*(?:please\s+)?(?:play|put on)\s+(.+?)\s*$", rawc)
+    yt_ml = has_any(t, ["play", "പ്ലേ"]) and has_any(t, ["youtube", "യൂട്യൂബ്", "യൂട്യൂബിൽ"])
+    if (mplay or yt_ml) and not _S.get("typing"):
+        q = mplay.group(1) if mplay else strip_words(rawc, ["play", "പ്ലേ", "youtube", "യൂട്യൂബ്", "യൂട്യൂബിൽ",
+                                                          "on", "in", "ചെയ്യൂ", "ചെയ്യ്"] + FILLER)
+        q = re.sub(r"(?i)\s*\b(?:on|in|from|at)\s+(?:you\s*tube)\b.*$", "", q).strip()
+        if q and norm(q) not in PLAY_BARE and len(q.split()) >= 1 and not (mplay and not yt_ml and norm(q) in ("pause",)):
+            return _simple_action({"kind": "play_video", "query": q},
+                                  _txt(lang, "Playing %s on YouTube." % q, "%s യൂട്യൂബിൽ പ്ലേ ചെയ്യുന്നു." % q), lang,
+                                  fail=_txt(lang, "I couldn't find the video.", "വീഡിയോ കണ്ടില്ല."))
+
+    # --- voice / video call on WhatsApp by name
+    if is_wa and (has_any(t, VIDEO_CALL_W) or (is_call and not is_send)):
+        return _start_wa_call(raw, t, lang, has_any(t, VIDEO_CALL_W))
 
     if is_email:
         return _parse_email(raw, t, lang)
@@ -994,17 +1338,26 @@ def _route(raw, t, lang):
             return _say("vol_ask", lang)
         return _simple_action({"kind": "volume", "dir": d}, "", lang)
 
-    # --- camera
+    # --- camera (Jerry's own camera screen)
     if has_any(t, STOP_REC_W):
-        return _simple_action({"kind": "camera", "mode": "stop_video"}, "Stopping the recording." if lang == "en" else "റെക്കോർഡിംഗ് നിർത്തുന്നു.", lang)
+        return _simple_action({"kind": "camera", "mode": "stop_video"}, "", lang,
+                              fail=_txt(lang, "I couldn't stop the recording.", "റെക്കോർഡിംഗ് നിർത്താൻ കഴിഞ്ഞില്ല."),
+                              ok=_txt(lang, "Video saved.", "വീഡിയോ സേവ് ചെയ്തു."))
     if has_any(t, VIDEO_W):
-        return _simple_action({"kind": "camera", "mode": "video"}, "Recording video." if lang == "en" else "വീഡിയോ റെക്കോർഡ് ചെയ്യുന്നു.", lang)
+        return _simple_action({"kind": "camera", "mode": "video"}, _txt(lang, "Recording video. Say stop recording when done.",
+                              "വീഡിയോ റെക്കോർഡ് ചെയ്യുന്നു. കഴിഞ്ഞാൽ സ്റ്റോപ്പ് റെക്കോർഡിംഗ് എന്ന് പറയൂ."), lang,
+                              fail=_txt(lang, "I couldn't start recording.", "റെക്കോർഡിംഗ് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
     if has_any(t, SWITCH_CAM_W):
-        return _simple_action({"kind": "camera", "mode": "switch"}, "", lang)
+        return _simple_action({"kind": "camera", "mode": "switch"}, "", lang,
+                              fail=_txt(lang, "I couldn't switch the camera.", "ക്യാമറ മാറ്റാൻ കഴിഞ്ഞില്ല."))
     if has_any(t, SELFIE_W):
-        return _simple_action({"kind": "camera", "mode": "selfie"}, "Taking a selfie." if lang == "en" else "സെൽഫി എടുക്കുന്നു.", lang)
+        return _simple_action({"kind": "camera", "mode": "selfie"}, "", lang,
+                              fail=_txt(lang, "I couldn't take the selfie.", "സെൽഫി എടുക്കാൻ കഴിഞ്ഞില്ല."),
+                              ok=_txt(lang, "Selfie taken.", "സെൽഫി എടുത്തു."))
     if has_any(t, PHOTO_W):
-        return _simple_action({"kind": "camera", "mode": "photo"}, "Taking a photo." if lang == "en" else "ഫോട്ടോ എടുക്കുന്നു.", lang)
+        return _simple_action({"kind": "camera", "mode": "photo"}, "", lang,
+                              fail=_txt(lang, "I couldn't take the photo.", "ഫോട്ടോ എടുക്കാൻ കഴിഞ്ഞില്ല."),
+                              ok=_txt(lang, "Photo taken.", "ഫോട്ടോ എടുത്തു."))
 
     # --- screen reading and taps
     if has_any(t, READ_W):
@@ -1070,8 +1423,10 @@ def _route(raw, t, lang):
     return _say("sorry" if _S["misses"] == 1 else "sorry2", lang)
 
 
-def _simple_action(action, say, lang, fail=None):
-    action["ok_say"] = say
+def _simple_action(action, say, lang, fail=None, ok=""):
+    if action.get("kind") not in ("autoscroll", "autoscroll_stop"):
+        _S["autoscroll"] = None     # any other action stops the auto-scroll (Kotlin does the same)
+    action["ok_say"] = ok        # "say" is spoken before the action; "ok" after it succeeded
     action["lang"] = lang
     action["fail_say"] = fail or ("I couldn't do that." if lang == "en" else "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല.")
     return _out("execute", say, lang, action=action)
@@ -1224,8 +1579,17 @@ def handle_screen(op, target, nodes_json, app_label=""):
         nodes = json.loads(nodes_json)
     except Exception:
         nodes = []
+    _S["autoscroll"] = None
     if op == "read":
         return describe_screen(nodes, app_label, lang)
+    if op == "browse":
+        if _S.get("intent") != "browse":
+            _S["browse_seen"] = []
+            _S["browse_scrolls"] = 0
+        if not nodes:
+            reset()
+            return _say("no_screen", lang)
+        return _browse_next(nodes, lang)
     if not nodes:
         reset()
         return _say("no_screen", lang)
@@ -1275,7 +1639,7 @@ def handle_screen(op, target, nodes_json, app_label=""):
     verb_en = {"like": "Like it", "share": "Share it", "subscribe": "Subscribe", "follow": "Follow"}.get(op, "Click")
     verb_ml = {"like": "ലൈക്ക് ചെയ്യട്ടെ", "share": "ഷെയർ ചെയ്യട്ടെ", "subscribe": "സബ്സ്ക്രൈബ് ചെയ്യട്ടെ",
                "follow": "ഫോളോ ചെയ്യട്ടെ"}.get(op)
-    if _cfg.get("confirm_screen", True):
+    if _cfg.get("confirm_screen", True) and op not in QUIET_OPS:
         shown = label or _idwords(best) or target or op
         if op == "click" or not verb_ml:
             en = "Click %s?" % shown

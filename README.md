@@ -44,3 +44,12 @@ Install the **Malayalam voice** in Google Text-to-speech for spoken Malayalam re
 - Camera: take photo, selfie, switch camera, record / stop video.
 - Volume up/down/mute, double tap, recents, notification panel.
 Xiaomi: enable Autostart, "pop-up windows in background" and no battery restriction so alarms work.
+
+## v0.3 changes
+- Jerry's own camera screen (CameraX): take photo, selfie, switch camera, record/stop video (no sound in video, the mic belongs to Jerry). Saved in Pictures/Jerry and Movies/Jerry.
+- "Open WhatsApp" now only opens it, then asks: chat, voice call, video call or status (Telegram and Gmail ask a short follow-up too).
+- "Play <name> on YouTube", bare "play" / "pause" press the play icon.
+- "Show me videos": Jerry circles a video, asks "play this or move down?", and keeps scrolling to the next one.
+- Continuous scrolling: "scroll down continuously / slowly / fast", change direction or speed by voice, "stop" ends it.
+- "What colour is this?": reads colours from the screen (Android 11+).
+- Wi-Fi, Bluetooth, location, flight mode, NFC, battery saver are switched on their real Settings page (works on HyperOS); other tiles use the Control Center, opened from the top-right edge.

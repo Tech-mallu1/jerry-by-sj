@@ -13,6 +13,7 @@ import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.MediaStore
+import android.provider.Settings
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
@@ -48,6 +49,15 @@ object Actions {
         "torch" to listOf("Flashlight", "Torch")
     )
 
+    private val SETTINGS_PAGES = mapOf(
+        "wifi" to Settings.ACTION_WIFI_SETTINGS,
+        "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
+        "location" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+        "airplane" to Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+        "battery_saver" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
+        "nfc" to Settings.ACTION_NFC_SETTINGS
+    )
+
     private val SWITCH_CAM = listOf(
         "Switch camera", "Flip camera", "Camera switch", "Front camera", "Rear camera", "Selfie",
         "id:switch_camera", "id:camera_switch", "id:camera_picker", "id:flip", "id:facing"
@@ -62,7 +72,10 @@ object Actions {
 
     fun run(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
         try {
-            when (a.getString("kind")) {
+            val kind0 = a.getString("kind")
+            if (kind0 != "autoscroll") JerryAccessibilityService.instance?.stopAutoScroll()
+            if (kind0 != "highlight") Highlight.hide()
+            when (kind0) {
                 "email" -> email(ctx, a, done)
                 "whatsapp" -> whatsapp(ctx, a, done)
                 "telegram" -> telegram(ctx, a, done)
@@ -90,7 +103,27 @@ object Actions {
                 "web_search" -> webSearch(ctx, a, done)
                 "toggle" -> toggle(ctx, a, done)
                 "volume" -> done(volume(ctx, a.getString("dir")))
-                "camera" -> camera(ctx, a.getString("mode"), done)
+                "camera" -> JerryCameraActivity.send(ctx, a.getString("mode"), done)
+                "click_any" -> a11y(done) {
+                    val l = ArrayList<String>()
+                    val arr = a.getJSONArray("labels")
+                    for (k in 0 until arr.length()) l.add(arr.getString(k))
+                    it.waitAndClick(l, WHATSAPP.toSet(), false, 4_000, 300, done)
+                }
+                "wa_call" -> waCall(ctx, a, done)
+                "play_video" -> playVideo(ctx, a, done)
+                "highlight" -> {
+                    val b = a.getJSONArray("b")
+                    done(Highlight.show(ctx, intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))))
+                }
+                "unhighlight" -> { Highlight.hide(); done(true) }
+                "tap_rect" -> a11y(done) {
+                    val b = a.getJSONArray("b")
+                    done(it.tapRect(intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))))
+                }
+                "autoscroll" -> a11y(done) { done(it.startAutoScroll(a.getString("dir"), a.optString("speed", "normal"))) }
+                "autoscroll_stop" -> { JerryAccessibilityService.instance?.stopAutoScroll(); done(true) }
+                "colors" -> colors(ctx, a, done)
                 else -> done(false)
             }
         } catch (e: Exception) {
@@ -263,6 +296,19 @@ object Actions {
                 }
             }
         }
+        // 3) the real Settings page (works on HyperOS / MIUI where the Control Center is awkward)
+        val page = SETTINGS_PAGES[feature]
+        val svc = JerryAccessibilityService.instance
+        if (page != null && svc != null && start(ctx, Intent(page))) {
+            svc.toggleSettingsSwitch(state) { r ->
+                when (r) {
+                    JerryAccessibilityService.TILE_OK -> done(true)
+                    JerryAccessibilityService.TILE_ALREADY -> { already(state == "on"); done(true) }
+                    else -> tile(a, feature, state, done)
+                }
+            }
+            return
+        }
         tile(a, feature, state, done)
     }
 
@@ -304,33 +350,52 @@ object Actions {
         true
     } catch (_: Exception) { false }
 
-    // ------------------------------------------------------------ camera
-    private fun camera(ctx: Context, mode: String, done: (Boolean) -> Unit) {
+    // ------------------------------------------------------------ WhatsApp calls, YouTube, colours
+    private fun waCall(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
         val svc = JerryAccessibilityService.instance
-        fun openCam(video: Boolean): Boolean =
-            start(ctx, Intent(if (video) MediaStore.INTENT_ACTION_VIDEO_CAMERA else MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
-        when (mode) {
-            "photo" -> {
-                if (!openCam(false)) { done(false); return }
-                if (svc == null) { done(false); return }
-                svc.waitAndClick(SHUTTER, null, false, 8_000, 2_200, done)
-            }
-            "selfie" -> {
-                if (!openCam(false)) { done(false); return }
-                if (svc == null) { done(false); return }
-                svc.waitAndClick(SWITCH_CAM, null, false, 6_000, 2_200) { flipped ->
-                    if (!flipped) done(false)
-                    else svc.waitAndClick(SHUTTER, null, false, 6_000, 1_500, done)
-                }
-            }
-            "video" -> {
-                if (!openCam(true)) { done(false); return }
-                if (svc == null) { done(false); return }
-                svc.waitAndClick(RECORD, null, false, 8_000, 2_200, done)
-            }
-            "stop_video" -> if (svc == null) done(false) else svc.waitAndClick(STOP_REC, null, false, 3_000, 0, done)
-            "switch" -> if (svc == null) done(false) else svc.waitAndClick(SWITCH_CAM, null, false, 3_000, 0, done)
-            else -> done(false)
+        val digits = e164(ctx, a.optString("phone"))
+        if (digits.isEmpty() || svc == null) { done(false); return }
+        val video = a.optBoolean("video")
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))
+        WHATSAPP.firstOrNull { Apps.installed(ctx, it) }?.let { i.setPackage(it) }
+        if (!start(ctx, i)) { done(false); return }
+        val pkgs = WHATSAPP.toSet()
+        val labels = if (video) listOf("Video call", "Video") else listOf("Voice call", "Audio call", "Call")
+        svc.waitAndClick(labels, pkgs, false, 10_000, 2_500) { ok ->
+            if (!ok) done(false)
+            else svc.waitAndClick(listOf("Call", "Video call"), pkgs, true, 3_000, 700) { done(true) }   // confirm dialog, if shown
+        }
+    }
+
+    private fun playVideo(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
+        val svc = JerryAccessibilityService.instance
+        val q = Uri.encode(a.getString("query"))
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=$q"))
+        val yt = "com.google.android.youtube"
+        if (Apps.installed(ctx, yt)) i.setPackage(yt)
+        if (!start(ctx, i)) { done(false); return }
+        if (svc == null) { done(true); return }      // at least the results are open
+        // YouTube describes every result as "<title> - <length> - ... - play video"
+        svc.waitAndClick(listOf("play video"), setOf(yt), false, 14_000, 3_500, done)
+    }
+
+    private fun colors(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
+        val lang = a.optString("lang", "en")
+        val svc = JerryAccessibilityService.instance
+        if (svc == null) { done(false); return }
+        if (Build.VERSION.SDK_INT < 30) {
+            note = tr(a, "Colour detection needs Android 11 or newer.", "നിറം തിരിച്ചറിയാൻ ആൻഡ്രോയിഡ് 11 വേണം.")
+            done(true); return
+        }
+        svc.sampleColors { json ->
+            if (json == null) { done(false); return@sampleColors }
+            val say = Brain.describeColors(json, lang)
+            note = say
+            // a short circle in the middle of what was measured
+            val dm = ctx.resources.displayMetrics
+            val cx = dm.widthPixels / 2; val cy = dm.heightPixels / 2
+            Highlight.show(ctx, intArrayOf(cx - 130, cy - 130, cx + 130, cy + 130), 3_500)
+            done(true)
         }
     }
 }
