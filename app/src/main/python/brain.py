@@ -15,6 +15,7 @@ import time
 import memory
 import mind
 import persona
+import career
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
                         strip_words, translit)
@@ -1562,6 +1563,23 @@ def _route(raw, t, lang):
             return _say("vol_ask", lang)
         return _simple_action({"kind": "volume", "dir": d}, "", lang)
 
+    # --- career: resume, job search, job filter, news (career.py)
+    cr = career.parse(raw, t)
+    if cr:
+        if cr.get("screen"):
+            return _out("screen", "", lang, op="jobs", target="")
+        act = dict(cr["action"])
+        k = act["kind"]
+        if k == "open_url":
+            return _simple_action(act, _txt(lang, "Opening %s jobs for %s." % (act["site"], act["keyword"]),
+                                            "%s ജോലികൾ തുറക്കുന്നു." % act["site"]), lang,
+                                  ok=_txt(lang, "Say filter jobs once the page has loaded.", "പേജ് ലോഡ് ആയാൽ ഫിൽറ്റർ ജോബ്സ് എന്ന് പറയൂ."),
+                                  fail=_txt(lang, "I couldn't open that link.", "ആ ലിങ്ക് തുറക്കാൻ കഴിഞ്ഞില്ല."))
+        if k == "news":
+            return _simple_action(act, _txt(lang, "Let me get the headlines.", "തലക്കെട്ടുകൾ എടുക്കട്ടെ."), lang,
+                                  fail=_txt(lang, "I couldn't get the news. Check your internet.", "വാർത്ത എടുക്കാൻ കഴിഞ്ഞില്ല. ഇന്റർനെറ്റ് നോക്കൂ."))
+        return _simple_action(act, "", lang, fail=_txt(lang, "I couldn't do that to your resume.", "റെസ്യൂമെയിൽ അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+
     # --- click by position or by colour: "click top right corner", "click red"
     pos = _tap_position(t)
     if pos:
@@ -1987,6 +2005,15 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
             reset()
             return _out("execute", "", lang, action=act)
         op = "click"
+    if op == "jobs":
+        reset()
+        jobs = career.analyze_jobs(nodes)
+        if not jobs:
+            return _out("say", _txt(lang, "I can't see any matching entry-level cybersecurity roles yet. Scroll down and ask me again.",
+                                    "ചേരുന്ന ജോലികൾ കാണുന്നില്ല. സ്ക്രോൾ ചെയ്ത് വീണ്ടും ചോദിക്കൂ."), lang)
+        parts = ["Match %d: %s." % (i + 1, j[0]) for i, j in enumerate(jobs[:3])]
+        return _out("say", "Found %d matching roles. %s" % (len(jobs), " ".join(parts)) if lang == "en"
+                    else "%d ജോലികൾ കണ്ടു. %s" % (len(jobs), " ".join(parts)), lang)
     if op == "read":
         return describe_screen(nodes, app_label, lang)
     if op == "browse":

@@ -112,6 +112,28 @@ object Actions {
                 "toggle" -> toggle(ctx, a, done)
                 "volume" -> done(volume(ctx, a.getString("dir")))
                 "micam" -> { AirHandService.stop(ctx); MiCamera.run(ctx, a, done) }     // one app can hold the camera at a time
+                "open_url" -> done(start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(a.getString("url")))))
+                "resume" -> {
+                    val msg: String? = when (a.getString("op")) {
+                        "add_skill" -> ResumeManager.addSkill(ctx, a.getString("value"))
+                        "remove_skill" -> ResumeManager.removeSkill(ctx, a.getString("value"))
+                        "summary" -> ResumeManager.setSummary(ctx, a.getString("value"))
+                        "title" -> ResumeManager.setTitle(ctx, a.getString("value"))
+                        "read" -> ResumeManager.read(ctx)
+                        "export" -> ResumeManager.exportPdf(ctx)
+                        else -> null
+                    }
+                    if (msg != null) { note = msg; noteLang = "en" }
+                    done(msg != null)
+                }
+                "news" -> {
+                    val open = a.optString("open")
+                    if (open.isNotBlank()) start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(open)))
+                    Thread {
+                        val txt = NewsFetcher.brief(a.optString("feed", "tech"), if (open.isNotBlank()) 3 else 5)
+                        ui.post { if (txt != null) { note = txt; noteLang = "en" }; done(txt != null) }
+                    }.start()
+                }
                 "tap_at" -> a11y(done) { done(it.tapNorm(a.getDouble("x").toFloat(), a.getDouble("y").toFloat())) }
                 "click_color" -> a11y(done) { svc ->
                     svc.findColorSpot(a.getString("color")) { p ->

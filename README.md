@@ -121,3 +121,10 @@ Click by place or colour (voice):
 
 ## v1.6: more chat (from your 150-pair list)
 `chat_data.py` holds 79 phrases (about 100 pairs) from the list you pasted: greetings, who/what is Jerry, moods (sad, stressed, hungry, lonely…), jokes, riddles, fun facts, motivation, roast, compliment. Phrases must match as a whole ("cheer me up"), so they don't fire inside commands. Several answers per phrase are rotated. I left out the `[ACTION:...]` pairs (Jerry already has real commands for them) and a few replies that weren't true for Jerry (needs no internet, always awake, nothing leaves the phone).
+
+## v1.7: career, resume and news (from your Jerry career design)
+- **Resume** (stored on the phone in `resume.json`, first filled from the profile in your design; edit it by voice): "add skill Burp Suite", "remove skill Excel", "update resume summary <text>", "update my resume title to <role>", "read my resume", "export resume" (PDF, several pages if needed, saved in Downloads).
+- **Jobs:** "search linkedin jobs" (last 24 h, internship/entry level), "search naukri jobs" (0 years), either with "for <role>", e.g. "search naukri jobs for soc analyst". Then say **"filter jobs"** on the results page: Jerry reads the visible job cards and keeps cyber / forensics / SOC / VAPT roles asking 2 years or less, skips senior, lead, manager and 3+ year roles, and favours fresher, remote and Kerala. It speaks the top three.
+- **News** (Google News RSS, no key): "latest tech news", "cybersecurity news", "digital forensics news"; "linkedin cyber facts" / "forensic facts" opens the LinkedIn hashtag page and reads three headlines.
+- **Not built yet:** auto-scroll through several pages with a saved shortlist, and tailoring the resume to a job description.
+- **Honest limits:** untested on a phone. LinkedIn and Naukri change their screens, so "filter jobs" depends on the job titles being readable text; link formats are from your design. Your name, email and phone are in the first resume file on the phone only.
