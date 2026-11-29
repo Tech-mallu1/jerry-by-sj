@@ -32,6 +32,14 @@ jobs:
       - name: Remove files from older versions (uploading a zip over a repo does not delete them)
         run: rm -f app/src/main/kotlin/com/techmallu/jerry/Skills.kt app/src/main/python/analyze.py tests/test_v06.py app/src/main/kotlin/com/techmallu/jerry/JerryCameraActivity.kt
 
+      # the hand-tracking model for Air hand mode (about 7 MB, bundled into the APK)
+      - name: Download hand model
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL --retry 3 -o app/src/main/assets/hand_landmarker.task \
+            https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+          ls -l app/src/main/assets
+
       - name: Test the Python brain
         # a failing test is reported but does not stop the APK from building
         continue-on-error: true
