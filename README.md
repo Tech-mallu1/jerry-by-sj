@@ -46,7 +46,7 @@ Install the **Malayalam voice** in Google Text-to-speech for spoken Malayalam re
 Xiaomi: enable Autostart, "pop-up windows in background" and no battery restriction so alarms work.
 
 ## v0.3 changes
-- Jerry's own camera screen (CameraX): take photo, selfie, switch camera, record/stop video (no sound in video, the mic belongs to Jerry). Saved in Pictures/Jerry and Movies/Jerry.
+- Camera: Jerry has no camera of its own any more. Every camera command drives your installed Mi Camera (photo, selfie, switch, video start/stop, modes like Portrait / Night / Slow motion / VLOG, zoom 0.6 / 1X / 2, flash, HDR, gallery). It presses by label and falls back to screen positions measured on the Mi Camera layout. It cannot press the volume key, so the shutter is always a tap.
 - "Open WhatsApp" now only opens it, then asks: chat, voice call, video call or status (Telegram and Gmail ask a short follow-up too).
 - "Play <name> on YouTube", bare "play" / "pause" press the play icon.
 - "Show me videos": Jerry circles a video, asks "play this or move down?", and keeps scrolling to the next one.
@@ -90,3 +90,11 @@ Jerry keeps one small file (`brain_memory.json` in the app's private storage). N
 - **Connections:** it links people to the apps you use with them ("message Sam" picks the chat app you usually use for Sam) and counts which apps you use most.
 - **Eyes:** it learns which buttons each app really shows. "What pictures are on screen" / "find the video" counts pictures and videos using the app's own picture and video views and says where they are. It does not cut a subject out of a photo's background.
 - **Limits:** it learns only from what you say and press. It cannot reason, watch YouTube tutorials or search for answers by itself.
+
+## v0.9: rules, Learned section, card file, Mi Camera
+- **Listening rules per app** (main screen, "Listening rules"): each app is *Listens*, *Mic off while media plays* or *Mic always off here*. YouTube/Meow Ultimate and JioHotstar default to mic off while playing so the video keeps its sound; tap the orb to talk anyway (60 s).
+- **Learned section:** every learned phrase shows with its commands and rules. "Teach Jerry" / "Edit / Rules" lets you set the phrase(s), the commands to run in order, and conditions: apps, media playing/idle, time window, battery below, days, on/off. Out-of-rule phrases answer "Not now: <reason>".
+- **Card file:** "Export card" saves `jerry-card.json` (skills, aliases, links, habits); "Load card" merges it into a newer version.
+- **Gmail:** the Send button is tried by label, by partial label, by id, then by position in the top bar. Emails are formatted as greeting, blank line, message, blank line, "Best regards, <name>" (switch in Behaviour).
+- **Downloads:** "open downloads" goes straight to the Downloads tab in YouTube/Meow Ultimate, Chrome, browsers (Meow Browser etc.) and JioHotstar.
+- **Honest limits:** the Kotlin has not been compiled or run on a phone by me; button labels and Mi Camera screen positions are best guesses and may need adjusting.

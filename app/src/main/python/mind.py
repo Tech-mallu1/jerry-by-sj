@@ -26,7 +26,7 @@ PROFILES = {
         tabs={"home": ["Home"], "shorts": ["Shorts"], "subscriptions": ["Subscriptions"],
               "library": ["Library", "You"], "you": ["You", "Library"], "create": ["Create"],
               "history": {"via": ["Library", "You"], "labels": ["History"]},
-              "downloads": {"via": ["Library", "You"], "labels": ["Downloads"]},
+              "downloads": {"direct": ["Downloads"], "via": ["Library", "You"], "labels": ["Downloads"]},
               "trending": ["Explore", "Trending"], "explore": ["Explore"]},
         ops={"like": ["Like this video", "like"], "dislike": ["Dislike this video", "dislike"],
              "subscribe": ["Subscribe", "സബ്സ്ക്രൈബ്"], "comment": ["Comments", "Comment", "Add a comment"],
@@ -72,13 +72,33 @@ PROFILES = {
                             "labels": ["New Incognito tab", "New incognito tab"]},
               "bookmarks": {"via": ["More options", "Customize and control Google Chrome"], "labels": ["Bookmarks"]},
               "history": {"via": ["More options", "Customize and control Google Chrome"], "labels": ["History"]},
-              "downloads": {"via": ["More options", "Customize and control Google Chrome"], "labels": ["Downloads"]},
+              "downloads": {"direct": ["Downloads"], "via": ["More options", "Customize and control Google Chrome"],
+                            "labels": ["Downloads"]},
               "tabs": ["Switch or close tabs", "tab switcher", "id:tab_switcher_button"],
               "refresh": ["Refresh", "Reload"], "reload": ["Refresh", "Reload"],
               "home": ["Home"]},
         ops={"save": ["Bookmark", "Add bookmark", "Bookmark this page"], "share": ["Share"],
              "download": ["Download"], "refresh": ["Refresh", "Reload"], "reload": ["Refresh", "Reload"],
              "close": ["Close tab", "Close"]},
+        verify={}, screens={},
+    ),
+    "browser": dict(
+        name="Browser", names=["meow browser", "firefox", "brave", "edge", "opera", "samsung internet", "web browser",
+                               "browser"],
+        pkgs=["org.mozilla.firefox", "org.mozilla.firefox_beta", "com.brave.browser", "com.microsoft.emmx",
+              "com.opera.browser", "com.opera.mini.native", "com.sec.android.app.sbrowser", "com.duckduckgo.mobile.android",
+              "com.mi.globalbrowser"], pkg_has=["browser"],
+        search=["Search or type web address", "Search or type URL", "id:url_bar", "Search"], web=True,
+        tabs={"downloads": {"direct": ["Downloads"], "via": ["More options", "Menu", "Open menu", "Settings and more",
+                                                             "Tools"], "labels": ["Downloads"]},
+              "bookmarks": {"via": ["More options", "Menu", "Open menu", "Settings and more"], "labels": ["Bookmarks"]},
+              "history": {"via": ["More options", "Menu", "Open menu", "Settings and more"], "labels": ["History"]},
+              "new tab": {"via": ["More options", "Menu", "Open menu", "Settings and more"], "labels": ["New tab"]},
+              "incognito": {"via": ["More options", "Menu", "Open menu", "Settings and more"],
+                            "labels": ["New private tab", "New Incognito tab", "Private tab", "New private window"]},
+              "tabs": ["Tabs", "Switch or close tabs", "Show tabs"], "refresh": ["Refresh", "Reload"]},
+        ops={"save": ["Bookmark", "Add bookmark"], "share": ["Share"], "download": ["Download"],
+             "refresh": ["Refresh", "Reload"]},
         verify={}, screens={},
     ),
     "google": dict(
@@ -106,8 +126,8 @@ PROFILES = {
     ),
     "camera": dict(
         name="Camera", names=["camera app"],
-        pkgs=["com.android.camera", "com.google.android.GoogleCamera", "com.mi.android.globalFileexplorer"],
-        pkg_has=["camera"], search=[], web=False, tabs={}, ops={}, verify={}, screens={},
+        pkgs=["com.android.camera"],
+        pkg_has=[], search=[], web=False, tabs={}, ops={}, verify={}, screens={},
     ),
     "hotstar": dict(
         name="JioHotstar", names=["jiohotstar", "jio hotstar", "hotstar", "disney hotstar", "ഹോട്ട്സ്റ്റാർ"],
@@ -273,6 +293,11 @@ def find_app(t):
 def key_for_pkg(pkg, label=""):
     pkg = _l(pkg)
     lab = _l(label)
+    if "browser" in pkg or "browser" in lab:        # "Meow Browser" must not be taken for "Meow Ultimate"
+        for key, p in PROFILES.items():
+            if pkg in [x.lower() for x in p["pkgs"]]:
+                return key
+        return "browser"
     for key, p in PROFILES.items():
         if pkg in [x.lower() for x in p["pkgs"]]:
             return key
@@ -370,6 +395,9 @@ def _step(op, **kw):
 def _tab_steps(key, tab, entry):
     """Steps to reach a tab/menu entry."""
     steps = []
+    if isinstance(entry, dict) and entry.get("direct"):
+        # the item may already be on screen (a Downloads tab, say): try it first and stop if it works
+        steps.append(_step("click", labels=entry["direct"], timeout=2500, optional=True, done_on_success=True))
     if isinstance(entry, dict):
         steps.append(_step("click", labels=entry["via"], timeout=5000, optional=False))
         steps.append(_step("wait", ms=500))

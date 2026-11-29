@@ -29,6 +29,11 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** One screen: the orb (tap to talk), language, setup checklist and announcement switches. */
 class MainActivity : AppCompatActivity() {
@@ -107,9 +112,6 @@ class MainActivity : AppCompatActivity() {
         row(c2, "Location (weather)", "Rain and thunderstorm alerts for where you are", {
             has(Manifest.permission.ACCESS_COARSE_LOCATION)
         }) { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 3) }
-        row(c2, "Camera", "Jerry's own camera: photo, selfie, switch, video", { has(Manifest.permission.CAMERA) }) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 5)
-        }
         if (Build.VERSION.SDK_INT >= 33) {
             row(c2, "Notifications", "Show the 'Jerry is listening' notice", { has(Manifest.permission.POST_NOTIFICATIONS) }) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4)
@@ -142,6 +144,34 @@ class MainActivity : AppCompatActivity() {
         switch(c3, "Remind me to charge below 20%", Prefs.REM_BATTERY, true) { ReminderScheduler.apply(this) }
         switch(c3, "Drink-water reminder every 4 hours", Prefs.REM_WATER, true) { ReminderScheduler.apply(this) }
         switch(c3, "Quiet hours 10 pm – 6 am (not calls)", Prefs.QUIET_HOURS, true)
+        switch(c3, "Professional emails (greeting, blank line, message, sign-off)", Prefs.PRO_MAIL, true) {
+            Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show()
+        }
+
+        // per-app listening rules
+        val cr = card(col, "Listening rules (per app)")
+        cr.addView(text("Tap an app to change when Jerry listens in it. \"Mic off while media plays\" lets a video keep its " +
+            "sound; tap the orb to talk to Jerry anyway.", 12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        for ((key, label) in ListenRules.APPS) {
+            val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+            val name = text(label, 14f, color = C_PRIMARY)
+            val val_ = text("", 13f, color = C_PRIMARY).apply {
+                gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
+            fun paint() { val_.text = ListenRules.describe(ListenRules.mode(this@MainActivity, key)) }
+            paint()
+            val_.setOnClickListener {
+                ListenRules.setMode(this@MainActivity, key, ListenRules.next(ListenRules.mode(this@MainActivity, key))); paint()
+            }
+            line.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            line.addView(val_)
+            cr.addView(line, matchWrap())
+        }
+
+        // learned skills + card file
+        val cl = card(col, "Learned")
+        learnedBox = cl
+        showLearned()
 
         // alarms
         val c4 = card(col, "Alarms (Jerry wakes you up)")
@@ -215,6 +245,138 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this).apply { isFillViewport = true; fitsSystemWindows = true; addView(col) }
         setContentView(scroll)
         paintChips()
+    }
+
+    // ------------------------------------------------------------ Learned section
+    private var learnedBox: LinearLayout? = null
+
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.use { it.write(Brain.exportCard().toByteArray(Charsets.UTF_8)) }
+            Toast.makeText(this, "Card saved.", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) { Toast.makeText(this, "Could not save the card.", Toast.LENGTH_LONG).show() }
+    }
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val msg = try {
+            val t = contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } ?: ""
+            Brain.importCard(t)
+        } catch (_: Exception) { "Could not read that file." }
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        showLearned()
+    }
+
+    private fun button(label: String, primary: Boolean = true, onClick: () -> Unit) =
+        text(label, 14f, color = if (primary) C_PRIMARY else C_SECONDARY).apply {
+            gravity = Gravity.CENTER; setPadding(dp(14), dp(9), dp(14), dp(9))
+            if (primary) setBackgroundResource(R.drawable.bg_button)
+            setOnClickListener { onClick() }
+        }
+
+    private fun ruleSummary(r: JSONObject?): String {
+        if (r == null || r.length() == 0) return "No conditions: works anywhere, any time."
+        val p = ArrayList<String>()
+        r.optJSONArray("apps")?.takeIf { it.length() > 0 }?.let { a -> p.add("in " + (0 until a.length()).joinToString(", ") { a.getString(it) }) }
+        when (r.optString("media")) { "playing" -> p.add("while media plays"); "idle" -> p.add("when nothing plays") }
+        if (r.optString("from").isNotBlank() && r.optString("to").isNotBlank()) p.add("${r.optString("from")}–${r.optString("to")}")
+        if (r.optInt("battery_below") > 0) p.add("battery below ${r.optInt("battery_below")}%")
+        r.optJSONArray("days")?.takeIf { it.length() > 0 }?.let { a -> p.add((0 until a.length()).joinToString(" ") { DAYS[a.getInt(it).coerceIn(0, 6)] }) }
+        if (!r.optBoolean("enabled", true)) p.add("(switched off)")
+        return "Only " + p.joinToString(", ") + "."
+    }
+
+    private val DAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+    private fun showLearned() {
+        val box = learnedBox ?: return
+        box.removeAllViews()
+        box.addView(text("Learned", 15f, bold = true, color = ContextCompat.getColor(this, R.color.accent_cyan)).apply { setPadding(0, 0, 0, dp(8)) })
+        box.addView(text("Teach Jerry a phrase, the commands it runs (in order) and the rules when it may run. " +
+            "Jerry also adds phrases here when you explain something it asked about.", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        val arr = try { JSONArray(Brain.skillsJson()) } catch (_: Exception) { JSONArray() }
+        if (arr.length() == 0) box.addView(text("Nothing learned yet.", 14f, color = C_SECONDARY), matchWrap())
+        for (i in 0 until arr.length()) {
+            val sk = arr.getJSONObject(i)
+            val name = sk.optString("name")
+            val ph = sk.optJSONArray("phrases") ?: JSONArray()
+            val cm = sk.optJSONArray("commands") ?: JSONArray()
+            val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
+            item.addView(text(name, 15f, bold = true, color = C_PRIMARY))
+            item.addView(text("Say: " + (0 until ph.length()).joinToString(" / ") { ph.getString(it) }, 12f, color = C_SECONDARY))
+            item.addView(text("Does: " + (0 until cm.length()).joinToString("  →  ") { cm.getString(it) }, 12f, color = C_SECONDARY))
+            item.addView(text("Rules: " + ruleSummary(sk.optJSONObject("rules")), 12f, color = C_SECONDARY))
+            val br = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            br.addView(button("Edit / Rules") { editSkill(sk) })
+            br.addView(button("Delete", false) {
+                AlertDialog.Builder(this).setMessage("Delete \"$name\"?")
+                    .setPositiveButton("Delete") { _, _ -> Brain.skillDelete(name); showLearned() }
+                    .setNegativeButton("Keep", null).show()
+            })
+            item.addView(br)
+            box.addView(item, matchWrap())
+        }
+        val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
+        bottom.addView(button("＋ Teach Jerry") { editSkill(null) })
+        bottom.addView(button("Export card", false) { exportLauncher.launch("jerry-card.json") })
+        bottom.addView(button("Load card", false) { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) })
+        box.addView(bottom, matchWrap())
+    }
+
+    private fun field(hint: String, value: String, lines: Int = 1) = EditText(this).apply {
+        this.hint = hint; setText(value); textSize = 14f
+        setTextColor(C_PRIMARY); setHintTextColor(C_SECONDARY)
+        if (lines == 1) isSingleLine = true else { minLines = lines; gravity = Gravity.TOP }
+    }
+
+    private fun editSkill(sk: JSONObject?) {
+        val oldName = sk?.optString("name").orEmpty()
+        val ph = sk?.optJSONArray("phrases") ?: JSONArray()
+        val cm = sk?.optJSONArray("commands") ?: JSONArray()
+        val rules = sk?.optJSONObject("rules") ?: JSONObject()
+        val apps = rules.optJSONArray("apps") ?: JSONArray()
+        val days = rules.optJSONArray("days") ?: JSONArray()
+        val fName = field("Name, e.g. Night mode", oldName)
+        val fPhr = field("Phrases to say, one per line", (0 until ph.length()).joinToString("\n") { ph.getString(it) }, 2)
+        val fCmd = field("Commands to run, one per line (in order)", (0 until cm.length()).joinToString("\n") { cm.getString(it) }, 3)
+        val fApps = field("Only in apps (keys, comma separated: youtube, hotstar, gmail…)", (0 until apps.length()).joinToString(", ") { apps.getString(it) })
+        val media = arrayOf("any", "playing", "idle")
+        var mediaSel = media.indexOf(rules.optString("media", "any")).coerceAtLeast(0)
+        val bMedia = button("Media: " + media[mediaSel]) { }
+        bMedia.setOnClickListener { mediaSel = (mediaSel + 1) % 3; bMedia.text = "Media: " + media[mediaSel] }
+        val fFrom = field("From time (HH:MM, optional)", rules.optString("from"))
+        val fTo = field("To time (HH:MM, optional)", rules.optString("to"))
+        val fBat = field("Only when battery below % (optional)", if (rules.optInt("battery_below") > 0) rules.optInt("battery_below").toString() else "")
+        fBat.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        val fDays = field("Days (Mon, Tue… optional)", (0 until days.length()).joinToString(", ") { DAYS[days.getInt(it).coerceIn(0, 6)] })
+        val sw = SwitchCompat(this).apply { text = "Enabled"; setTextColor(C_PRIMARY); isChecked = rules.optBoolean("enabled", true) }
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        form.addView(fName); form.addView(fPhr); form.addView(fCmd)
+        form.addView(text("Rules and conditions", 14f, bold = true, color = ContextCompat.getColor(this, R.color.accent_cyan)).apply { setPadding(0, dp(12), 0, 0) })
+        form.addView(fApps); form.addView(bMedia); form.addView(fFrom); form.addView(fTo); form.addView(fBat); form.addView(fDays); form.addView(sw)
+        AlertDialog.Builder(this).setTitle(if (sk == null) "Teach Jerry" else "Edit skill")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton("Save") { _, _ ->
+                fun lines(e: EditText) = JSONArray(e.text.toString().split('\n').map { it.trim() }.filter { it.isNotEmpty() })
+                val r = JSONObject()
+                val appList = fApps.text.toString().split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+                if (appList.isNotEmpty()) r.put("apps", JSONArray(appList))
+                if (mediaSel != 0) r.put("media", media[mediaSel])
+                val f = fFrom.text.toString().trim(); val t = fTo.text.toString().trim()
+                if (f.isNotEmpty() && t.isNotEmpty()) { r.put("from", f); r.put("to", t) }
+                fBat.text.toString().trim().toIntOrNull()?.let { if (it > 0) r.put("battery_below", it) }
+                val dl = fDays.text.toString().split(',', ' ').map { it.trim().take(3).lowercase() }.filter { it.isNotEmpty() }
+                    .mapNotNull { d -> DAYS.indexOfFirst { it.lowercase() == d }.takeIf { it >= 0 } }
+                if (dl.isNotEmpty()) r.put("days", JSONArray(dl))
+                if (!sw.isChecked) r.put("enabled", false)
+                val data = JSONObject().put("name", fName.text.toString().trim()).put("phrases", lines(fPhr))
+                    .put("commands", lines(fCmd)).put("rules", r)
+                val err = Brain.skillSave(data.toString(), oldName)
+                if (err.isNotEmpty()) Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                showLearned()
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     // ------------------------------------------------------------ actions

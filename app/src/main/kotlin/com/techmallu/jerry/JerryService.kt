@@ -107,6 +107,7 @@ class JerryService : Service(), JerryListener.Callback {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(holdTick)
         active = false
         main.removeCallbacksAndMessages(null)
         listener.destroy()
@@ -154,13 +155,16 @@ class JerryService : Service(), JerryListener.Callback {
         lastActivity = SystemClock.uptimeMillis()
         JerryBus.clearSession()
         JerryBus.changeState(JState.THINKING)
-        overlay = OverlayOrb(this) { stopSelf() }.also { it.show() }
+        overlay = OverlayOrb(this) {
+            if (held) { ListenRules.overrideUntil = SystemClock.uptimeMillis() + 60_000; resumeFromHold() }   // tap = talk now
+            else stopSelf()
+        }.also { it.show() }
         MediaGuard.start(this)
         brainExec.execute {
             try {
                 Brain.reset()
                 Brain.configure(Prefs.flag(this, Prefs.NO_CONFIRM, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" },
-                    java.io.File(filesDir, "brain_memory.json").absolutePath)
+                    java.io.File(filesDir, "brain_memory.json").absolutePath, Prefs.flag(this, Prefs.PRO_MAIL, true))
                 Brain.setContext(Contacts.json(this), Apps.json(this))
             } catch (_: Throwable) {}
             main.post {
@@ -175,12 +179,50 @@ class JerryService : Service(), JerryListener.Callback {
         }
     }
 
+    private var held = false            // the mic is off because of a per-app rule
+    private val holdTick = object : Runnable {
+        override fun run() {
+            if (!active || !held) return
+            lastActivity = SystemClock.uptimeMillis()        // sitting quietly is not "idle"
+            if (!ListenRules.muted(this@JerryService)) resumeFromHold() else main.postDelayed(this, 1_500)
+        }
+    }
+
+    private fun resumeFromHold() {
+        held = false
+        main.removeCallbacks(holdTick)
+        if (active) listen()
+    }
+
     private fun listen() {
         if (!active) return
         busy = false
         lastActivity = SystemClock.uptimeMillis()
+        if (ListenRules.muted(this)) {
+            // a rule for this app says: do not listen now, so the video keeps its sound
+            held = true
+            listener.pause()
+            JerryBus.changeState(JState.THINKING)
+            JerryBus.heard("(mic off while this plays: tap the orb to talk)")
+            main.removeCallbacks(holdTick)
+            main.postDelayed(holdTick, 1_500)
+            return
+        }
+        held = false
         JerryBus.changeState(JState.LISTENING)
         listener.start(Prefs.lang(this))
+    }
+
+    // ---- rules and chained commands from learned skills
+    private val chain = ArrayDeque<String>()
+
+    private fun pushState() {
+        val pkg = try { JerryAccessibilityService.instance?.foregroundPkg() ?: "" } catch (_: Exception) { "" }
+        val i = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val lv = i?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val sc = i?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val pct = if (lv >= 0 && sc > 0) lv * 100 / sc else 100
+        Brain.setState(pkg, MediaGuard.mediaActive(this), pct)
     }
 
     private fun speakThen(text: String, lang: String, then: () -> Unit) {
@@ -221,6 +263,7 @@ class JerryService : Service(), JerryListener.Callback {
             if (!woke) { JerryBus.heard("(playing: say \"hey Jerry\" first)"); listen(); return }   // not for Jerry: keep quietly listening
         }
         awakeUntil = now + 30_000                      // after "hey Jerry" the chat stays open for 30 s
+        chain.clear()
         process(text)
     }
 
@@ -231,6 +274,7 @@ class JerryService : Service(), JerryListener.Callback {
         lastActivity = SystemClock.uptimeMillis()
         JerryBus.commit(text)
         JerryBus.changeState(JState.THINKING)
+        pushState()
         brainExec.execute {
             val r = Brain.handle(text)
             main.post { dispatch(r) }
@@ -250,7 +294,10 @@ class JerryService : Service(), JerryListener.Callback {
         when (r.optString("type")) {
             "say", "confirm" -> speakThen(say, lang) { listen() }
             "end" -> speakThen(say, lang) { stopSelf() }
-            "execute" -> execute(r.getJSONObject("action"), say, lang)
+            "execute" -> {
+                r.optJSONArray("chain")?.let { arr -> chain.clear(); for (k in 0 until arr.length()) chain.addLast(arr.getString(k)) }
+                execute(r.getJSONObject("action"), say, lang)
+            }
             "screen" -> {
                 if (r.optString("op") != "browse") Highlight.hide()
                 screen(r.optString("op"), r.optString("target"))
@@ -280,7 +327,7 @@ class JerryService : Service(), JerryListener.Callback {
         val needsScreenAccess = JerryAccessibilityService.instance == null && (
             kind in setOf("ui_click", "scroll", "back", "home", "double_tap", "global", "type", "ime_enter",
                 "clear_text", "install", "click_any", "tap_rect", "autoscroll", "colors", "wa_call", "send_typed",
-                "plan") ||
+                "plan", "micam") ||
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()
@@ -295,7 +342,8 @@ class JerryService : Service(), JerryListener.Callback {
             when {
                 ok && kind == "call" -> stopSelf()                     // can't listen during a call
                 a.optString("then") == "browse" -> main.postDelayed({ if (active) screen("browse", "") }, 800)
-                else -> listen()
+                ok && chain.isNotEmpty() -> { val c = chain.removeFirst(); main.postDelayed({ if (active) process(c) }, 1_000) }
+                else -> { chain.clear(); listen() }
             }
         }
         if (msg.isBlank()) next() else speakThen(msg, msgLang) { next() }

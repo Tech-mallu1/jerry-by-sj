@@ -38,8 +38,8 @@ class V02(unittest.TestCase):
         self.assertEqual(h("turn off wifi")["type"], "confirm")
 
     def test_camera(self):
-        self.assertEqual(h("take a photo")["action"]["mode"], "photo")
-        self.assertEqual(h("stop recording")["action"]["mode"], "stop_video")
+        self.assertEqual((h("take a photo")["action"]["kind"], h("take a photo")["action"]["cmd"]), ("micam", "photo"))
+        self.assertEqual(h("stop recording")["action"]["cmd"], "video_stop")
 
     def test_typing_mode(self):
         h("start typing")

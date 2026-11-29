@@ -54,7 +54,7 @@ class V03(unittest.TestCase):
         self.assertEqual((h("play")["type"], h("pause")["op"]), ("screen", "pause"))
 
     def test_open_camera(self):
-        self.assertEqual(h("open camera")["action"]["mode"], "open")
+        self.assertEqual(h("open camera")["action"]["cmd"], "open")
 
     def test_colors(self):
         self.assertEqual(h("what colour is this")["action"]["kind"], "colors")

@@ -25,10 +25,36 @@ object Brain {
 
     fun reset() { module("brain").callAttr("reset_all") }
 
-    fun configure(auto: Boolean, name: String = "Sai", store: String = "") {
+    fun configure(auto: Boolean, name: String = "Sai", store: String = "", proMail: Boolean = true) {
         module("brain").callAttr("configure", JSONObject().put("auto", auto).put("confirm_screen", !auto).put("name", name)
-            .put("store", store).toString())
+            .put("store", store).put("pro_mail", proMail).toString())
     }
+
+    /** Tell the brain which app is in front, whether media plays and the battery level (for rules). */
+    fun setState(pkg: String, media: Boolean, battery: Int) {
+        try { module("brain").callAttr("set_state", pkg, media, battery) } catch (_: Throwable) {}
+    }
+
+    // ---- learned skills and the card file (usable from the settings screen, before a session has started)
+    private var memReady = false
+    private fun mem(): PyObject {
+        val m = module("memory")
+        if (!memReady) { m.callAttr("init", java.io.File(app.filesDir, "brain_memory.json").absolutePath); memReady = true }
+        return m
+    }
+
+    fun skillsJson(): String = try { mem().callAttr("skills_json").toString() } catch (e: Throwable) { "[]" }
+
+    /** Returns "" when saved, otherwise the message to show (for example "Give the skill a name."). */
+    fun skillSave(json: String, oldName: String = ""): String = try {
+        mem().callAttr("skill_save_json", json, oldName).toString().let { if (it == "ok") "" else it }
+    } catch (e: Throwable) { "Could not save." }
+
+    fun skillDelete(name: String) { try { mem().callAttr("skill_delete", name) } catch (_: Throwable) {} }
+
+    fun exportCard(): String = try { mem().callAttr("export_card").toString() } catch (e: Throwable) { "" }
+
+    fun importCard(text: String): String = try { mem().callAttr("import_card", text).toString() } catch (e: Throwable) { "Could not load that file." }
 
     /** A button wasn't found: ask the memory which visible button looks closest ("" if none). */
     fun heal(appKey: String, wantedJson: String, nodesJson: String): String = try {

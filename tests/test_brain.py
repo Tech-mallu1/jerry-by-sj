@@ -59,7 +59,7 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(r["type"], "confirm", r)
         self.assertEqual(r["action"]["to"], "raju@gmail.com")
         self.assertEqual(r["action"]["subject"], "hello")
-        self.assertTrue(r["action"]["body"].endswith("soon"))
+        self.assertIn("See you soon.", r["action"]["body"])
         r = H("no")
         self.assertEqual(r["type"], "say")
         r = H("yes")  # nothing pending now

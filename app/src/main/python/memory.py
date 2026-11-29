@@ -19,7 +19,7 @@ MAX_LABELS = 150
 
 
 def _fresh():
-    return {"labels": {}, "aliases": {}, "phrases": {}, "links": {}, "habits": {}, "uses": {}}
+    return {"labels": {}, "aliases": {}, "skills": {}, "links": {}, "habits": {}, "uses": {}}
 
 
 def init(path):
@@ -34,6 +34,9 @@ def init(path):
             for k in _db:
                 if isinstance(data.get(k), dict):
                     _db[k] = data[k]
+            for ph, rec in (data.get("phrases") or {}).items():       # older files kept plain phrases
+                if isinstance(rec, dict) and rec.get("cmd") and ph not in _db["skills"]:
+                    _db["skills"][ph] = _new_skill(ph, [ph], [rec["cmd"]])
         except Exception:
             _db = _fresh()
     return "ok"
@@ -143,32 +146,182 @@ def heal_json(app_key, wanted_json, nodes_json):
         return ""
 
 
-# ---------------------------------------------------------------- curiosity: phrases you taught by answering
+# ---------------------------------------------------------------- learned skills (curiosity + the Learned section)
+# A skill: trigger phrases -> one or more voice commands, run only when its rules/conditions hold.
+#   rules = {"apps": ["youtube"], "media": "any|playing|idle", "from": "HH:MM", "to": "HH:MM",
+#            "battery_below": 0, "days": [0..6], "enabled": true}
+_state = {"app": "", "media": False, "battery": 100}
+
+
+def set_state(app_key, media, battery):
+    _state["app"] = app_key or ""
+    _state["media"] = bool(media)
+    _state["battery"] = int(battery) if battery is not None else 100
+    return "ok"
+
+
+def _new_skill(name, phrases, commands, rules=None):
+    return {"name": name, "phrases": list(phrases), "commands": list(commands),
+            "rules": rules or {}, "n": 0}
+
+
+def _minutes(hhmm):
+    m = re.match(r"^\s*(\d{1,2}):(\d{2})\s*$", hhmm or "")
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def check_rules(sk, now=None):
+    """(ok, reason): do this skill's conditions hold right now?"""
+    r = sk.get("rules") or {}
+    if r.get("enabled") is False:
+        return False, "it is switched off"
+    apps = [a.lower() for a in (r.get("apps") or []) if a]
+    if apps and _state["app"] not in apps:
+        return False, "it only works in " + ", ".join(apps)
+    media = r.get("media", "any")
+    if media == "playing" and not _state["media"]:
+        return False, "it only works while media is playing"
+    if media == "idle" and _state["media"]:
+        return False, "it only works when nothing is playing"
+    b = int(r.get("battery_below") or 0)
+    if b and _state["battery"] >= b:
+        return False, "it only works when the battery is below %d percent" % b
+    t = now or time.localtime()
+    if r.get("days") and t.tm_wday not in r["days"]:
+        return False, "it doesn't run today"
+    f, to = _minutes(r.get("from")), _minutes(r.get("to"))
+    if f is not None and to is not None:
+        cur = t.tm_hour * 60 + t.tm_min
+        inside = (f <= cur <= to) if f <= to else (cur >= f or cur <= to)
+        if not inside:
+            return False, "it only works between %s and %s" % (r["from"], r["to"])
+    return True, ""
+
+
 def learn_phrase(phrase, command):
+    """Curiosity: you told Jerry what a phrase means. Saved as a skill (shows in the Learned section)."""
     p = _n(phrase)
     if not p or not command:
         return False
-    _db["phrases"][p] = {"cmd": command.strip(), "n": _db["phrases"].get(p, {}).get("n", 0) + 1}
-    if len(_db["phrases"]) > 300:
-        for k, _ in sorted(_db["phrases"].items(), key=lambda kv: kv[1].get("n", 0))[:50]:
-            del _db["phrases"][k]
+    sk = _db["skills"].get(p) or _new_skill(p, [p], [])
+    if command.strip() not in sk["commands"]:
+        sk["commands"] = [command.strip()]
+    _db["skills"][p] = sk
+    if len(_db["skills"]) > 300:
+        for k, _ in sorted(_db["skills"].items(), key=lambda kv: kv[1].get("n", 0))[:50]:
+            del _db["skills"][k]
     save()
     return True
 
 
+def match_skill(text):
+    """The skill whose trigger phrase equals what was said (or None)."""
+    t = _n(text)
+    if not t:
+        return None
+    for sk in _db["skills"].values():
+        if t in [_n(p) for p in sk.get("phrases", [])]:
+            sk["n"] = sk.get("n", 0) + 1
+            return sk
+    return None
+
+
 def phrase_command(text):
-    rec = _db["phrases"].get(_n(text))
-    if rec:
-        rec["n"] = rec.get("n", 0) + 1
-        return rec["cmd"]
-    return ""
+    sk = match_skill(text)
+    return sk["commands"][0] if sk and sk.get("commands") and check_rules(sk)[0] else ""
 
 
 def forget_phrase(phrase):
-    ok = _db["phrases"].pop(_n(phrase), None) is not None
+    t = _n(phrase)
+    for name, sk in list(_db["skills"].items()):
+        if name == t or t in [_n(p) for p in sk.get("phrases", [])]:
+            del _db["skills"][name]
+            save()
+            return True
+    return False
+
+
+def skills_json():
+    return json.dumps(sorted(_db["skills"].values(), key=lambda s: s.get("name", "")), ensure_ascii=False)
+
+
+def skill_save_json(data_json, old_name=""):
+    """Create or update a skill from the Learned section. Returns "ok" or an error sentence."""
+    try:
+        d = json.loads(data_json)
+    except Exception:
+        return "That skill could not be read."
+    name = (d.get("name") or "").strip()
+    phrases = [p.strip() for p in d.get("phrases", []) if p and p.strip()]
+    cmds = [c.strip() for c in d.get("commands", []) if c and c.strip()]
+    if not name:
+        return "Give the skill a name."
+    if not phrases:
+        return "Add at least one phrase to say."
+    if not cmds:
+        return "Add at least one command."
+    key = _n(name)
+    if old_name and _n(old_name) != key:
+        _db["skills"].pop(_n(old_name), None)
+    sk = _db["skills"].get(key) or _new_skill(name, [], [])
+    sk.update({"name": name, "phrases": phrases, "commands": cmds, "rules": d.get("rules") or {}})
+    _db["skills"][key] = sk
+    save()
+    return "ok"
+
+
+def skill_delete(name):
+    ok = _db["skills"].pop(_n(name), None) is not None
     if ok:
         save()
     return ok
+
+
+# ---------------------------------------------------------------- card file: export / import
+CARD_FORMAT = "jerry-card"
+CARD_VERSION = 1
+
+
+def export_card():
+    """Everything Jerry learned that is worth carrying to the next version, as one JSON document."""
+    return json.dumps({"format": CARD_FORMAT, "version": CARD_VERSION, "saved": time.strftime("%Y-%m-%d %H:%M"),
+                       "skills": list(_db["skills"].values()), "aliases": _db["aliases"],
+                       "links": _db["links"], "uses": _db["uses"], "habits": _db["habits"]},
+                      ensure_ascii=False, indent=1)
+
+
+def import_card(text):
+    """Merge a card file in. Returns a sentence for the user."""
+    try:
+        d = json.loads(text)
+    except Exception:
+        return "That file is not a Jerry card."
+    if not isinstance(d, dict) or d.get("format") != CARD_FORMAT:
+        return "That file is not a Jerry card."
+    n = 0
+    for sk in d.get("skills") or []:
+        if isinstance(sk, dict) and sk.get("name") and sk.get("commands"):
+            sk.setdefault("phrases", [sk["name"]])
+            sk.setdefault("rules", {})
+            sk.setdefault("n", 0)
+            _db["skills"][_n(sk["name"])] = sk
+            n += 1
+    for app, table in (d.get("aliases") or {}).items():
+        for wanted, found in (table or {}).items():
+            for lab, cnt in (found or {}).items():
+                t = _db["aliases"].setdefault(app, {}).setdefault(wanted, {})
+                t[lab] = max(t.get(lab, 0), int(cnt))
+    for key in ("links", "uses", "habits"):
+        tgt = _db[key]
+        for k, v in (d.get(key) or {}).items():
+            if isinstance(v, dict):
+                sub = tgt.setdefault(k, {})
+                for k2, v2 in v.items():
+                    sub[k2] = max(sub.get(k2, 0), int(v2))
+            else:
+                tgt[k] = max(tgt.get(k, 0), int(v))
+    save()
+    return "Loaded %d skills." % n
 
 
 # ---------------------------------------------------------------- connections and habits
@@ -207,9 +360,9 @@ def usual_now(prefix="app:"):
 
 def summary(lang="en"):
     """What Jerry has learned, in a sentence."""
-    p, a, l = len(_db["phrases"]), sum(len(v) for v in _db["aliases"].values()), sum(len(v) for v in _db["labels"].values())
+    p, a, l = len(_db["skills"]), sum(len(v) for v in _db["aliases"].values()), sum(len(v) for v in _db["labels"].values())
     top = most_used("app:")
-    en = "I have learned %d phrases, %d renamed buttons and seen %d buttons." % (p, a, l)
+    en = "I have learned %d skills, %d renamed buttons and seen %d buttons." % (p, a, l)
     if top:
         en += " You use %s the most." % top.split(":", 1)[1]
     return en

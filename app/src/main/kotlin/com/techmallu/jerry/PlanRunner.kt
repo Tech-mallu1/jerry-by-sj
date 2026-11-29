@@ -54,6 +54,7 @@ object PlanRunner {
         val svc = JerryAccessibilityService.instance
         val go = { ok: Boolean ->
             if (gen != generation) done(false)
+            else if (ok && st.optBoolean("done_on_success")) done(true)      // e.g. a Downloads tab that was already on screen
             else if (ok || st.optBoolean("optional")) next(ctx, steps, i + 1, st.optString("pkg").ifEmpty { pkg }, gen, done)
             else done(false)
         }

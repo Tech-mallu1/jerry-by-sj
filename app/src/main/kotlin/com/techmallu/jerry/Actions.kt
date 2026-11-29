@@ -63,17 +63,6 @@ object Actions {
         "nfc" to Settings.ACTION_NFC_SETTINGS
     )
 
-    private val SWITCH_CAM = listOf(
-        "Switch camera", "Flip camera", "Camera switch", "Front camera", "Rear camera", "Selfie",
-        "id:switch_camera", "id:camera_switch", "id:camera_picker", "id:flip", "id:facing"
-    )
-    private val SHUTTER = listOf(
-        "Shutter", "Take photo", "Take picture", "Capture", "id:shutter", "id:capture", "id:take_photo"
-    )
-    private val RECORD = listOf(
-        "Start recording", "Record video", "Record", "Video record", "id:record", "id:shutter", "id:video"
-    )
-    private val STOP_REC = listOf("Stop recording", "Stop video", "Stop", "id:stop", "id:record", "id:shutter")
 
     fun run(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
         try {
@@ -122,7 +111,7 @@ object Actions {
                 "web_search" -> webSearch(ctx, a, done)
                 "toggle" -> toggle(ctx, a, done)
                 "volume" -> done(volume(ctx, a.getString("dir")))
-                "camera" -> JerryCameraActivity.send(ctx, a.getString("mode"), done)
+                "micam" -> MiCamera.run(ctx, a, done)
                 "click_any" -> a11y(done) {
                     val l = ArrayList<String>()
                     val arr = a.getJSONArray("labels")
@@ -171,7 +160,9 @@ object Actions {
         }
         val inGmail = start(ctx, Intent(i).setPackage(GMAIL))
         if (!inGmail && !start(ctx, i)) { done(false); return }
-        clickSend(if (inGmail) setOf(GMAIL) else null, done)
+        val svc = JerryAccessibilityService.instance
+        if (inGmail && svc != null) svc.clickGmailSend(setOf(GMAIL), done)
+        else clickSend(if (inGmail) setOf(GMAIL) else null, done)
     }
 
     private fun clickSend(pkgs: Collection<String>?, done: (Boolean) -> Unit) {

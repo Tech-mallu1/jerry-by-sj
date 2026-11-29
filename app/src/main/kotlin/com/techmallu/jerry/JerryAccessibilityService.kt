@@ -386,6 +386,72 @@ class JerryAccessibilityService : AccessibilityService() {
         main.postDelayed(step, initialDelayMs)
     }
 
+    /** Package of the app in front (ignores Jerry's own windows), or "". */
+    fun foregroundPkg(): String {
+        val root = try { targetRoot() } catch (_: Exception) { null } ?: return ""
+        return try { root.packageName?.toString() ?: "" } finally { recycle(root) }
+    }
+
+    /** Tap at a place given as a fraction of the screen (0.5, 0.85 = middle, near the bottom). */
+    fun tapNorm(x: Float, y: Float): Boolean {
+        val dm = resources.displayMetrics
+        val cx = (x * dm.widthPixels).toInt()
+        val cy = (y * dm.heightPixels).toInt()
+        return tapRect(intArrayOf(cx - 20, cy - 20, cx + 20, cy + 20))
+    }
+
+    /** Does any text on screen match [rx] completely (for example a recording timer like 00:07)? */
+    fun screenHasRegex(rx: Regex): Boolean {
+        val snap = try { snapshot() } catch (_: Exception) { null } ?: return false
+        val arr = try { JSONArray(snap.json) } catch (_: Exception) { return false }
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (rx.matches(o.optString("t").trim())) return true
+        }
+        return false
+    }
+
+    /** Is there a node with exactly this text (or description) on screen? */
+    fun screenHasText(text: String): Boolean {
+        val snap = try { snapshot() } catch (_: Exception) { null } ?: return false
+        val arr = try { JSONArray(snap.json) } catch (_: Exception) { return false }
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.optString("t").trim().equals(text, true) || o.optString("d").trim().equals(text, true)) return true
+        }
+        return false
+    }
+
+    /**
+     * Gmail's Send button, with fallbacks: the label, any label that contains "send", an id with "send",
+     * and finally the app bar itself (Send is the second icon from the right, before the three dots).
+     */
+    fun clickGmailSend(pkgs: Collection<String>?, done: (Boolean) -> Unit) {
+        waitAndClick(listOf("Send", "id:send"), pkgs, true, 7_000, 1_500) { ok1 ->
+            if (ok1) { done(true); return@waitAndClick }
+            waitAndClick(listOf("Send", "id:send", "Send anyway", "Send without subject", "Send email"), pkgs, false, 3_000, 0) { ok2 ->
+                if (ok2) { done(true); return@waitAndClick }
+                done(tapAppBarSend())
+            }
+        }
+    }
+
+    private fun tapAppBarSend(): Boolean {
+        val snap = try { snapshot() } catch (_: Exception) { null } ?: return false
+        val arr = try { JSONArray(snap.json) } catch (_: Exception) { return false }
+        val dm = resources.displayMetrics
+        val icons = ArrayList<IntArray>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (!o.optBoolean("c") || o.optBoolean("e")) continue
+            val b = o.optJSONArray("b") ?: continue
+            val r = intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))
+            if (r[3] <= dm.heightPixels * 0.17 && (r[3] - r[1]) < dm.heightPixels * 0.1 && (r[2] - r[0]) < dm.widthPixels * 0.3) icons.add(r)
+        }
+        icons.sortBy { it[2] }
+        return if (icons.size >= 2) tapRect(icons[icons.size - 2]) else false
+    }
+
     // ------------------------------------------------------------ typing
     private fun focusedEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val f = try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (_: Exception) { null }

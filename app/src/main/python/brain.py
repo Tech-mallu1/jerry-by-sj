@@ -55,6 +55,12 @@ def configure(cfg_json):
     return "ok"
 
 
+def set_state(pkg, media, battery):
+    """Called by the app before each command: which app is in front, is media playing, battery level."""
+    memory.set_state(mind.key_for_pkg(pkg or "") or "", media, battery)
+    return "ok"
+
+
 def set_context(contacts_json, apps_json):
     """contacts: [{name, phone, email}], apps: [{label, pkg}]"""
     try:
@@ -234,6 +240,26 @@ VIDEO_W = ["record video", "start recording", "record a video", "take a video", 
 STOP_REC_W = ["stop recording", "stop video", "stop the recording", "റെക്കോർഡിംഗ് നിർത്ത"]
 SWITCH_CAM_W = ["switch camera", "flip camera", "front camera", "back camera", "rear camera",
                 "change camera", "ക്യാമറ മാറ്റ", "ഫ്രണ്ട് ക്യാമറ", "ബാക്ക് ക്യാമറ"]
+CAM_MODES = [  # (spoken words, mode name as printed in the Mi Camera)
+    (["slow motion", "slow-motion", "slo mo", "slow mo", "സ്ലോ മോഷൻ"], "Slow motion"),
+    (["time lapse", "time-lapse", "timelapse", "ടൈം ലാപ്സ്"], "Time-lapse"),
+    (["portrait", "പോർട്രെയ്റ്റ്"], "Portrait"),
+    (["night mode", "night photo", "night shot", "night camera"], "Night"),
+    (["documents mode", "scan document", "document scan", "scan a document"], "Documents"),
+    (["panorama"], "Panorama"),
+    (["64mp", "64 mp", "64 megapixel", "sixty four mp"], "64MP"),
+    (["short video"], "Short video"),
+    (["vlog"], "VLOG"),
+    (["movie effects", "movie effect"], "Movie effects"),
+    (["long exposure"], "Long exposure"),
+    (["dual video"], "Dual video"),
+    (["clone mode", "clone camera"], "Clone"),
+    (["video mode"], "Video"),
+    (["photo mode"], "Photo"),
+]
+CAM_SHOOT_W = ["take", "click", "capture", "record", "start", "shoot", "photo", "video", "picture", "എടുക്ക"]
+ZOOM_W = ["zoom", "wide angle", "ultra wide", "ultrawide", "സൂം"]
+
 VOLUME_W = ["volume", "വോളിയം"]
 ON_W = ["turn on", "switch on", "enable", "on", "activate", "start", "open", "ഓൺ", "ഓണാക്ക", "ഓണാക്കൂ"]
 OFF_W = ["turn off", "switch off", "disable", "off", "deactivate", "close", "ഓഫ്", "ഓഫാക്ക", "ഓഫാക്കൂ"]
@@ -867,10 +893,50 @@ def _confirm(action, summary_en, summary_ml, lang):
     return _out("confirm", summary_ml if lang == "ml" else summary_en, lang, action=action)
 
 
+
+GREET_RE = re.compile(r"(?is)^\s*(good\s+(?:morning|afternoon|evening|day)|hello|hi|hey|dear)\b[ ,]*"
+                      r"((?:sir|madam|ma'am|team|all|everyone|friends)\b)?[ ,.:;-]*(.*)$")
+
+
+def _sentence(s):
+    s = re.sub(r"\s+", " ", s).strip()
+    if not s:
+        return ""
+    s = s[0].upper() + s[1:]
+    return s if s[-1] in ".!?" else s + "."
+
+
+def format_email(body, to_name="", sender=""):
+    """Professional layout: greeting line, blank line, message, blank line, sign-off."""
+    body = (body or "").strip()
+    m = GREET_RE.match(body)
+    if m:
+        greet = re.sub(r"\s+", " ", m.group(1).strip()).capitalize()
+        who = (m.group(2) or "").strip().capitalize()
+        rest = m.group(3).strip()
+        if greet == "Dear" and not who and rest:
+            first, _, rest2 = rest.partition(" ")
+            who, rest = first.strip(",."), rest2
+        head = (greet + " " + who).strip() + ","
+    else:
+        rest = body
+        head = ("Hello %s," % to_name) if to_name else "Hello,"
+    msg = " ".join(_sentence(p) for p in re.split(r"(?<=[.!?])\s+", rest) if p.strip()) if rest else ""
+    out = head + ("\n\n" + msg if msg else "")
+    sign = sender or _cfg.get("name", "")
+    out += "\n\nBest regards," + ("\n" + sign if sign else "")
+    return out
+
+
 def _finish_email(lang):
     s = _S["slots"]
     to, subj, body = s["to"], s.get("subject", ""), s["body"]
     sp = spoken_email(to)
+    to_name = ""
+    for c in _ctx["contacts"]:
+        if (c.get("email") or "").lower() == to.lower():
+            to_name = (c.get("name") or "").split(" ")[0]
+    full_body = format_email(body, to_name) if _cfg.get("pro_mail", True) else body
     en = "Send an email to %s" % sp
     ml = "%s ലേക്ക് ഇമെയിൽ അയക്കട്ടെ" % sp
     if subj:
@@ -878,7 +944,7 @@ def _finish_email(lang):
         ml += ", വിഷയം %s" % subj
     en += ", saying: %s. Shall I go ahead?" % body
     ml += ", സന്ദേശം: %s. ശരിയാണോ?" % body
-    act = {"kind": "email", "to": to, "subject": subj, "body": body,
+    act = {"kind": "email", "to": to, "subject": subj, "body": full_body,
            "ok_say": "Email sent." if lang == "en" else "ഇമെയിൽ അയച്ചു.",
            "fail_say": "I opened Gmail but couldn't press send. Please tap send yourself."
            if lang == "en" else "ജിമെയിൽ തുറന്നു, പക്ഷേ സെൻഡ് അമർത്താൻ കഴിഞ്ഞില്ല. ദയവായി സെൻഡ് ടാപ്പ് ചെയ്യൂ."}
@@ -1270,15 +1336,25 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
-    # --- something you taught me by answering my question: run what you said it means
+    # --- a learned skill: run what it stands for, if its rules/conditions hold right now
     if not _S.get("wait") and not _S.get("_depth"):
-        cmd = memory.phrase_command(t)
-        if cmd and norm(cmd) != t:
-            _S["_depth"] = 1
-            try:
-                return _route(cmd, norm(cmd), lang)
-            finally:
-                _S["_depth"] = 0
+        sk = memory.match_skill(t)
+        if sk and sk.get("commands"):
+            okr, why = memory.check_rules(sk)
+            if not okr:
+                return _out("say", _txt(lang, "Not now: %s." % why, "ഇപ്പോൾ പറ്റില്ല: %s." % why), lang)
+            first = sk["commands"][0]
+            if norm(first) != t:
+                _S["_depth"] = 1
+                try:
+                    res = _route(first, norm(first), lang)
+                finally:
+                    _S["_depth"] = 0
+                if len(sk["commands"]) > 1 and res:
+                    d = json.loads(res)
+                    d["chain"] = sk["commands"][1:]
+                    return json.dumps(d, ensure_ascii=False)
+                return res
     # --- what Jerry has learned / forgetting a taught phrase
     if has_any(t, ["what have you learned", "what did you learn", "what you learned", "what do you know about me"]):
         return _out("say", memory.summary(lang), lang)
@@ -1377,11 +1453,12 @@ def _route(raw, t, lang):
         _S["browse_scrolls"] = 0
         return _out("screen", "", lang, op="browse", target="")
 
-    # --- open the camera (Jerry's own camera)
-    if has_any(t, OPEN_STRICT) and has_any(t, CAM_OPEN_W):
-        return _simple_action({"kind": "camera", "mode": "open"}, _txt(
-            lang, "Camera is open. Say take photo, selfie, switch camera, or record video.",
-            "ക്യാമറ തുറന്നു. ഫോട്ടോ എടുക്കൂ, സെൽഫി, ക്യാമറ മാറ്റൂ, അല്ലെങ്കിൽ വീഡിയോ എടുക്കൂ എന്ന് പറയൂ."), lang)
+    # --- open the Mi Camera
+    if has_any(t, OPEN_STRICT) and has_any(t, CAM_OPEN_W) and not has_any(t, ["permission"]):
+        return _simple_action({"kind": "micam", "cmd": "open"}, _txt(
+            lang, "Camera is open. Say take photo, selfie, switch camera, portrait, slow motion or record video.",
+            "ക്യാമറ തുറന്നു. ഫോട്ടോ എടുക്കൂ, സെൽഫി, ക്യാമറ മാറ്റൂ, പോർട്രെയ്റ്റ്, സ്ലോ മോഷൻ, അല്ലെങ്കിൽ വീഡിയോ എടുക്കൂ എന്ന് പറയൂ."),
+            lang, fail=_txt(lang, "I couldn't open the camera.", "ക്യാമറ തുറക്കാൻ കഴിഞ്ഞില്ല."))
 
     # --- "open whatsapp" just opens it, then asks what to do
     if has_any(t, OPEN_STRICT) and not has_any(t, SEND_W) and not is_alarm and not is_timer:
@@ -1471,26 +1548,10 @@ def _route(raw, t, lang):
             return _say("vol_ask", lang)
         return _simple_action({"kind": "volume", "dir": d}, "", lang)
 
-    # --- camera (Jerry's own camera screen)
-    if has_any(t, STOP_REC_W):
-        return _simple_action({"kind": "camera", "mode": "stop_video"}, "", lang,
-                              fail=_txt(lang, "I couldn't stop the recording.", "റെക്കോർഡിംഗ് നിർത്താൻ കഴിഞ്ഞില്ല."),
-                              ok=_txt(lang, "Video saved.", "വീഡിയോ സേവ് ചെയ്തു."))
-    if has_any(t, VIDEO_W):
-        return _simple_action({"kind": "camera", "mode": "video"}, _txt(lang, "Recording video. Say stop recording when done.",
-                              "വീഡിയോ റെക്കോർഡ് ചെയ്യുന്നു. കഴിഞ്ഞാൽ സ്റ്റോപ്പ് റെക്കോർഡിംഗ് എന്ന് പറയൂ."), lang,
-                              fail=_txt(lang, "I couldn't start recording.", "റെക്കോർഡിംഗ് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
-    if has_any(t, SWITCH_CAM_W):
-        return _simple_action({"kind": "camera", "mode": "switch"}, "", lang,
-                              fail=_txt(lang, "I couldn't switch the camera.", "ക്യാമറ മാറ്റാൻ കഴിഞ്ഞില്ല."))
-    if has_any(t, SELFIE_W):
-        return _simple_action({"kind": "camera", "mode": "selfie"}, "", lang,
-                              fail=_txt(lang, "I couldn't take the selfie.", "സെൽഫി എടുക്കാൻ കഴിഞ്ഞില്ല."),
-                              ok=_txt(lang, "Selfie taken.", "സെൽഫി എടുത്തു."))
-    if has_any(t, PHOTO_W):
-        return _simple_action({"kind": "camera", "mode": "photo"}, "", lang,
-                              fail=_txt(lang, "I couldn't take the photo.", "ഫോട്ടോ എടുക്കാൻ കഴിഞ്ഞില്ല."),
-                              ok=_txt(lang, "Photo taken.", "ഫോട്ടോ എടുത്തു."))
+    # --- camera commands (Mi Camera)
+    cam = _micam(t, lang, raw)
+    if cam:
+        return cam
 
     # --- pictures / videos on the screen
     if has_any(t, ["pictures on screen", "images on screen", "videos on screen", "what pictures", "what images",
@@ -1582,6 +1643,46 @@ def _route(raw, t, lang):
                                 "അത് എനിക്ക് അറിയില്ല. സഹായം എന്ന് പറഞ്ഞു നോക്കൂ."), lang)
     return _say("sorry", lang)
 
+
+
+
+def _micam(t, lang, raw=""):
+    """Commands for the Mi Camera app (com.android.camera). Returns an action or None."""
+    def act(cmd, say="", ok="", fail="", **kw):
+        d = {"kind": "micam", "cmd": cmd}
+        d.update(kw)
+        return _simple_action(d, say, lang, fail=fail or _txt(lang, "I couldn't do that in the camera.",
+                                                              "ക്യാമറയിൽ അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."), ok=ok)
+    if has_any(t, STOP_REC_W):
+        return act("video_stop", ok=_txt(lang, "Video saved.", "വീഡിയോ സേവ് ചെയ്തു."))
+    for words, mode in CAM_MODES:
+        if has_any(t, words):
+            shoot = has_any(t, CAM_SHOOT_W) and mode not in ("Panorama", "Documents", "Clone")
+            return act("mode", mode=mode, shoot=shoot,
+                       say=_txt(lang, "%s." % mode, "%s." % mode),
+                       ok=_txt(lang, "Done." if shoot else "%s is on." % mode, "ശരി."))
+    if has_any(t, ZOOM_W) or re.search(r"\b(0\.6|1|2)\s*x\b", t):
+        z = "2" if (re.search(r"\b2\s*x\b", t) or "zoom in" in t or "two" in t) else \
+            ("0.6" if (has_any(t, ["wide", "zoom out"]) or re.search(r"\b0\.6\b", t)) else "1X")
+        return act("zoom", zoom=z, ok=_txt(lang, "Zoom %s." % z.lower(), "സൂം %s." % z.lower()))
+    if has_any(t, VIDEO_W):
+        return act("video_start", ok=_txt(lang, "Recording. Say stop recording when done.",
+                                         "റെക്കോർഡ് ചെയ്യുന്നു. കഴിഞ്ഞാൽ സ്റ്റോപ്പ് റെക്കോർഡിംഗ് എന്ന് പറയൂ."),
+                   fail=_txt(lang, "I couldn't start recording.", "റെക്കോർഡിംഗ് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
+    if has_any(t, SWITCH_CAM_W):
+        return act("switch", fail=_txt(lang, "I couldn't switch the camera.", "ക്യാമറ മാറ്റാൻ കഴിഞ്ഞില്ല."))
+    if has_any(t, SELFIE_W):
+        return act("selfie", ok=_txt(lang, "Selfie taken.", "സെൽഫി എടുത്തു."),
+                   fail=_txt(lang, "I couldn't take the selfie.", "സെൽഫി എടുക്കാൻ കഴിഞ്ഞില്ല."))
+    if has_any(t, PHOTO_W):
+        return act("photo", ok=_txt(lang, "Photo taken.", "ഫോട്ടോ എടുത്തു."),
+                   fail=_txt(lang, "I couldn't take the photo.", "ഫോട്ടോ എടുക്കാൻ കഴിഞ്ഞില്ല."))
+    if has_any(t, ["camera flash", "flash in camera", "camera hdr"]) or t in ("hdr", "turn on hdr", "turn off hdr"):
+        return act("hdr" if "hdr" in t else "flash")
+    if has_any(t, ["last photo", "open gallery", "show my photos", "gallery"]) and not has_any(t, OPEN_STRICT + ["open"]) or \
+            has_any(t, ["last photo", "open gallery"]):
+        return act("gallery")
+    return None
 
 
 def _usual_chat_app(t):
