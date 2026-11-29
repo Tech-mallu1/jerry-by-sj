@@ -82,3 +82,11 @@ Xiaomi: enable Autostart, "pop-up windows in background" and no battery restrict
   5. Reflex: failed steps are reported by name; "like" etc. check that the screen changed; messages and emails always ask; the video keeps playing.
 - New voice ops in the current app: like, dislike, comment, share, save/bookmark, subscribe, follow, repost, reply, connect, download, fullscreen, captions, forward/rewind, post it, add friend, easy apply. Say "where am I" to hear which app and screen Jerry sees.
 - **Honest limits:** this is rule-based, not a learned model. The button labels come from my knowledge of these apps, not from testing on your phone, and apps rename things between versions. If a step fails Jerry says which one. Tell me the failing app and phrase and I'll add the real label.
+
+## v0.8: self-learning (on the phone, no API)
+Jerry keeps one small file (`brain_memory.json` in the app's private storage). Nothing leaves the phone.
+- **Curiosity:** when it doesn't understand a phrase it asks what to do, runs your answer, and remembers the phrase. Say "forget <phrase>" to unlearn it, or "what have you learned".
+- **Self-healing buttons:** if a button isn't found (an app renamed it), Jerry presses the closest-looking visible one and remembers the new name for next time.
+- **Connections:** it links people to the apps you use with them ("message Sam" picks the chat app you usually use for Sam) and counts which apps you use most.
+- **Eyes:** it learns which buttons each app really shows. "What pictures are on screen" / "find the video" counts pictures and videos using the app's own picture and video views and says where they are. It does not cut a subject out of a photo's background.
+- **Limits:** it learns only from what you say and press. It cannot reason, watch YouTube tutorials or search for answers by itself.
