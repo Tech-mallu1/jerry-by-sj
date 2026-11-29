@@ -98,3 +98,12 @@ Jerry keeps one small file (`brain_memory.json` in the app's private storage). N
 - **Gmail:** the Send button is tried by label, by partial label, by id, then by position in the top bar. Emails are formatted as greeting, blank line, message, blank line, "Best regards, <name>" (switch in Behaviour).
 - **Downloads:** "open downloads" goes straight to the Downloads tab in YouTube/Meow Ultimate, Chrome, browsers (Meow Browser etc.) and JioHotstar.
 - **Honest limits:** the Kotlin has not been compiled or run on a phone by me; button labels and Mi Camera screen positions are best guesses and may need adjusting.
+
+## v1.2: Air hand mode
+Say "air hand mode" (stop: "stop air hand mode"). The front camera tracks your hand on the phone (MediaPipe, model bundled at build time) and a cursor dot floats over every app.
+- Palm moves right / left / up / down: the cursor moves the same way (the image is mirrored for you).
+- Thumbs up held for 0.35 s: click at the cursor.
+- Fold the index finger: scroll up, repeating until you unfold it. Fold the ring finger: scroll down.
+- The cursor holds still while a gesture is held. Saying a Mi Camera command stops air hand mode (one app can hold the camera).
+- Needs: Camera permission (main screen), Accessibility on, "Display over other apps". A camera notification with a Stop button is shown the whole time, and Android shows its green camera dot.
+- **Honest limits:** untested on a phone. Finger-fold thresholds may need tuning for your lighting and hand. The build downloads `hand_landmarker.task` from Google, so the GitHub runner needs internet (it has).

@@ -1548,6 +1548,16 @@ def _route(raw, t, lang):
             return _say("vol_ask", lang)
         return _simple_action({"kind": "volume", "dir": d}, "", lang)
 
+    # --- air hand mode: a cursor you move with your palm (front camera)
+    if has_any(t, ["air hand", "airhand", "air-hand", "hand mode", "hand cursor", "എയർ ഹാൻഡ്"]):
+        if has_any(t, ["stop", "off", "exit", "close", "end", "disable", "turn off", "നിർത്ത"]):
+            return _simple_action({"kind": "airhand", "on": False}, _txt(lang, "Air hand mode off.", "എയർ ഹാൻഡ് മോഡ് ഓഫ്."), lang)
+        return _simple_action({"kind": "airhand", "on": True}, _txt(
+            lang, "Air hand mode on. Show your palm to the front camera. Thumbs up clicks. Fold your index finger to scroll up, your ring finger to scroll down.",
+            "എയർ ഹാൻഡ് മോഡ് ഓൺ. ഫ്രണ്ട് ക്യാമറയ്ക്ക് കൈപ്പത്തി കാണിക്കൂ."),
+            lang, fail=_txt(lang, "I couldn't start air hand mode. Check camera permission and the hand model.",
+                            "എയർ ഹാൻഡ് മോഡ് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
+
     # --- camera commands (Mi Camera)
     cam = _micam(t, lang, raw)
     if cam:

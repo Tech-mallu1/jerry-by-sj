@@ -1,0 +1,210 @@
+package com.techmallu.jerry
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.math.hypot
+
+/**
+ * Air hand mode. The front camera looks at your hand (on the phone, nothing is sent anywhere):
+ *   palm moves right/left/up/down  -> the cursor dot moves the same way
+ *   thumbs up (hold 0.35 s)        -> click where the cursor is
+ *   fold the index finger          -> scroll up until you unfold it
+ *   fold the ring finger           -> scroll down until you unfold it
+ */
+class AirHandService : LifecycleService() {
+    companion object {
+        const val ACTION_STOP = "com.techmallu.jerry.AIRHAND_STOP"
+        private const val CHANNEL = "jerry_airhand"
+        private const val NOTIF_ID = 78
+        const val MODEL = "hand_landmarker.task"
+        @Volatile var instance: AirHandService? = null
+
+        fun modelPresent(ctx: Context): Boolean = try { ctx.assets.open(MODEL).close(); true } catch (_: Exception) { false }
+
+        /** "" when it can start, otherwise the reason it can't. */
+        fun problem(ctx: Context): String = when {
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED -> "camera permission"
+            !modelPresent(ctx) -> "hand model"
+            JerryAccessibilityService.instance == null -> "screen access"
+            else -> ""
+        }
+
+        fun start(ctx: Context): Boolean {
+            if (problem(ctx).isNotEmpty()) return false
+            ContextCompat.startForegroundService(ctx, Intent(ctx, AirHandService::class.java))
+            return true
+        }
+
+        fun stop(ctx: Context) { ctx.stopService(Intent(ctx, AirHandService::class.java)) }
+    }
+
+    private enum class G { NONE, SCROLL_UP, SCROLL_DOWN, THUMBS_UP }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val exec: ExecutorService = Executors.newSingleThreadExecutor()
+    private var landmarker: HandLandmarker? = null
+    private var cursor: AirCursor? = null
+    private var provider: ProcessCameraProvider? = null
+
+    // cursor position as a fraction of the screen, smoothed
+    private var cx = 0.5f
+    private var cy = 0.5f
+    private var gesture = G.NONE
+    private var gestureSince = 0L
+    private var clicked = false
+    private var lastScroll = 0L
+    private var lastSeen = 0L
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        try {
+            val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
+            ServiceCompat.startForeground(this, NOTIF_ID, notification(), type)
+        } catch (e: Exception) { stopSelf(); return START_NOT_STICKY }
+        if (instance == null) { instance = this; begin() }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        instance = null
+        try { provider?.unbindAll() } catch (_: Exception) {}
+        try { landmarker?.close() } catch (_: Exception) {}
+        cursor?.hide()
+        exec.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun notification(): Notification {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "Air hand mode", NotificationManager.IMPORTANCE_LOW))
+        val stop = PendingIntent.getService(this, 3, Intent(this, AirHandService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_jerry)
+            .setContentTitle("Air hand mode is on")
+            .setContentText("The front camera is watching for your hand. Tap Stop to end.")
+            .setOngoing(true)
+            .addAction(0, "Stop", stop)
+            .build()
+    }
+
+    private fun begin() {
+        cursor = AirCursor(this).also { it.show(cx, cy) }
+        try {
+            val opts = HandLandmarker.HandLandmarkerOptions.builder()
+                .setBaseOptions(BaseOptions.builder().setModelAssetPath(MODEL).build())
+                .setNumHands(1)
+                .setRunningMode(RunningMode.LIVE_STREAM)
+                .setResultListener { res, _ -> onResult(res) }
+                .setErrorListener { }
+                .build()
+            landmarker = HandLandmarker.createFromOptions(this, opts)
+        } catch (e: Throwable) { stopSelf(); return }
+        val f = ProcessCameraProvider.getInstance(this)
+        f.addListener({
+            try {
+                val p = f.get(); provider = p
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .build()
+                analysis.setAnalyzer(exec) { img -> analyse(img) }
+                p.unbindAll()
+                p.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+            } catch (e: Throwable) { stopSelf() }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun analyse(img: ImageProxy) {
+        try {
+            val bmp = img.toBitmap()
+            val mp = BitmapImageBuilder(bmp).build()
+            val opt = ImageProcessingOptions.builder().setRotationDegrees(img.imageInfo.rotationDegrees).build()
+            landmarker?.detectAsync(mp, opt, System.currentTimeMillis())
+        } catch (_: Throwable) {
+        } finally { img.close() }
+    }
+
+    // ------------------------------------------------------------ gestures
+    private fun d(a: com.google.mediapipe.tasks.components.containers.NormalizedLandmark,
+                  b: com.google.mediapipe.tasks.components.containers.NormalizedLandmark) =
+        hypot((a.x() - b.x()).toDouble(), (a.y() - b.y()).toDouble()).toFloat()
+
+    private fun onResult(res: HandLandmarkerResult) {
+        val hands = res.landmarks()
+        val now = System.currentTimeMillis()
+        if (hands.isEmpty()) {
+            if (now - lastSeen > 800) { gesture = G.NONE; clicked = false }
+            return
+        }
+        lastSeen = now
+        val lm = hands[0]
+        val wrist = lm[0]
+        // a finger is folded when its tip is nearer the wrist than its middle joint
+        fun folded(tip: Int, pip: Int) = d(lm[tip], wrist) < d(lm[pip], wrist) * 1.0f
+        val idx = folded(8, 6); val mid = folded(12, 10); val ring = folded(16, 14); val pinky = folded(20, 18)
+        val size = d(lm[9], wrist).coerceAtLeast(0.01f)
+        val thumbUp = lm[4].y() < lm[3].y() && lm[3].y() < lm[2].y() && lm[4].y() < wrist.y() - 0.7f * size
+        val g = when {
+            idx && mid && ring && pinky && thumbUp -> G.THUMBS_UP
+            idx && !mid && !ring && !pinky -> G.SCROLL_UP
+            ring && !idx && !mid -> G.SCROLL_DOWN
+            else -> G.NONE
+        }
+        if (g != gesture) { gesture = g; gestureSince = now; clicked = false }
+
+        if (g == G.NONE) {
+            // palm centre drives the cursor; the camera image is not mirrored, so flip x
+            val px = (lm[0].x() + lm[5].x() + lm[9].x() + lm[13].x() + lm[17].x()) / 5f
+            val py = (lm[0].y() + lm[5].y() + lm[9].y() + lm[13].y() + lm[17].y()) / 5f
+            val tx = ((1f - px) - 0.2f) / 0.6f
+            val ty = (py - 0.2f) / 0.6f
+            cx += (tx.coerceIn(0f, 1f) - cx) * 0.35f
+            cy += (ty.coerceIn(0f, 1f) - cy) * 0.35f
+            main.post { cursor?.move(cx, cy, false) }
+            return
+        }
+        // the cursor stays put while a gesture is held (folding fingers shifts the palm)
+        val held = now - gestureSince
+        when (g) {
+            G.THUMBS_UP -> if (held >= 350 && !clicked) {
+                clicked = true
+                val x = cx; val y = cy
+                main.post { cursor?.move(x, y, true); JerryAccessibilityService.instance?.tapNorm(x, y) }
+            }
+            G.SCROLL_UP, G.SCROLL_DOWN -> if (held >= 200 && now - lastScroll >= 750) {
+                lastScroll = now
+                val dir = if (g == G.SCROLL_UP) "up" else "down"
+                main.post { JerryAccessibilityService.instance?.swipe(dir) }
+            }
+            else -> {}
+        }
+    }
+}

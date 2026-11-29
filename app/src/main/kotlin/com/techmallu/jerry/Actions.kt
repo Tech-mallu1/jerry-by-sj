@@ -111,7 +111,15 @@ object Actions {
                 "web_search" -> webSearch(ctx, a, done)
                 "toggle" -> toggle(ctx, a, done)
                 "volume" -> done(volume(ctx, a.getString("dir")))
-                "micam" -> MiCamera.run(ctx, a, done)
+                "micam" -> { AirHandService.stop(ctx); MiCamera.run(ctx, a, done) }     // one app can hold the camera at a time
+                "airhand" -> {
+                    if (!a.optBoolean("on", true)) { AirHandService.stop(ctx); done(true) }
+                    else {
+                        val why = AirHandService.problem(ctx)
+                        if (why.isNotEmpty()) note = tr(a, "I can't start air hand mode: I need $why.", "എയർ ഹാൻഡ് മോഡ് തുടങ്ങാൻ കഴിയില്ല.")
+                        done(why.isEmpty() && AirHandService.start(ctx))
+                    }
+                }
                 "click_any" -> a11y(done) {
                     val l = ArrayList<String>()
                     val arr = a.getJSONArray("labels")
