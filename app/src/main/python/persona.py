@@ -88,6 +88,7 @@ def smalltalk(t, lang, name="Sai", top_app=""):
     """Returns (reply, offer_command_or_None) or None when t is not small talk. t is already lower-cased."""
     n = name or "Sai"
     en = lang != "ml"
+    t = squeeze(t)
     w = t.split()
 
     if _has(t, ["how are you", "how r u", "how do you do", "how's it going", "hows it going", "how are u", "സുഖമാണോ", "സുഖമല്ലേ"]):
@@ -145,3 +146,40 @@ def smalltalk(t, lang, name="Sai", top_app=""):
     if _has(t, ["can you sing", "sing a song", "sing for me"]):
         return ("I can't sing, but I can play a song for you. Tell me which one." if en else "എനിക്ക് പാടാൻ അറിയില്ല, പക്ഷേ പാട്ട് വെക്കാം. ഏത് പാട്ട് വേണം?", None)
     return None
+
+
+# ---- the larger set of chat pairs (chat_data.py)
+import re as _re
+
+_NORM_DROP = _re.compile(r"\b(hey|hi)?\s*jerry\b|\bplease\b|\bcan you\b")
+
+
+def squeeze(t):
+    """Lower-case, drop punctuation and glue contractions: "i'm" and "i m" both become "im"."""
+    t = (t or "").lower().replace("\u2019", "'")
+    t = _re.sub(r"(\w)'(\w)", r"\1\2", t)
+    t = _re.sub(r"[^\w\s\u0D00-\u0D7F]", " ", t)
+    t = _re.sub(r"\b(\w+) (s|m|re|ll|ve|d|t)\b", r"\1\2", t)
+    return _re.sub(r"\s+", " ", t).strip()
+
+
+def _norm(t):
+    return _re.sub(r"\s+", " ", _NORM_DROP.sub(" ", squeeze(t))).strip()
+
+
+_INDEX = None
+
+
+def dataset_reply(t):
+    """A reply for a phrase in chat_data.PAIRS (exact match after tidying), or None."""
+    global _INDEX
+    if _INDEX is None:
+        try:
+            import chat_data
+            _INDEX = {}
+            for k, v in chat_data.PAIRS.items():
+                _INDEX.setdefault(_norm(k), []).extend(v)
+        except Exception:
+            _INDEX = {}
+    opts = _INDEX.get(_norm(t))
+    return pick("ds:" + _norm(t), opts) if opts else None

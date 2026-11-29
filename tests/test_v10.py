@@ -87,3 +87,31 @@ class Human(unittest.TestCase):
 
     def test_commands_still_work(self):
         self.assertEqual(self.say("what is the time")["type"], "say")
+
+
+class Dataset(unittest.TestCase):
+    def setUp(self):
+        brain.reset_all()
+
+    def say(self, p):
+        import json
+        return json.loads(brain.handle(p))
+
+    def test_pairs(self):
+        for p in ["are you a robot", "cheer me up", "motivate me", "i'm hungry", "i'm stressed out", "tell me a riddle",
+                  "tell me a fun fact", "roast me", "do you have feelings", "i feel lazy", "give me a compliment"]:
+            r = self.say(p)
+            self.assertEqual(r["type"], "say", p)
+            self.assertNotIn("don't know", r["say"], p)
+
+    def test_no_action_tags(self):
+        import chat_data
+        for v in chat_data.PAIRS.values():
+            for o in v:
+                self.assertNotIn("[ACTION", o)
+                self.assertNotIn("`", o)
+
+    def test_honest(self):
+        import chat_data
+        self.assertNotIn("do you need internet", chat_data.PAIRS)
+        self.assertNotIn("are you spying on me", chat_data.PAIRS)

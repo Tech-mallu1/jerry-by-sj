@@ -118,3 +118,6 @@ Click by place or colour (voice):
 - **Interrupt Jerry:** the switch "Let me interrupt Jerry by talking" watches the mic while Jerry speaks and stops when you talk over it. Best with earphones; on the speaker it may hear itself.
 - Switches: "Talk like a person" (needs a restart of Jerry), "Natural pauses and tone".
 - **Honest limits:** this is a set of rules and word variations, not free conversation; anything outside it still gets "I don't know that yet". The voice is still the phone's text-to-speech engine. Untested on a phone.
+
+## v1.6: more chat (from your 150-pair list)
+`chat_data.py` holds 79 phrases (about 100 pairs) from the list you pasted: greetings, who/what is Jerry, moods (sad, stressed, hungry, lonely…), jokes, riddles, fun facts, motivation, roast, compliment. Phrases must match as a whole ("cheer me up"), so they don't fire inside commands. Several answers per phrase are rotated. I left out the `[ACTION:...]` pairs (Jerry already has real commands for them) and a few replies that weren't true for Jerry (needs no internet, always awake, nothing leaves the phone).

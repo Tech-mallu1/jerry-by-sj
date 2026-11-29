@@ -1345,6 +1345,11 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- a whole phrase from the chat set ("cheer me up", "are you a robot"), before word-spotting can misread it
+    if _cfg.get("human", True) and not _S.get("wait") and not _S.get("_depth"):
+        ds = persona.dataset_reply(t)
+        if ds and persona.smalltalk(t, lang, _cfg.get("name") or "Sai", "") is None:
+            return _out("say", ds, lang)
     # --- a learned skill: run what it stands for, if its rules/conditions hold right now
     if not _S.get("wait") and not _S.get("_depth"):
         sk = memory.match_skill(t)
@@ -1670,6 +1675,9 @@ def _route(raw, t, lang):
                 _S["wait"], _S["intent"], _S["lang"] = "offer", "offer", lang
                 _S["slots"] = {"command": offer}
             return _out("say", reply, lang)
+        ds = persona.dataset_reply(t)
+        if ds:
+            return _out("say", ds, lang)
 
     _S["misses"] += 1
     if _S["misses"] == 1 and 2 <= len(t.split()) <= 8 and not _S.get("_depth"):
