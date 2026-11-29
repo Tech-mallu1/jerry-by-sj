@@ -114,6 +114,7 @@ class JerryService : Service(), JerryListener.Callback {
         listener.destroy()
         Speaker.stop()
         overlay?.hide()
+        releaseAirIfMine()
         MediaGuard.stop()
         Highlight.hide()
         JerryAccessibilityService.instance?.stopAutoScroll()
@@ -181,17 +182,29 @@ class JerryService : Service(), JerryListener.Callback {
         }
     }
 
-    private var held = false            // the mic is off because of a per-app rule
+    private var held = false            // the mic is off because of a per-app rule or because media is playing
+    private var airByMedia = false      // Jerry started air hand mode itself because media is playing
+
+    /** Music or video is playing and you have not tapped the dot: keep the mic off. */
+    private fun mediaHold(): Boolean =
+        Prefs.flag(this, Prefs.MEDIA_AIR, true) && MediaGuard.mediaActive(this) &&
+            SystemClock.uptimeMillis() >= ListenRules.overrideUntil
+
+    private fun releaseAirIfMine() {
+        if (airByMedia) { airByMedia = false; AirHandService.stop(this) }
+    }
     private val holdTick = object : Runnable {
         override fun run() {
             if (!active || !held) return
             lastActivity = SystemClock.uptimeMillis()        // sitting quietly is not "idle"
-            if (!ListenRules.muted(this@JerryService)) resumeFromHold() else main.postDelayed(this, 1_500)
+            if (!ListenRules.muted(this@JerryService) && !mediaHold()) { releaseAirIfMine(); resumeFromHold() }
+            else main.postDelayed(this, 1_500)
         }
     }
 
     private fun resumeFromHold() {
         held = false
+        overlay?.setDim(false)
         main.removeCallbacks(holdTick)
         if (active) listen()
     }
@@ -200,12 +213,16 @@ class JerryService : Service(), JerryListener.Callback {
         if (!active) return
         busy = false
         lastActivity = SystemClock.uptimeMillis()
-        if (ListenRules.muted(this)) {
-            // a rule for this app says: do not listen now, so the video keeps its sound
+        val media = mediaHold()
+        if (media || ListenRules.muted(this)) {
+            // a rule for this app (or playing media) says: do not listen now, so the video keeps its sound
             held = true
             listener.pause()
             JerryBus.changeState(JState.THINKING)
-            JerryBus.heard("(mic off while this plays: tap the orb to talk)")
+            overlay?.setDim(true)
+            if (media && AirHandService.instance == null && AirHandService.start(this)) airByMedia = true
+            JerryBus.heard(if (media) "(mic off while media plays: air hand is on, tap the dot to talk)"
+                           else "(mic off while this plays: tap the orb to talk)")
             main.removeCallbacks(holdTick)
             main.postDelayed(holdTick, 1_500)
             return

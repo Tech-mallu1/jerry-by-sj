@@ -140,3 +140,8 @@ Click by place or colour (voice):
 **Root** (KernelSU): "root turn off wifi", "root turn on airplane mode", "set charge limit to 80" (only if your kernel exposes a switch). Without root Jerry says so.
 
 **Relay call**: "call Amma at 7 pm and tell her happy birthday" -> asks to confirm -> at 7 pm Jerry rings, says it is Jerry and the call is recorded, reads the message on speaker, records 25 s, hangs up. On unlock it plays the reply ("play the replies" also works). Android may silence the mic or block TTS audio on calls on some phones: test with a friend first. Without root the pickup is guessed by a 22 s ring wait.
+
+## v1.8.1 - air hand cursor mode and media fallback
+
+- **Media fallback** (switch on by default): when music or a video is playing, Jerry turns its mic off and starts air hand mode. The Jerry dot goes faint; tap it to talk (mic on for 60 s). When the media stops, air hand stops (only if Jerry started it) and the mic returns.
+- **Cursor mode**: show index + middle + ring up, thumb tucked and little finger folded, hold ~0.6 s -> the dot flashes green and cursor mode is on. Index finger up/down moves the cursor up/down; ring finger moves it left/right (each only while that finger is up). Scrolling is off. Click, Back and Home still work (the cursor holds still while you make the click pose). Same pose held ~1 s ends it and the dot returns to the centre. If left/right is reversed, use the "swap left / right" switch.

@@ -33,6 +33,9 @@ class OverlayOrb(private val ctx: Context, private val onTap: () -> Unit) {
         try { wm.addView(v, lp); view = v } catch (_: Exception) {}
     }
 
+    /** Faint while the mic is off (media playing); tap it to talk. */
+    fun setDim(on: Boolean) { view?.alpha = if (on) 0.4f else 1f }
+
     fun hide() {
         view?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         view = null

@@ -147,6 +147,8 @@ class MainActivity : AppCompatActivity() {
         switch(c3, "Remind me to charge below 20%", Prefs.REM_BATTERY, true) { ReminderScheduler.apply(this) }
         switch(c3, "Drink-water reminder every 4 hours", Prefs.REM_WATER, true) { ReminderScheduler.apply(this) }
         switch(c3, "Quiet hours 10 pm – 6 am (not calls)", Prefs.QUIET_HOURS, true)
+        switch(c3, "While music or video plays: turn the mic off and use air hand (tap the dot to talk)", Prefs.MEDIA_AIR, true)
+        switch(c3, "Air hand cursor mode: swap left / right movement", Prefs.AIR_CURSOR_FLIP, false)
         switch(c3, "Air hand: swap palm / back-of-hand (use if Back fires on your palm)", Prefs.AIR_BACK_FLIP, false)
         switch(c3, "Professional emails (greeting, blank line, message, sign-off)", Prefs.PRO_MAIL, true) {
             Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show()
