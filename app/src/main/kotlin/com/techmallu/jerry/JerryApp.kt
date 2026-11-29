@@ -13,5 +13,7 @@ class JerryApp : Application() {
         Thread { try { Brain.warmUp() } catch (_: Throwable) {} }.start()
         WeatherScheduler.apply(this)
         ReminderScheduler.apply(this)
+        UpdateScheduler.apply(this)
+        CallRelay.registerUnlock(this)
     }
 }

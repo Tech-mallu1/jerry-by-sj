@@ -156,6 +156,9 @@ class BootReceiver : BroadcastReceiver() {
             JerryAlarms.rescheduleAll(ctx)
             WeatherScheduler.apply(ctx)
             ReminderScheduler.apply(ctx)
+            UpdateScheduler.apply(ctx)
+            CallRelay.rescheduleAll(ctx)
+            if (a == Intent.ACTION_MY_PACKAGE_REPLACED) Speaker.speak(ctx, "Jerry is updated to version " + AutoUpdate.installedName(ctx) + ".", "en")
         }
     }
 }

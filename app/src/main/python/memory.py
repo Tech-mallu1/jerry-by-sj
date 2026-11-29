@@ -19,7 +19,7 @@ MAX_LABELS = 150
 
 
 def _fresh():
-    return {"labels": {}, "aliases": {}, "skills": {}, "links": {}, "habits": {}, "uses": {}}
+    return {"labels": {}, "aliases": {}, "skills": {}, "links": {}, "habits": {}, "uses": {}, "tutor": {}}
 
 
 def init(path):
@@ -39,12 +39,22 @@ def init(path):
                     _db["skills"][ph] = _new_skill(ph, [ph], [rec["cmd"]])
         except Exception:
             _db = _fresh()
+    _rebind()
     return "ok"
 
 
 def reset_for_tests():
     global _db, _path
     _db, _path = _fresh(), ""
+    _rebind()
+
+
+def _rebind():
+    try:
+        import cyber_tutor
+        cyber_tutor.bind(_db["tutor"])
+    except Exception:
+        pass
 
 
 def save():
@@ -62,6 +72,7 @@ def save():
 
 if not _db:
     _db = _fresh()
+    _rebind()
 
 
 def _n(s):
@@ -286,7 +297,7 @@ def export_card():
     """Everything Jerry learned that is worth carrying to the next version, as one JSON document."""
     return json.dumps({"format": CARD_FORMAT, "version": CARD_VERSION, "saved": time.strftime("%Y-%m-%d %H:%M"),
                        "skills": list(_db["skills"].values()), "aliases": _db["aliases"],
-                       "links": _db["links"], "uses": _db["uses"], "habits": _db["habits"]},
+                       "links": _db["links"], "uses": _db["uses"], "habits": _db["habits"], "tutor": _db["tutor"]},
                       ensure_ascii=False, indent=1)
 
 

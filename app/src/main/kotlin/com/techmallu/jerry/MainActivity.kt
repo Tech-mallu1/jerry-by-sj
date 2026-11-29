@@ -263,6 +263,39 @@ class MainActivity : AppCompatActivity() {
         checks.add { showAlarms() }
 
         // typed commands
+        // v1.8: Device Owner / root, updates, relay calls
+        val cp = card(col, "Device power and updates")
+        val statusTv = text(Priv.status(this), 12f, color = C_SECONDARY)
+        cp.addView(statusTv, matchWrap())
+        val prow = LinearLayout(this).apply { setPadding(0, dp(8), 0, dp(4)) }
+        prow.addView(button("Refresh") { Thread { val st = Priv.status(this); runOnUiThread { statusTv.text = st } }.start() })
+        prow.addView(button("Grant permissions", false) {
+            val r = Priv.grantOwnPermissions(this); Toast.makeText(this, r.second, Toast.LENGTH_LONG).show()
+        })
+        cp.addView(prow, matchWrap())
+        cp.addView(button("Release Device Owner (safety)", false) {
+            AlertDialog.Builder(this).setTitle("Release Device Owner?")
+                .setMessage("Jerry loses silent installs and lock/reboot control, and can be uninstalled normally.")
+                .setPositiveButton("Release") { _, _ ->
+                    Toast.makeText(this, if (Priv.release(this)) "Released." else "Jerry was not Device Owner.", Toast.LENGTH_LONG).show()
+                    statusTv.text = Priv.status(this)
+                }.setNegativeButton("Cancel", null).show()
+        }, matchWrap())
+        cp.addView(text("Focus mode apps (comma separated package names)", 12f, color = C_SECONDARY).apply { setPadding(0, dp(10), 0, 0) }, matchWrap())
+        val focusBox = field("com.instagram.android,...", Prefs.str(this, "focus_pkgs", Priv.focusList(this).joinToString(",")))
+        cp.addView(focusBox, matchWrap())
+        cp.addView(text("Update address (a JSON file you host, see README)", 12f, color = C_SECONDARY).apply { setPadding(0, dp(10), 0, 0) }, matchWrap())
+        val urlBox = field("https://raw.githubusercontent.com/.../update.json", Prefs.str(this, AutoUpdate.KEY_URL, ""))
+        cp.addView(urlBox, matchWrap())
+        switch(cp, "Install updates automatically at night (needs Device Owner)", AutoUpdate.KEY_AUTO, false)
+        switch(cp, "Play voice replies when I unlock the phone", "relay_unlock_play", true)
+        cp.addView(button("Save") {
+            Prefs.setStr(this, "focus_pkgs", focusBox.text.toString().trim())
+            Prefs.setStr(this, AutoUpdate.KEY_URL, urlBox.text.toString().trim())
+            UpdateScheduler.apply(this)
+            Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show()
+        }, matchWrap())
+
         val c5 = card(col, "Type a command")
         val cmdBox = EditText(this).apply {
             hint = "Type a command, e.g. open youtube"

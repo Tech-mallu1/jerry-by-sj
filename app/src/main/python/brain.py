@@ -16,6 +16,8 @@ import memory
 import mind
 import persona
 import career
+import cyber_tutor
+import ops
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
                         strip_words, translit)
@@ -883,7 +885,7 @@ def _find_contacts(query, need=None):
 
 
 # ---------------------------------------------------------------- confirm
-ALWAYS_ASK = {"email", "whatsapp", "telegram"}      # sending to people is always confirmed
+ALWAYS_ASK = {"email", "whatsapp", "telegram", "relay_call"}      # sending to people is always confirmed
 
 
 def _confirm(action, summary_en, summary_ml, lang):
@@ -1220,6 +1222,13 @@ def handle(text):
             return _simple_action({"kind": "clear_text"}, "", lang)
         return _simple_action({"kind": "type", "text": raw.strip()}, "", lang, fail=tr("no_textbox", lang))
 
+    # --- cyber tutor quiz in progress
+    if wait == "tutor_quiz":
+        r = cyber_tutor.answer(raw, t)
+        if r["done"]:
+            reset()
+        return _tutor_out(r["say"], not r["done"])
+
     # --- waiting for something specific
     if wait == "confirm":
         if _is_no(t):
@@ -1346,6 +1355,26 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- cyber tutor: lessons and quizzes (cyber_tutor.py)
+    tu = cyber_tutor.parse(raw, t)
+    if tu:
+        return _tutor_out(tu["say"], tu["ask"])
+
+    # --- scheduled voice-relay call: "call Amma at 7 pm and tell her happy birthday"
+    rl = ops.parse_relay(raw)
+    if rl:
+        return _relay_plan(rl, lang)
+
+    # --- updates, Device Owner and root controls (ops.py)
+    po = ops.parse(raw, t)
+    if po:
+        act = dict(po["action"])
+        if po["confirm"]:
+            return _confirm(act, po["en"], po["ml"], lang)
+        return _simple_action(act, _txt(lang, po["en"], po["ml"]), lang,
+                              fail=_txt(lang, "I couldn't do that. It may need Device Owner or root access.",
+                                        "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല. ഡിവൈസ് ഓണർ അല്ലെങ്കിൽ റൂട്ട് വേണ്ടി വരും."))
+
     # --- a whole phrase from the chat set ("cheer me up", "are you a robot"), before word-spotting can misread it
     if _cfg.get("human", True) and not _S.get("wait") and not _S.get("_depth"):
         ds = persona.dataset_reply(t)
@@ -1826,6 +1855,33 @@ def _click_color(t):
         if has_any(t, words):
             return name
     return None
+
+
+def _tutor_out(text, ask):
+    """Tutor speech goes out verbatim (no persona variants). While a quiz runs Jerry keeps listening."""
+    if ask:
+        _S["wait"] = "tutor_quiz"
+        _S["lang"] = "en"
+    _S["last_say"] = text
+    return json.dumps({"type": "say", "say": text, "lang": "en"}, ensure_ascii=False)
+
+
+def _relay_plan(rl, lang):
+    name, when, msg = rl
+    tm = parse_time(norm(when))
+    if not tm:
+        return _say(_txt(lang, "I didn't catch the time for that call.", "കോൾ ചെയ്യേണ്ട സമയം മനസ്സിലായില്ല."), lang)
+    found = _find_contacts(name, need="phone")
+    if not found:
+        return _say("no_contact", lang, x=name)
+    c = found[0][1]
+    h, m = tm
+    hhmm = "%d:%02d" % (h, m)
+    act = {"kind": "relay_call", "name": c["name"], "phone": c["phone"], "hour": h, "minute": m, "message": msg}
+    return _confirm(act,
+                    "At %s I will call %s, say: %s, and record the reply. Jerry will tell them the call is recorded. Go ahead?" % (hhmm, c["name"], msg),
+                    "%s ന് %s നെ വിളിച്ച് സന്ദേശം പറഞ്ഞ് മറുപടി റെക്കോർഡ് ചെയ്യട്ടെ? കോൾ റെക്കോർഡ് ആണെന്ന് പറയും." % (hhmm, c["name"]),
+                    lang)
 
 
 def _simple_action(action, say, lang, fail=None, ok=""):

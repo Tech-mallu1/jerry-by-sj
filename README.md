@@ -128,3 +128,15 @@ Click by place or colour (voice):
 - **News** (Google News RSS, no key): "latest tech news", "cybersecurity news", "digital forensics news"; "linkedin cyber facts" / "forensic facts" opens the LinkedIn hashtag page and reads three headlines.
 - **Not built yet:** auto-scroll through several pages with a saved shortlist, and tailoring the resume to a job description.
 - **Honest limits:** untested on a phone. LinkedIn and Naukri change their screens, so "filter jobs" depends on the job titles being readable text; link formats are from your design. Your name, email and phone are in the first resume file on the phone only.
+
+## v1.8 - cyber tutor, updates, Device Owner / root, relay calls
+
+**Cyber tutor** (no setup): "teach me cyber security", "quiz me" (answer a, b or c), "cyber progress", "cyber stage 3". Six stages, three-question quizzes, 2 of 3 to pass. Progress is saved and travels in the card file.
+
+**Updates**: host a JSON file, e.g. `{"versionCode": 19, "versionName": "1.8.1", "url": "https://.../app-debug.apk", "sha256": "optional", "notes": ""}`, paste its address in the app (Device power and updates). Say "check for updates" / "install the update". With Device Owner the install is silent, and a nightly check can install by itself. The new APK must be signed with the same key as the installed one; GitHub Actions debug builds can get a different key per run, so commit a fixed keystore or the update is refused.
+
+**Device Owner**: run `./provision_jerry.sh app-debug.apk` from a PC (no accounts on the phone at that time). Then: "lock the phone", "focus mode on/off" (suspends the apps listed in the card), "reboot the phone" (asks first). The card has Grant permissions and a Release Device Owner button. There is deliberately no wipe-data policy.
+
+**Root** (KernelSU): "root turn off wifi", "root turn on airplane mode", "set charge limit to 80" (only if your kernel exposes a switch). Without root Jerry says so.
+
+**Relay call**: "call Amma at 7 pm and tell her happy birthday" -> asks to confirm -> at 7 pm Jerry rings, says it is Jerry and the call is recorded, reads the message on speaker, records 25 s, hangs up. On unlock it plays the reply ("play the replies" also works). Android may silence the mic or block TTS audio on calls on some phones: test with a friend first. Without root the pickup is guessed by a 22 s ring wait.

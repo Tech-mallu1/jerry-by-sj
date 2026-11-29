@@ -134,6 +134,26 @@ object Actions {
                         ui.post { if (txt != null) { note = txt; noteLang = "en" }; done(txt != null) }
                     }.start()
                 }
+                "update_check" -> Thread {
+                    val m = AutoUpdate.check(ctx)
+                    ui.post { note = m; noteLang = "en"; done(true) }
+                }.start()
+                "update_install" -> Thread {
+                    val err = AutoUpdate.installLatest(ctx)
+                    ui.post { if (err != null) { note = err; noteLang = "en" }; done(err == null) }
+                }.start()
+                "priv" -> Thread {
+                    val r = Priv.run(ctx, a)
+                    ui.post { if (r.second.isNotBlank()) { note = r.second; noteLang = "en" }; done(r.first) }
+                }.start()
+                "relay_call" -> {
+                    val ok = CallRelay.schedule(ctx, a.getString("name"), a.getString("phone"), a.getInt("hour"), a.getInt("minute"), a.getString("message"))
+                    note = if (ok) "Scheduled. I will call " + a.getString("name") + " at " + JerryAlarms.fmt(a.getInt("hour"), a.getInt("minute")) + "." else "I couldn't schedule that."
+                    noteLang = "en"; done(ok)
+                }
+                "relay_play" -> CallRelay.playReplies(ctx) { played ->
+                    ui.post { if (!played) { note = "There are no new replies."; noteLang = "en" }; done(true) }
+                }
                 "tap_at" -> a11y(done) { done(it.tapNorm(a.getDouble("x").toFloat(), a.getDouble("y").toFloat())) }
                 "click_color" -> a11y(done) { svc ->
                     svc.findColorSpot(a.getString("color")) { p ->
