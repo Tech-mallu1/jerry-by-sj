@@ -30,7 +30,7 @@ jobs:
           python-version: "3.12"
 
       - name: Remove files from older versions (uploading a zip over a repo does not delete them)
-        run: rm -f app/src/main/kotlin/com/techmallu/jerry/Skills.kt app/src/main/python/analyze.py tests/test_v06.py
+        run: rm -f app/src/main/kotlin/com/techmallu/jerry/Skills.kt app/src/main/python/analyze.py tests/test_v06.py app/src/main/kotlin/com/techmallu/jerry/JerryCameraActivity.kt
 
       - name: Test the Python brain
         # a failing test is reported but does not stop the APK from building
