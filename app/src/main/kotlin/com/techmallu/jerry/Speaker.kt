@@ -53,8 +53,9 @@ object Speaker {
     fun sample(ctx: Context, lang: String) =
         speak(ctx, if (lang == "ml") "ഹായ്, ഞാൻ ജെറി. ഇങ്ങനെയാണ് എന്റെ ശബ്ദം." else "Hi, I'm Jerry. This is how I sound.", lang)
 
-    private fun rateFor(): Float = when (Prefs.str(appCtx ?: return 1f, "speech_speed", "normal")) {
-        "slow" -> 0.85f; "brisk" -> 1.15f; else -> 1.0f
+    private fun rateFor(): Float {
+        val c = appCtx ?: return 1f
+        return when (Prefs.str(c, "speech_speed", "normal")) { "slow" -> 0.85f; "brisk" -> 1.15f; else -> 1.0f }
     }
 
     fun init(ctx: Context) {
