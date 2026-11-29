@@ -12,8 +12,8 @@ android {
         applicationId = "com.techmallu.jerry"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.8.0"
 
         ndk {
             // Chaquopy 17 + Python 3.12 only ships 64-bit ABIs (no armeabi-v7a).

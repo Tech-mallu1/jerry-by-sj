@@ -25,9 +25,23 @@ object Brain {
 
     fun reset() { module("brain").callAttr("reset_all") }
 
-    fun configure(auto: Boolean, name: String = "Sai") {
-        module("brain").callAttr("configure", JSONObject().put("auto", auto).put("confirm_screen", !auto).put("name", name).toString())
+    fun configure(auto: Boolean, name: String = "Sai", store: String = "") {
+        module("brain").callAttr("configure", JSONObject().put("auto", auto).put("confirm_screen", !auto).put("name", name)
+            .put("store", store).toString())
     }
+
+    /** A button wasn't found: ask the memory which visible button looks closest ("" if none). */
+    fun heal(appKey: String, wantedJson: String, nodesJson: String): String = try {
+        module("memory").callAttr("heal_json", appKey, wantedJson, nodesJson).toString()
+    } catch (e: Throwable) { "" }
+
+    fun learnAlias(appKey: String, wanted: String, found: String) {
+        try { module("memory").callAttr("learn_alias", appKey, wanted, found) } catch (_: Throwable) {}
+    }
+
+    fun appKey(pkg: String): String = try {
+        module("mind").callAttr("key_for_pkg", pkg).toString().let { if (it == "None") "" else it }
+    } catch (e: Throwable) { "" }
 
     fun setContext(contactsJson: String, appsJson: String) {
         module("brain").callAttr("set_context", contactsJson, appsJson)

@@ -34,6 +34,19 @@ object PlanRunner {
         next(ctx, steps, 0, pkg, gen, done)
     }
 
+    /** Layer 2 repairing itself: the button wasn't found, so press the closest-looking visible one and remember it. */
+    private fun selfHeal(svc: JerryAccessibilityService, labels: List<String>, allowed: Collection<String>?, go: (Boolean) -> Unit) {
+        val snap = try { svc.snapshot() } catch (_: Exception) { null }
+        if (snap == null) { go(false); return }
+        val key = Brain.appKey(snap.pkg)
+        val found = if (key.isNotEmpty()) Brain.heal(key, JSONArray(labels).toString(), snap.json) else ""
+        if (found.isEmpty() || found == "None") { go(false); return }
+        svc.waitAndClick(listOf(found), allowed, true, 1_500, 0) { ok ->
+            if (ok) Brain.learnAlias(key, labels.firstOrNull { !it.startsWith("id:") } ?: labels[0], found)
+            go(ok)
+        }
+    }
+
     private fun next(ctx: Context, steps: JSONArray, i: Int, pkg: String, gen: Int, done: (Boolean) -> Unit) {
         if (gen != generation) { done(false); return }
         if (i >= steps.length()) { done(true); return }
@@ -70,8 +83,8 @@ object PlanRunner {
                         if (ok2) go(true)
                         else if (st.optBoolean("retry_scroll")) {
                             svc.swipe("down")
-                            svc.waitAndClick(labels, allowed, false, 2_500, 600) { ok3 -> go(ok3) }
-                        } else go(false)
+                            svc.waitAndClick(labels, allowed, false, 2_500, 600) { ok3 -> if (ok3) go(true) else selfHeal(svc, labels, allowed, go) }
+                        } else selfHeal(svc, labels, allowed, go)
                     }
                 }
             }

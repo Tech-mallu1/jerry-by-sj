@@ -44,4 +44,4 @@ class V05(unittest.TestCase):
         self.assertEqual(r["action"]["pkg"], "com.techmallu.meow")
 
     def test_no_gemini(self):
-        self.assertNotIn("emini", h("ask gemini what is rain").get("say", ""))
+        self.assertNotEqual(h("ask gemini what is rain").get("type"), "execute")

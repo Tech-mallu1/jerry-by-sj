@@ -12,6 +12,7 @@ import json
 import re
 import time
 
+import memory
 import mind
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
@@ -49,6 +50,8 @@ def configure(cfg_json):
         _cfg.update(json.loads(cfg_json))
     except Exception:
         pass
+    if _cfg.get("store"):
+        memory.init(_cfg["store"])
     return "ok"
 
 
@@ -887,6 +890,8 @@ def _finish_msg(lang):
     app = _S["intent"]  # whatsapp | telegram
     name, text = s["name"], s["text"]
     label = "WhatsApp" if app == "whatsapp" else "Telegram"
+    memory.link("contact:" + name.lower(), "app:" + app)
+    memory.count_use("app:" + app)
     en = "Send %s message to %s: %s. Confirm?" % (label, name, text)
     ml = "%s ന് %s സന്ദേശം അയക്കട്ടെ: %s. ശരിയാണോ?" % (name, "വാട്സ്ആപ്പ്" if app == "whatsapp" else "ടെലിഗ്രാം", text)
     act = {"kind": app, "name": name, "phone": s.get("phone", ""), "text": text,
@@ -1215,6 +1220,23 @@ def handle(text):
             if resp:
                 return resp
             return _apply_contact(contact, lang)
+        if wait == "curious":
+            phrase = s.get("phrase", "")
+            if _is_no(t) or has_any(t, ["never mind", "forget it", "skip", "cancel", "വേണ്ട"]):
+                reset()
+                return _out("say", _txt(lang, "Okay, I won't learn that.", "ശരി, അത് പഠിക്കുന്നില്ല."), lang)
+            _S["wait"], _S["intent"], _S["slots"] = None, None, {}
+            _S["_depth"] = 1
+            try:
+                r = _route(raw, t, lang)
+            finally:
+                _S["_depth"] = 0
+            if r and json.loads(r).get("type") in ("execute", "confirm", "screen"):
+                memory.learn_phrase(phrase, raw)
+                return r
+            reset()
+            return _out("say", _txt(lang, "I still don't understand, so I'll skip it.",
+                                    "എനിക്ക് ഇപ്പോഴും മനസ്സിലായില്ല, അതിനാൽ ഒഴിവാക്കുന്നു."), lang)
         if wait == "alarm_time":
             hm = parse_time(t)
             if hm is None:
@@ -1248,6 +1270,23 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- something you taught me by answering my question: run what you said it means
+    if not _S.get("wait") and not _S.get("_depth"):
+        cmd = memory.phrase_command(t)
+        if cmd and norm(cmd) != t:
+            _S["_depth"] = 1
+            try:
+                return _route(cmd, norm(cmd), lang)
+            finally:
+                _S["_depth"] = 0
+    # --- what Jerry has learned / forgetting a taught phrase
+    if has_any(t, ["what have you learned", "what did you learn", "what you learned", "what do you know about me"]):
+        return _out("say", memory.summary(lang), lang)
+    mf = re.match(r"(?is)^\s*(?:forget|unlearn)\s+(?:the\s+)?(?:phrase\s+)?(.+?)\s*$", rawc)
+    if mf and has_any(t, ["forget", "unlearn"]):
+        ok = memory.forget_phrase(mf.group(1))
+        return _out("say", _txt(lang, "Forgotten." if ok else "I hadn't learned that.",
+                                "മറന്നു." if ok else "അത് ഞാൻ പഠിച്ചിട്ടില്ല."), lang)
     # --- continuous scrolling and its stop word
     asd = _S.get("autoscroll")
     if (asd or has_any(t, ["scrolling", "scroll"])) and has_any(t, STOP_W) and len(t.split()) <= 4:
@@ -1272,6 +1311,8 @@ def _route(raw, t, lang):
     # --- app goals (search inside an app, tabs, websites, "where am I")
     if not _S.get("wait"):
         pl = mind.plan_for(rawc, t, lang, _ctx["apps"])
+        if isinstance(pl, dict) and pl.get("kind") == "plan":
+            _learned_labels(pl)
         if isinstance(pl, tuple):
             return _out("screen", "", lang, op=pl[1], target=pl[2])
         if pl and pl.get("kind") == "say_only":
@@ -1393,7 +1434,7 @@ def _route(raw, t, lang):
     if is_call and not is_send and not is_wa and not is_tg:
         return _parse_call(raw, t, lang)
     if is_wa or is_tg or (is_send and not is_call and not has_any(t, OPEN_W)):
-        return _parse_msg("telegram" if is_tg and not is_wa else "whatsapp", raw, t, lang)
+        return _parse_msg("telegram" if is_tg and not is_wa else (_usual_chat_app(t) if not is_wa else "whatsapp"), raw, t, lang)
     if is_call:
         return _parse_call(raw, t, lang)
 
@@ -1450,6 +1491,12 @@ def _route(raw, t, lang):
         return _simple_action({"kind": "camera", "mode": "photo"}, "", lang,
                               fail=_txt(lang, "I couldn't take the photo.", "ഫോട്ടോ എടുക്കാൻ കഴിഞ്ഞില്ല."),
                               ok=_txt(lang, "Photo taken.", "ഫോട്ടോ എടുത്തു."))
+
+    # --- pictures / videos on the screen
+    if has_any(t, ["pictures on screen", "images on screen", "videos on screen", "what pictures", "what images",
+                   "find images", "find pictures", "find the video", "any video here", "any pictures here",
+                   "images here", "pictures here", "ചിത്രങ്ങൾ", "ഫോട്ടോകൾ കാണിക്കൂ"]):
+        return _out("screen", "", lang, op="media", target="")
 
     # --- screen reading and taps
     if has_any(t, READ_W):
@@ -1523,11 +1570,43 @@ def _route(raw, t, lang):
         return _say("hello", lang)
 
     _S["misses"] += 1
+    if _S["misses"] == 1 and 2 <= len(t.split()) <= 8 and not _S.get("_depth"):
+        # curiosity: ask what it means, then remember the answer
+        _S["wait"], _S["intent"], _S["lang"] = "curious", "curious", lang
+        _S["slots"] = {"phrase": t}
+        return _out("say", _txt(
+            lang, "I don't know \"%s\" yet. What should I do when you say that? For example, open an app or search for it." % raw.strip(),
+            "\"%s\" എനിക്ക് അറിയില്ല. ഇത് പറയുമ്പോൾ ഞാൻ എന്ത് ചെയ്യണം? ഉദാഹരണത്തിന് ഒരു ആപ്പ് തുറക്കുക, അല്ലെങ്കിൽ തിരയുക." % raw.strip()), lang)
     if _S["misses"] >= 2:
         return _out("say", _txt(lang, "I don't know that yet. Try saying help.",
                                 "അത് എനിക്ക് അറിയില്ല. സഹായം എന്ന് പറഞ്ഞു നോക്കൂ."), lang)
     return _say("sorry", lang)
 
+
+
+def _usual_chat_app(t):
+    """No app named: use the app you usually message this person on, else the chat app you use most, else WhatsApp."""
+    for c in _ctx["contacts"]:
+        nm = (c.get("name") or "").lower()
+        if nm and nm in t:
+            hit = memory.best_link("contact:" + nm, "app:")
+            if hit in ("app:telegram", "app:whatsapp"):
+                return hit.split(":", 1)[1]
+    top = memory.most_used("app:")
+    return top.split(":", 1)[1] if top in ("app:telegram", "app:whatsapp") else "whatsapp"
+
+
+def _learned_labels(plan):
+    """Put the button names that worked before in front of the planned ones, and count the app as used."""
+    key = plan.get("key")
+    if not key:
+        return plan
+    memory.count_use("app:" + key)
+    for st in plan.get("steps", []):
+        if st.get("op") == "click":
+            extra = [x for x in memory.aliases(key, st.get("labels", [])) if x not in st["labels"]]
+            st["labels"] = extra + list(st["labels"])
+    return plan
 
 
 def _simple_action(action, say, lang, fail=None, ok=""):
@@ -1688,12 +1767,17 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
         nodes = []
     _S["autoscroll"] = None
     app_key = mind.key_for_pkg(pkg, app_label)
+    memory.observe(app_key, nodes)
     if op == "where":
         reset()
         return _out("say", mind.where_am_i(nodes, pkg, app_label, screen_ctx, lang)[1 if lang == "ml" else 0], lang)
+    if op == "media":
+        reset()
+        return _out("say", describe_media(nodes, lang), lang)
     if op == "tab":
         act = mind.tab_action_for_screen(app_key, pkg, target, lang) if app_key else None
         if act:
+            _learned_labels(act)
             act["lang"] = lang
             act["ok_say"] = ""
             act["fail_say"] = _txt(lang, act["fail_en"], act["fail_ml"])
@@ -1721,7 +1805,8 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
         return _say("no_screen", lang)
     wanted, neg = [], []
     if op in OPS:
-        wanted = [x for x in mind.labels_for(app_key, op) if not x.startswith("id:")] + list(OPS[op]["w"])
+        base = mind.labels_for(app_key, op)
+        wanted = [x for x in memory.aliases(app_key, base) + base if not x.startswith("id:")] + list(OPS[op]["w"])
         neg = OPS[op]["neg"]
     if target:
         wanted.append(target)
@@ -1778,6 +1863,32 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
         return _confirm(act, en, ml, lang)
     reset()
     return _out("execute", tr("going", lang), lang, action=act)
+
+
+def describe_media(nodes, lang):
+    """Pictures and videos on the screen, found from the app's own picture/video views (not pixel analysis)."""
+    pics, vids = [], []
+    sw = max([n["b"][2] for n in nodes if n.get("b")] or [1080])
+    sh = max([n["b"][3] for n in nodes if n.get("b")] or [2400])
+    for n in nodes:
+        if not n.get("m") or not n.get("b"):
+            continue
+        b = n["b"]
+        w, h = b[2] - b[0], b[3] - b[1]
+        if w < sw * 0.2 or h < sh * 0.05:
+            continue
+        pos = "top" if (b[1] + b[3]) / 2 < sh / 3 else ("bottom" if (b[1] + b[3]) / 2 > sh * 2 / 3 else "middle")
+        shape = "wide" if w / float(max(h, 1)) >= 1.15 else ("tall" if h / float(max(w, 1)) >= 1.15 else "square")
+        (vids if n.get("m") == "video" else pics).append((pos, shape))
+    if not pics and not vids:
+        return _txt(lang, "I can't see any pictures or videos here.", "ഇവിടെ ചിത്രങ്ങളോ വീഡിയോകളോ കാണുന്നില്ല.")
+    parts = []
+    if vids:
+        parts.append("%d video%s (%s)" % (len(vids), "" if len(vids) == 1 else "s", ", ".join("%s %s" % (s, p) for p, s in vids[:3])))
+    if pics:
+        parts.append("%d picture%s (%s)" % (len(pics), "" if len(pics) == 1 else "s", ", ".join("%s %s" % (s, p) for p, s in pics[:4])))
+    en = "I can see " + " and ".join(parts) + "."
+    return en
 
 
 def describe_screen(nodes, app_label, lang):

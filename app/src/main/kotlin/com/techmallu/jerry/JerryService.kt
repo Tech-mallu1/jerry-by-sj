@@ -159,7 +159,8 @@ class JerryService : Service(), JerryListener.Callback {
         brainExec.execute {
             try {
                 Brain.reset()
-                Brain.configure(Prefs.flag(this, Prefs.NO_CONFIRM, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" })
+                Brain.configure(Prefs.flag(this, Prefs.NO_CONFIRM, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" },
+                    java.io.File(filesDir, "brain_memory.json").absolutePath)
                 Brain.setContext(Contacts.json(this), Apps.json(this))
             } catch (_: Throwable) {}
             main.post {

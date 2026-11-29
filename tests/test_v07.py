@@ -27,7 +27,7 @@ class V07(unittest.TestCase):
 
     def test_no_learning_or_analyze(self):
         r = h("learning mode")
-        self.assertNotIn("learn", json.dumps(r).lower())
+        self.assertNotEqual(r.get("type"), "execute")
         self.assertNotEqual(h("why rainbow has 7 colours").get("action", {}).get("kind"), "analyze")
 
     def test_search_in_instagram_plan(self):

@@ -146,7 +146,15 @@ class JerryAccessibilityService : AccessibilityService() {
         // the rectangle of the tappable thing this text belongs to (a whole video card, say)
         val rect = if (n.isClickable) own else (parentRect ?: own)
         // icon-only buttons often have no text at all, only an id like "like_button"
-        val keep = t.isNotEmpty() || d.isNotEmpty() || (r.isNotEmpty() && n.isClickable)
+        val cls0 = (n.className?.toString() ?: "").substringAfterLast('.')
+        // pictures and videos are views of their own: keep the big ones even though they have no text
+        val mediaKind = when {
+            cls0 == "ImageView" -> "image"
+            cls0.contains("VideoView") || cls0 == "SurfaceView" || cls0 == "TextureView" || cls0.contains("PlayerView") -> "video"
+            else -> ""
+        }
+        val isMedia = mediaKind.isNotEmpty() && own.width() >= 80 && own.height() >= 80
+        val keep = t.isNotEmpty() || d.isNotEmpty() || (r.isNotEmpty() && n.isClickable) || isMedia
         if (keep) {
             val o = JSONObject().put("i", out.length()).put("t", t.take(120)).put("d", d.take(160))
                 .put("r", r).put("c", clickable).put("e", n.isEditable)
@@ -168,6 +176,12 @@ class JerryAccessibilityService : AccessibilityService() {
             val l = rect.left.coerceAtLeast(0); val tp = rect.top.coerceAtLeast(0)
             val rr = rect.right.coerceAtMost(dm.widthPixels); val bb = rect.bottom.coerceAtMost(dm.heightPixels)
             if (rr > l && bb > tp) o.put("b", JSONArray().put(l).put(tp).put(rr).put(bb))
+            if (isMedia) {
+                // the picture's own rectangle, not the card it sits in
+                val ml = own.left.coerceAtLeast(0); val mt = own.top.coerceAtLeast(0)
+                val mr = own.right.coerceAtMost(dm.widthPixels); val mb = own.bottom.coerceAtMost(dm.heightPixels)
+                if (mr > ml && mb > mt) o.put("b", JSONArray().put(ml).put(mt).put(mr).put(mb)).put("m", mediaKind)
+            }
             out.put(o)
         }
         for (i in 0 until n.childCount) {

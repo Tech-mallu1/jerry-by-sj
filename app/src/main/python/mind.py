@@ -380,7 +380,7 @@ def _tab_steps(key, tab, entry):
 
 
 def plan_action(key, pkg, steps, say_en, say_ml, ok_en, ok_ml, fail_en, fail_ml, start=True):
-    return {"kind": "plan", "pkg": pkg if start else "", "steps": steps, "app": PROFILES[key]["name"] if key in PROFILES else "",
+    return {"kind": "plan", "key": key, "pkg": pkg if start else "", "steps": steps, "app": PROFILES[key]["name"] if key in PROFILES else "",
             "say_en": say_en, "say_ml": say_ml, "ok_en": ok_en, "ok_ml": ok_ml, "fail_en": fail_en, "fail_ml": fail_ml}
 
 
