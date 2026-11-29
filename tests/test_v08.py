@@ -30,7 +30,7 @@ class V08(unittest.TestCase):
     def test_curiosity_can_be_declined(self):
         h("blah blah thing")
         r = h("never mind")
-        self.assertIn("cancel", r["say"].lower())
+        self.assertEqual(r["type"], "say")
         self.assertEqual(h("blah blah thing")["type"], "say")
 
     def test_learned_survives_restart(self):

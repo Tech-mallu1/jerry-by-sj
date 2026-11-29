@@ -14,6 +14,7 @@ import time
 
 import memory
 import mind
+import persona
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
                         strip_words, translit)
@@ -751,6 +752,8 @@ def tr(key, lang, **kw):
 
 # ---------------------------------------------------------------- results
 def _out(type_, say="", lang="en", **kw):
+    if say and type_ == "say":
+        say = persona.vary(say, lang)
     d = {"type": type_, "say": say, "lang": lang}
     d.update(kw)
     if say:
@@ -1286,6 +1289,12 @@ def handle(text):
             if resp:
                 return resp
             return _apply_contact(contact, lang)
+        if wait == "offer":
+            cmd = s.get("command", "")
+            reset()
+            if _is_yes(t) and cmd:
+                return handle(cmd)
+            return _out("say", _txt(lang, "Okay, no problem.", "ശരി, സാരമില്ല."), lang)
         if wait == "curious":
             phrase = s.get("phrase", "")
             if _is_no(t) or has_any(t, ["never mind", "forget it", "skip", "cancel", "വേണ്ട"]):
@@ -1653,6 +1662,15 @@ def _route(raw, t, lang):
     if t in {norm(x) for x in HELLO_W} or (len(t.split()) <= 2 and has_any(t, HELLO_W)):
         return _say("hello", lang)
 
+    if _cfg.get("human", True):
+        st = persona.smalltalk(t, lang, _cfg.get("name") or "Sai", _usual_chat_top())
+        if st:
+            reply, offer = st
+            if offer:
+                _S["wait"], _S["intent"], _S["lang"] = "offer", "offer", lang
+                _S["slots"] = {"command": offer}
+            return _out("say", reply, lang)
+
     _S["misses"] += 1
     if _S["misses"] == 1 and 2 <= len(t.split()) <= 8 and not _S.get("_depth"):
         # curiosity: ask what it means, then remember the answer
@@ -1667,6 +1685,15 @@ def _route(raw, t, lang):
     return _say("sorry", lang)
 
 
+
+
+def _usual_chat_top():
+    """The app you use most (a name Jerry can open), or ''."""
+    try:
+        top = memory.most_used("app:")
+        return top.split(":", 1)[1] if top else ""
+    except Exception:
+        return ""
 
 
 def _micam(t, lang, raw=""):
@@ -1781,6 +1808,8 @@ def _simple_action(action, say, lang, fail=None, ok=""):
     action["ok_say"] = ok        # "say" is spoken before the action; "ok" after it succeeded
     action["lang"] = lang
     action["fail_say"] = fail or ("I couldn't do that." if lang == "en" else "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല.")
+    if not say and _cfg.get("human", True) and not _S.get("_depth"):
+        say = persona.opener(action.get("kind", ""), lang)        # "Sure." before it acts, now and then
     return _out("execute", say, lang, action=action)
 
 

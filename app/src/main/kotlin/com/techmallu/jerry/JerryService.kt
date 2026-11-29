@@ -108,6 +108,7 @@ class JerryService : Service(), JerryListener.Callback {
 
     override fun onDestroy() {
         main.removeCallbacks(holdTick)
+        Speaker.onBargeIn = null
         active = false
         main.removeCallbacksAndMessages(null)
         listener.destroy()
@@ -160,11 +161,12 @@ class JerryService : Service(), JerryListener.Callback {
             else stopSelf()
         }.also { it.show() }
         MediaGuard.start(this)
+        Speaker.onBargeIn = { main.post { if (active) listen() } }      // you talked over Jerry: stop and listen
         brainExec.execute {
             try {
                 Brain.reset()
                 Brain.configure(Prefs.flag(this, Prefs.NO_CONFIRM, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" },
-                    java.io.File(filesDir, "brain_memory.json").absolutePath, Prefs.flag(this, Prefs.PRO_MAIL, true))
+                    java.io.File(filesDir, "brain_memory.json").absolutePath, Prefs.flag(this, Prefs.PRO_MAIL, true), Prefs.flag(this, Prefs.HUMAN_TALK, true))
                 Brain.setContext(Contacts.json(this), Apps.json(this))
             } catch (_: Throwable) {}
             main.post {

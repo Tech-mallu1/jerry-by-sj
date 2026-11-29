@@ -21,6 +21,9 @@ object Prefs {
     const val MEDIA_WAKE = "media_wake"         // while media plays, only react after "hey Jerry"
     const val PRO_MAIL = "pro_mail"             // greeting, blank line, message, sign-off in emails
     const val AIR_BACK_FLIP = "air_back_flip"   // swap palm / back-of-hand detection if "back" fires on the wrong side
+    const val HUMAN_VOICE = "human_voice"       // pauses and tone changes while speaking
+    const val HUMAN_TALK = "human_talk"         // varied replies, small talk, "Sure." openers
+    const val BARGE_IN = "barge_in"             // talk over Jerry to stop it
     const val SILENT_MIC = "silent_mic"         // mute system beeps while listening
 
     private fun sp(c: Context) =

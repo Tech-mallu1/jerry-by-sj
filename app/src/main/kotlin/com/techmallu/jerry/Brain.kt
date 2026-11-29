@@ -25,9 +25,9 @@ object Brain {
 
     fun reset() { module("brain").callAttr("reset_all") }
 
-    fun configure(auto: Boolean, name: String = "Sai", store: String = "", proMail: Boolean = true) {
+    fun configure(auto: Boolean, name: String = "Sai", store: String = "", proMail: Boolean = true, human: Boolean = true) {
         module("brain").callAttr("configure", JSONObject().put("auto", auto).put("confirm_screen", !auto).put("name", name)
-            .put("store", store).put("pro_mail", proMail).toString())
+            .put("store", store).put("pro_mail", proMail).put("human", human).toString())
     }
 
     /** Tell the brain which app is in front, whether media plays and the battery level (for rules). */

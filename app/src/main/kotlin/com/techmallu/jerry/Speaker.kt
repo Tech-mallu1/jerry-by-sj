@@ -25,6 +25,38 @@ object Speaker {
     val isSpeaking: Boolean get() = pending > 0
     private var focusReq: android.media.AudioFocusRequest? = null
 
+    /** Set by the session: what to do when you talk over Jerry (after speech has been cut off). */
+    @Volatile var onBargeIn: (() -> Unit)? = null
+
+    /** Names of installed voices for a language ("en" or "ml"), best first. */
+    fun voiceNames(lang: String): List<String> {
+        val t = tts ?: return emptyList()
+        return try { ranked(t, lang).map { it.name } } catch (_: Throwable) { emptyList() }
+    }
+
+    private fun ranked(t: TextToSpeech, lang: String): List<android.speech.tts.Voice> =
+        (t.voices ?: emptySet()).filter { it.locale.language == lang && !it.features.contains("notInstalled") }
+            .sortedWith(compareByDescending<android.speech.tts.Voice> { it.quality }.thenBy { it.isNetworkConnectionRequired }.thenBy { it.name })
+
+    private fun applyVoice(t: TextToSpeech, lang: String) {
+        val code = if (lang == "ml") "ml" else "en"
+        val ctx = appCtx ?: return
+        val want = Prefs.str(ctx, "voice_$code", "")
+        try {
+            val list = ranked(t, code)
+            val v = list.firstOrNull { it.name == want } ?: list.firstOrNull { !it.isNetworkConnectionRequired } ?: list.firstOrNull()
+            if (v != null) t.voice = v
+        } catch (_: Throwable) {}
+    }
+
+    /** Speak a short sample with the chosen voice (for the voice picker). */
+    fun sample(ctx: Context, lang: String) =
+        speak(ctx, if (lang == "ml") "ഹായ്, ഞാൻ ജെറി. ഇങ്ങനെയാണ് എന്റെ ശബ്ദം." else "Hi, I'm Jerry. This is how I sound.", lang)
+
+    private fun rateFor(): Float = when (Prefs.str(appCtx ?: return 1f, "speech_speed", "normal")) {
+        "slow" -> 0.85f; "brisk" -> 1.15f; else -> 1.0f
+    }
+
     fun init(ctx: Context) {
         if (tts != null) return
         val app = ctx.applicationContext
@@ -71,29 +103,74 @@ object Speaker {
         for ((t, l, d) in copy) doSpeak(t, l, d)
     }
 
+    /** Breaks text into sentence / clause pieces so they can be spoken with pauses and a little tone change. */
+    private fun pieces(text: String): List<Pair<String, Int>> {      // piece to pause after (ms)
+        val out = ArrayList<Pair<String, Int>>()
+        val rx = Regex("[^.!?,;:।]+[.!?,;:।]*")
+        for (m in rx.findAll(text)) {
+            val p = m.value.trim()
+            if (p.isEmpty()) continue
+            val last = p.last()
+            val pause = when (last) { '.', '!', '?', '।' -> 380; ',', ';', ':' -> 170; else -> 0 }
+            out.add(p to pause)
+        }
+        // very short pieces read better joined to the next one
+        val merged = ArrayList<Pair<String, Int>>()
+        for (pc in out) {
+            val prev = merged.lastOrNull()
+            if (prev != null && prev.first.length < 14 && prev.second <= 170) merged[merged.size - 1] = (prev.first + " " + pc.first) to pc.second
+            else merged.add(pc)
+        }
+        return merged
+    }
+
     private fun doSpeak(text: String, lang: String, done: (() -> Unit)?) {
         val t = tts
         val clean = text.replace(Regex("[*_#]"), " ").replace(Regex("\\s+"), " ").trim()
         if (t == null || clean.isEmpty()) { done?.invoke(); return }
         t.setLanguage(if (lang == "ml") Locale("ml", "IN") else Locale("en", "IN"))
+        applyVoice(t, lang)
+        if (pending == 0) {
+            val trigger = onBargeIn
+            if (trigger != null && Prefs.flag(appCtx ?: return, Prefs.BARGE_IN, false)) {
+                BargeIn.start(appCtx ?: return) { main.post { stop(); trigger() } }
+            }
+        }
         focus(true)
-        val id = "u" + (++counter)
-        if (done != null) callbacks[id] = done
-        pending++
-        val r = t.speak(clean.take(1500), TextToSpeech.QUEUE_ADD, null, id)
-        if (r != TextToSpeech.SUCCESS) finish(id)
+        val human = Prefs.flag(appCtx ?: return, Prefs.HUMAN_VOICE, true)
+        val speed = rateFor()
+        val parts = if (human) pieces(clean.take(1500)) else listOf(clean.take(1500) to 0)
+        for ((i, pc) in parts.withIndex()) {
+            val isLast = i == parts.size - 1
+            // a touch of variation in tone: questions rise, sentences end a little lower
+            val q = pc.first.endsWith("?")
+            val pitch = if (!human) 1.0f else if (q) 1.1f else if (pc.second >= 380) 0.97f else 1.02f
+            t.setPitch(pitch)
+            t.setSpeechRate(if (human && pc.second >= 380 && isLast) speed * 0.96f else speed)
+            val id = "u" + (++counter)
+            if (isLast && done != null) callbacks[id] = done
+            pending++
+            val r = t.speak(pc.first, TextToSpeech.QUEUE_ADD, null, id)
+            if (r != TextToSpeech.SUCCESS) { finish(id); continue }
+            if (!isLast && pc.second > 0) {
+                val sid = "s" + (++counter)
+                pending++
+                if (t.playSilentUtterance(pc.second.toLong(), TextToSpeech.QUEUE_ADD, sid) != TextToSpeech.SUCCESS) finish(sid)
+            }
+        }
     }
 
     private fun finish(id: String?) {
         main.post {
             if (pending > 0) pending--
             val cb = if (id != null) callbacks.remove(id) else null
-            if (pending == 0) focus(false)
+            if (pending == 0) { focus(false); BargeIn.stop() }
             cb?.invoke()
         }
     }
 
     fun stop() {
+        BargeIn.stop()
         tts?.stop()
         callbacks.clear()
         waiting.clear()

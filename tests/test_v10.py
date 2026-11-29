@@ -46,3 +46,44 @@ class ClickByPlace(unittest.TestCase):
 
     def test_not_confused(self):
         self.assertNotEqual(self.act("click the left button").get("kind"), "tap_at")
+
+
+class Human(unittest.TestCase):
+    def setUp(self):
+        import json
+        brain.reset_all()
+        brain.set_context("[]", json.dumps([{"label": "YouTube", "pkg": "com.google.android.youtube"}]))
+
+    def say(self, p):
+        import json
+        return json.loads(brain.handle(p))
+
+    def test_small_talk(self):
+        for p in ["how are you", "thank you", "good morning", "tell me a joke", "who are you", "good night", "flip a coin"]:
+            r = self.say(p)
+            self.assertEqual(r["type"], "say", p)
+            self.assertTrue(len(r["say"]) > 3, p)
+
+    def test_malayalam_small_talk(self):
+        self.assertEqual(self.say("നന്ദി")["type"], "say")
+
+    def test_varied(self):
+        seen = {self.say("thanks")["say"] for _ in range(30)}
+        self.assertGreater(len(seen), 1)
+
+    def test_offer_yes_and_no(self):
+        r = self.say("i'm bored")
+        self.assertIn("Want me to open", r["say"])
+        r = self.say("yes")
+        self.assertEqual(r["type"], "execute")
+        self.say("i'm bored")
+        self.assertEqual(self.say("no")["type"], "say")
+
+    def test_opener_only_before_actions(self):
+        outs = [self.say("click red") for _ in range(30)]
+        self.assertTrue(all(o["type"] in ("execute", "confirm", "screen") for o in outs))
+        self.assertTrue(any(o["say"] for o in outs))      # sometimes says "Sure."
+        self.assertTrue(any(not o["say"] for o in outs))
+
+    def test_commands_still_work(self):
+        self.assertEqual(self.say("what is the time")["type"], "say")

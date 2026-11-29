@@ -152,6 +152,47 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show()
         }
 
+        // voice and manner
+        val cv = card(col, "Voice and manner")
+        switch(cv, "Talk like a person (varied replies, small talk, \"Sure.\")", Prefs.HUMAN_TALK, true) {
+            Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show()
+        }
+        switch(cv, "Natural pauses and tone when speaking", Prefs.HUMAN_VOICE, true)
+        switch(cv, "Let me interrupt Jerry by talking (best with earphones)", Prefs.BARGE_IN, false)
+        for ((code, label) in listOf("en" to "English voice", "ml" to "Malayalam voice")) {
+            val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+            val btn = text("", 13f, color = C_PRIMARY).apply {
+                gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
+            fun paint() { val v = Prefs.str(this@MainActivity, "voice_$code", ""); btn.text = if (v.isEmpty()) "Auto" else v.takeLast(18) }
+            paint()
+            btn.setOnClickListener {
+                val names = listOf("") + Speaker.voiceNames(code)
+                if (names.size == 1) { Toast.makeText(this, "No voices found yet. Install one in Google text-to-speech.", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                val cur = names.indexOf(Prefs.str(this, "voice_$code", "")).coerceAtLeast(0)
+                Prefs.setStr(this, "voice_$code", names[(cur + 1) % names.size]); paint()
+                Speaker.sample(this, code)
+            }
+            line.addView(text(label + " (tap to try the next)", 14f, color = C_PRIMARY), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            line.addView(btn)
+            cv.addView(line, matchWrap())
+        }
+        run {
+            val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+            val btn = text("", 13f, color = C_PRIMARY).apply {
+                gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
+            fun paint() { btn.text = Prefs.str(this@MainActivity, "speech_speed", "normal").replaceFirstChar { it.uppercase() } }
+            paint()
+            btn.setOnClickListener {
+                val next = when (Prefs.str(this, "speech_speed", "normal")) { "slow" -> "normal"; "normal" -> "brisk"; else -> "slow" }
+                Prefs.setStr(this, "speech_speed", next); paint(); Speaker.sample(this, "en")
+            }
+            line.addView(text("Speaking speed", 14f, color = C_PRIMARY), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            line.addView(btn)
+            cv.addView(line, matchWrap())
+        }
+
         // per-app listening rules
         val cr = card(col, "Listening rules (per app)")
         cr.addView(text("Tap an app to change when Jerry listens in it. \"Mic off while media plays\" lets a video keep its " +

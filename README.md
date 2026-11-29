@@ -110,3 +110,11 @@ Click by place or colour (voice):
 - "click top right corner", "tap bottom left", "click the center" (top-left, top-right, bottom-left, bottom-right, centre).
 - "click red", "tap the blue button": Jerry takes a screenshot (Android 11+), finds the biggest patch of that colour (red, orange, yellow, green, teal, cyan, blue, purple, magenta, pink, black, white, gray) and taps its middle. It can mistake Jerry's own cyan orb/cursor for "cyan".
 - **Honest limits:** untested on a phone; thresholds may need tuning.
+
+## v1.5: Jerry talks more like a person
+- **Voice:** replies are spoken in short phrases with pauses after commas and sentences, questions rise a little, and sentences end slightly lower. Pick a voice per language and a speaking speed in "Voice and manner" (tap to hear the next voice). Malayalam still needs the Malayalam voice installed in Google text-to-speech.
+- **Manner:** the same answer comes in different words ("Okay." / "Sure." / "Got it."), and before an action Jerry sometimes says "Sure." or "One sec." first.
+- **Small talk:** how are you, thanks, good morning/night, who are you, tell me a joke, I'm bored (offers your most-used app), I'm tired (offers an alarm), flip a coin, roll a dice, and some Malayalam equivalents. Answer "yes" to an offer and Jerry does it.
+- **Interrupt Jerry:** the switch "Let me interrupt Jerry by talking" watches the mic while Jerry speaks and stops when you talk over it. Best with earphones; on the speaker it may hear itself.
+- Switches: "Talk like a person" (needs a restart of Jerry), "Natural pauses and tone".
+- **Honest limits:** this is a set of rules and word variations, not free conversation; anything outside it still gets "I don't know that yet". The voice is still the phone's text-to-speech engine. Untested on a phone.
