@@ -19,11 +19,11 @@ class AirCursor(private val ctx: Context) {
     private val size = (36 * ctx.resources.displayMetrics.density).toInt()
 
     private class Dot(c: Context) : View(c) {
-        var pressed = false
+        var clicking = false
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
             val r = width / 2f
-            p.style = Paint.Style.FILL; p.color = if (pressed) Color.argb(220, 0, 230, 118) else Color.argb(170, 0, 229, 255)
+            p.style = Paint.Style.FILL; p.color = if (clicking) Color.argb(220, 0, 230, 118) else Color.argb(170, 0, 229, 255)
             c.drawCircle(r, r, r * 0.8f, p)
             p.style = Paint.Style.STROKE; p.strokeWidth = r * 0.14f; p.color = Color.WHITE
             c.drawCircle(r, r, r * 0.8f, p)
@@ -52,10 +52,10 @@ class AirCursor(private val ctx: Context) {
     fun move(fx: Float, fy: Float, press: Boolean) {
         val v = view ?: return
         position(fx, fy)
-        v.pressed = press
+        v.clicking = press
         v.invalidate()
         try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
-        if (press) v.postDelayed({ v.pressed = false; v.invalidate() }, 250)
+        if (press) v.postDelayed({ v.clicking = false; v.invalidate() }, 250)
     }
 
     fun hide() {
