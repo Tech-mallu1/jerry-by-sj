@@ -1553,7 +1553,7 @@ def _route(raw, t, lang):
         if has_any(t, ["stop", "off", "exit", "close", "end", "disable", "turn off", "നിർത്ത"]):
             return _simple_action({"kind": "airhand", "on": False}, _txt(lang, "Air hand mode off.", "എയർ ഹാൻഡ് മോഡ് ഓഫ്."), lang)
         return _simple_action({"kind": "airhand", "on": True}, _txt(
-            lang, "Air hand mode on. Show your palm to the front camera. Thumbs up clicks. Fold your index finger to scroll up, your ring finger to scroll down.",
+            lang, "Air hand mode on. Point with your index finger to move the cursor. Fold your little finger to click, index finger to scroll up, ring finger to scroll down. Back of your hand is back. Little, middle and ring fingers up with thumb and index touching is home.",
             "എയർ ഹാൻഡ് മോഡ് ഓൺ. ഫ്രണ്ട് ക്യാമറയ്ക്ക് കൈപ്പത്തി കാണിക്കൂ."),
             lang, fail=_txt(lang, "I couldn't start air hand mode. Check camera permission and the hand model.",
                             "എയർ ഹാൻഡ് മോഡ് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))

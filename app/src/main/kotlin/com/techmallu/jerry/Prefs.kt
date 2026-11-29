@@ -20,6 +20,7 @@ object Prefs {
     const val OWN_MIC = "own_mic"               // Jerry records the mic itself (Android 13+), keeps media playing
     const val MEDIA_WAKE = "media_wake"         // while media plays, only react after "hey Jerry"
     const val PRO_MAIL = "pro_mail"             // greeting, blank line, message, sign-off in emails
+    const val AIR_BACK_FLIP = "air_back_flip"   // swap palm / back-of-hand detection if "back" fires on the wrong side
     const val SILENT_MIC = "silent_mic"         // mute system beeps while listening
 
     private fun sp(c: Context) =

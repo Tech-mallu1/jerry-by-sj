@@ -101,9 +101,12 @@ Jerry keeps one small file (`brain_memory.json` in the app's private storage). N
 
 ## v1.2: Air hand mode
 Say "air hand mode" (stop: "stop air hand mode"). The front camera tracks your hand on the phone (MediaPipe, model bundled at build time) and a cursor dot floats over every app.
-- Palm moves right / left / up / down: the cursor moves the same way (the image is mirrored for you).
-- Thumbs up held for 0.35 s: click at the cursor.
-- Fold the index finger: scroll up, repeating until you unfold it. Fold the ring finger: scroll down.
-- The cursor holds still while a gesture is held. Saying a Mi Camera command stops air hand mode (one app can hold the camera).
-- Needs: Camera permission (main screen), Accessibility on, "Display over other apps". A camera notification with a Stop button is shown the whole time, and Android shows its green camera dot.
-- **Honest limits:** untested on a phone. Finger-fold thresholds may need tuning for your lighting and hand. The build downloads `hand_landmarker.task` from Google, so the GitHub runner needs internet (it has).
+- Move your **index fingertip**: the cursor moves the same way (mirrored for you).
+- **Fold the little finger** (index and ring finger open, hold 0.25 s): click.
+- **Fold the index finger**: scroll up until you unfold it. **Fold the ring finger**: scroll down.
+- **Back of an open hand** to the camera (hold 0.5 s): Back.
+- **Little, middle and ring fingers up, thumb touching the index fingertip (OK sign)**: Home. (The plain "three fingers unfolded" with the index folded is the same pose as scroll up, so the thumb-to-index touch tells them apart.)
+- The cursor holds still during any gesture except moving. Mi Camera commands stop air hand mode (one app can hold the camera).
+- If Back fires with your palm instead of the back of your hand, turn on the swap switch in Behaviour.
+- Needs Camera permission, Accessibility, "Display over other apps". Android shows a camera notification and the green camera dot.
+- **Honest limits:** untested on a phone; finger thresholds may need tuning.

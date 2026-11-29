@@ -32,10 +32,12 @@ import kotlin.math.hypot
 
 /**
  * Air hand mode. The front camera looks at your hand (on the phone, nothing is sent anywhere):
- *   palm moves right/left/up/down  -> the cursor dot moves the same way
- *   thumbs up (hold 0.35 s)        -> click where the cursor is
- *   fold the index finger          -> scroll up until you unfold it
- *   fold the ring finger           -> scroll down until you unfold it
+ *   move your index fingertip         -> the cursor dot moves the same way
+ *   fold the little finger (others open) -> click
+ *   fold the index finger             -> scroll up until you unfold it
+ *   fold the ring finger              -> scroll down until you unfold it
+ *   show the back of an open hand     -> Back
+ *   little, middle, ring fingers up with thumb and index touching (OK sign) -> Home
  */
 class AirHandService : LifecycleService() {
     companion object {
@@ -64,7 +66,7 @@ class AirHandService : LifecycleService() {
         fun stop(ctx: Context) { ctx.stopService(Intent(ctx, AirHandService::class.java)) }
     }
 
-    private enum class G { NONE, SCROLL_UP, SCROLL_DOWN, THUMBS_UP }
+    private enum class G { NONE, MOVE, SCROLL_UP, SCROLL_DOWN, CLICK, BACK, HOME }
 
     private val main = Handler(Looper.getMainLooper())
     private val exec: ExecutorService = Executors.newSingleThreadExecutor()
@@ -80,6 +82,7 @@ class AirHandService : LifecycleService() {
     private var clicked = false
     private var lastScroll = 0L
     private var lastSeen = 0L
+    private var lastGlobal = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -168,36 +171,51 @@ class AirHandService : LifecycleService() {
         val lm = hands[0]
         val wrist = lm[0]
         // a finger is folded when its tip is nearer the wrist than its middle joint
-        fun folded(tip: Int, pip: Int) = d(lm[tip], wrist) < d(lm[pip], wrist) * 1.0f
+        fun folded(tip: Int, pip: Int) = d(lm[tip], wrist) < d(lm[pip], wrist)
         val idx = folded(8, 6); val mid = folded(12, 10); val ring = folded(16, 14); val pinky = folded(20, 18)
         val size = d(lm[9], wrist).coerceAtLeast(0.01f)
-        val thumbUp = lm[4].y() < lm[3].y() && lm[3].y() < lm[2].y() && lm[4].y() < wrist.y() - 0.7f * size
+        val pinch = d(lm[4], lm[8]) < 0.4f * size
+
+        // back of the hand: the palm-side test flips with the hand, so combine the turn of the knuckles with left/right.
+        // MediaPipe's left/right label assumes a mirrored picture, ours is not mirrored, so the label is swapped.
+        val turn = (lm[5].x() - wrist.x()) * (lm[17].y() - wrist.y()) - (lm[5].y() - wrist.y()) * (lm[17].x() - wrist.x())
+        val label = try { res.handedness().firstOrNull()?.firstOrNull()?.categoryName() ?: "" } catch (_: Throwable) { "" }
+        val realRight = label == "Left"
+        var back = if (realRight) turn > 0 else turn < 0
+        if (Prefs.flag(this, Prefs.AIR_BACK_FLIP, false)) back = !back
+
         val g = when {
-            idx && mid && ring && pinky && thumbUp -> G.THUMBS_UP
+            pinch && !mid && !ring && !pinky -> G.HOME
             idx && !mid && !ring && !pinky -> G.SCROLL_UP
             ring && !idx && !mid -> G.SCROLL_DOWN
+            pinky && !idx && !ring -> G.CLICK
+            !idx && !mid && !ring && !pinky && back -> G.BACK
+            !idx -> G.MOVE
             else -> G.NONE
         }
         if (g != gesture) { gesture = g; gestureSince = now; clicked = false }
 
-        if (g == G.NONE) {
-            // palm centre drives the cursor; the camera image is not mirrored, so flip x
-            val px = (lm[0].x() + lm[5].x() + lm[9].x() + lm[13].x() + lm[17].x()) / 5f
-            val py = (lm[0].y() + lm[5].y() + lm[9].y() + lm[13].y() + lm[17].y()) / 5f
-            val tx = ((1f - px) - 0.2f) / 0.6f
-            val ty = (py - 0.2f) / 0.6f
-            cx += (tx.coerceIn(0f, 1f) - cx) * 0.35f
-            cy += (ty.coerceIn(0f, 1f) - cy) * 0.35f
+        if (g == G.MOVE) {
+            // the index fingertip drives the cursor; the camera picture is not mirrored, so flip x
+            val tx = ((1f - lm[8].x()) - 0.15f) / 0.7f
+            val ty = (lm[8].y() - 0.15f) / 0.7f
+            cx += (tx.coerceIn(0f, 1f) - cx) * 0.4f
+            cy += (ty.coerceIn(0f, 1f) - cy) * 0.4f
             main.post { cursor?.move(cx, cy, false) }
             return
         }
-        // the cursor stays put while a gesture is held (folding fingers shifts the palm)
+        // the cursor stays put while any other gesture is held
         val held = now - gestureSince
         when (g) {
-            G.THUMBS_UP -> if (held >= 350 && !clicked) {
+            G.CLICK -> if (held >= 250 && !clicked) {
                 clicked = true
                 val x = cx; val y = cy
                 main.post { cursor?.move(x, y, true); JerryAccessibilityService.instance?.tapNorm(x, y) }
+            }
+            G.BACK, G.HOME -> if (held >= 450 && !clicked && now - lastGlobal >= 1_200) {
+                clicked = true; lastGlobal = now
+                val home = g == G.HOME
+                main.post { val svc = JerryAccessibilityService.instance; if (home) svc?.home() else svc?.back() }
             }
             G.SCROLL_UP, G.SCROLL_DOWN -> if (held >= 200 && now - lastScroll >= 750) {
                 lastScroll = now
