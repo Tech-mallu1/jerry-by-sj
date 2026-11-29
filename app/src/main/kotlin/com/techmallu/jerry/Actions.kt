@@ -112,6 +112,12 @@ object Actions {
                 "toggle" -> toggle(ctx, a, done)
                 "volume" -> done(volume(ctx, a.getString("dir")))
                 "micam" -> { AirHandService.stop(ctx); MiCamera.run(ctx, a, done) }     // one app can hold the camera at a time
+                "tap_at" -> a11y(done) { done(it.tapNorm(a.getDouble("x").toFloat(), a.getDouble("y").toFloat())) }
+                "click_color" -> a11y(done) { svc ->
+                    svc.findColorSpot(a.getString("color")) { p ->
+                        if (p == null) done(false) else done(svc.tapNorm(p[0], p[1]))
+                    }
+                }
                 "airhand" -> {
                     if (!a.optBoolean("on", true)) { AirHandService.stop(ctx); done(true) }
                     else {

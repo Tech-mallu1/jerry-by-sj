@@ -31,13 +31,13 @@ import java.util.concurrent.Executors
 import kotlin.math.hypot
 
 /**
- * Air hand mode. The front camera looks at your hand (on the phone, nothing is sent anywhere):
- *   move your index fingertip         -> the cursor dot moves the same way
- *   fold the little finger (others open) -> click
- *   fold the index finger             -> scroll up until you unfold it
- *   fold the ring finger              -> scroll down until you unfold it
- *   show the back of an open hand     -> Back
- *   little, middle, ring fingers up with thumb and index touching (OK sign) -> Home
+ * Air hand mode. The front camera looks at your hand (on the phone, nothing is sent anywhere).
+ * The cursor dot sits in the middle of the screen and does not move.
+ *   index + middle finger up, ring + little folded -> click (at the cursor)
+ *   fold the index finger                          -> scroll up until you unfold it
+ *   fold the ring finger                           -> scroll down until you unfold it
+ *   show the back of an open hand                  -> Back
+ *   little, middle, ring fingers up, thumb touching index (OK sign) -> Home
  */
 class AirHandService : LifecycleService() {
     companion object {
@@ -66,7 +66,7 @@ class AirHandService : LifecycleService() {
         fun stop(ctx: Context) { ctx.stopService(Intent(ctx, AirHandService::class.java)) }
     }
 
-    private enum class G { NONE, MOVE, SCROLL_UP, SCROLL_DOWN, CLICK, BACK, HOME }
+    private enum class G { NONE, SCROLL_UP, SCROLL_DOWN, CLICK, BACK, HOME }
 
     private val main = Handler(Looper.getMainLooper())
     private val exec: ExecutorService = Executors.newSingleThreadExecutor()
@@ -74,9 +74,9 @@ class AirHandService : LifecycleService() {
     private var cursor: AirCursor? = null
     private var provider: ProcessCameraProvider? = null
 
-    // cursor position as a fraction of the screen, smoothed
-    private var cx = 0.5f
-    private var cy = 0.5f
+    // the cursor is fixed in the middle of the screen
+    private val cx = 0.5f
+    private val cy = 0.5f
     private var gesture = G.NONE
     private var gestureSince = 0L
     private var clicked = false
@@ -187,24 +187,14 @@ class AirHandService : LifecycleService() {
         val g = when {
             pinch && !mid && !ring && !pinky -> G.HOME
             idx && !mid && !ring && !pinky -> G.SCROLL_UP
-            ring && !idx && !mid -> G.SCROLL_DOWN
-            pinky && !idx && !ring -> G.CLICK
+            !idx && !mid && ring && pinky -> G.CLICK
+            ring && !pinky && !idx && !mid -> G.SCROLL_DOWN
             !idx && !mid && !ring && !pinky && back -> G.BACK
-            !idx -> G.MOVE
             else -> G.NONE
         }
         if (g != gesture) { gesture = g; gestureSince = now; clicked = false }
+        if (g == G.NONE) return
 
-        if (g == G.MOVE) {
-            // the index fingertip drives the cursor; the camera picture is not mirrored, so flip x
-            val tx = ((1f - lm[8].x()) - 0.15f) / 0.7f
-            val ty = (lm[8].y() - 0.15f) / 0.7f
-            cx += (tx.coerceIn(0f, 1f) - cx) * 0.4f
-            cy += (ty.coerceIn(0f, 1f) - cy) * 0.4f
-            main.post { cursor?.move(cx, cy, false) }
-            return
-        }
-        // the cursor stays put while any other gesture is held
         val held = now - gestureSince
         when (g) {
             G.CLICK -> if (held >= 250 && !clicked) {

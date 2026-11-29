@@ -1548,7 +1548,20 @@ def _route(raw, t, lang):
             return _say("vol_ask", lang)
         return _simple_action({"kind": "volume", "dir": d}, "", lang)
 
-    # --- air hand mode: a cursor you move with your palm (front camera)
+    # --- click by position or by colour: "click top right corner", "click red"
+    pos = _tap_position(t)
+    if pos:
+        x, y, name = pos
+        return _simple_action({"kind": "tap_at", "x": x, "y": y}, "", lang,
+                              ok=_txt(lang, "Clicked the %s." % name, "ക്ലിക്ക് ചെയ്തു."),
+                              fail=_txt(lang, "I couldn't tap there.", "അവിടെ ടാപ്പ് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+    col = _click_color(t)
+    if col:
+        return _simple_action({"kind": "click_color", "color": col}, "", lang,
+                              ok=_txt(lang, "Clicked the %s area." % col, "%s ഭാഗത്ത് ക്ലിക്ക് ചെയ്തു." % col),
+                              fail=_txt(lang, "I can't see anything %s on the screen." % col, "സ്ക്രീനിൽ %s കാണുന്നില്ല." % col))
+
+    # --- air hand mode: a cursor fixed in the middle, clicked with a hand gesture (front camera)
     if has_any(t, ["air hand", "airhand", "air-hand", "hand mode", "hand cursor", "എയർ ഹാൻഡ്"]):
         if has_any(t, ["stop", "off", "exit", "close", "end", "disable", "turn off", "നിർത്ത"]):
             return _simple_action({"kind": "airhand", "on": False}, _txt(lang, "Air hand mode off.", "എയർ ഹാൻഡ് മോഡ് ഓഫ്."), lang)
@@ -1718,6 +1731,48 @@ def _learned_labels(plan):
             extra = [x for x in memory.aliases(key, st.get("labels", [])) if x not in st["labels"]]
             st["labels"] = extra + list(st["labels"])
     return plan
+
+
+
+CLICK_W = ["click", "tap", "press", "touch", "ക്ലിക്ക്", "ടാപ്പ്"]
+COLOR_CLICK = {"red": ["red", "ചുവപ്പ്", "ചുവന്ന"], "orange": ["orange", "ഓറഞ്ച്"], "yellow": ["yellow", "മഞ്ഞ"],
+               "green": ["green", "പച്ച"], "teal": ["teal"], "cyan": ["cyan"], "blue": ["blue", "നീല"],
+               "purple": ["purple", "violet", "വയലറ്റ്"], "magenta": ["magenta"], "pink": ["pink", "പിങ്ക്"],
+               "black": ["black", "കറുപ്പ്", "കറുത്ത"], "white": ["white", "വെള്ള"], "gray": ["gray", "grey", "ചാര"]}
+
+
+def _tap_position(t):
+    """'click top right corner' -> (x, y, 'top right corner') as fractions of the screen, else None."""
+    if not has_any(t, CLICK_W):
+        return None
+    w = t.split()
+    top = any(x in w for x in ["top", "upper"])
+    bottom = any(x in w for x in ["bottom", "lower"])
+    left = "left" in w
+    right = "right" in w
+    centre = any(x in w for x in ["center", "centre", "middle"])
+    corner = "corner" in w or "corners" in w
+    if not (top or bottom or left or right or centre):
+        return None
+    # "click the left button" / "click right" alone are not screen positions
+    if not (corner or centre or ((top or bottom) and (left or right or centre))):
+        return None
+    x = 0.06 if left else (0.94 if right else 0.5)
+    y = 0.08 if top else (0.90 if bottom else 0.5)
+    name = " ".join(p for p in [("top" if top else "bottom" if bottom else ""),
+                                ("left" if left else "right" if right else ""),
+                                ("center" if centre and not (left or right or top or bottom) else "")] if p)
+    return x, y, (name + (" corner" if corner else "")).strip() or "middle"
+
+
+def _click_color(t):
+    """'click red', 'tap the blue button' -> 'red' / 'blue', else None."""
+    if not has_any(t, CLICK_W):
+        return None
+    for name, words in COLOR_CLICK.items():
+        if has_any(t, words):
+            return name
+    return None
 
 
 def _simple_action(action, say, lang, fail=None, ok=""):

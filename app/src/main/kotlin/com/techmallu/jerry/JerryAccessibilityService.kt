@@ -811,6 +811,91 @@ class JerryAccessibilityService : AccessibilityService() {
         } catch (_: Exception) { cb(null) }
     }
 
+    /**
+     * Finds the biggest patch of a named colour on screen (screenshot, Android 11+).
+     * Returns the spot as fractions of the screen (x, y), or null when there is none.
+     */
+    fun findColorSpot(name: String, cb: (FloatArray?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) { cb(null); return }
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, ContextCompat.getMainExecutor(this),
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(r: AccessibilityService.ScreenshotResult) {
+                        var out: FloatArray? = null
+                        try {
+                            val hw = Bitmap.wrapHardwareBuffer(r.hardwareBuffer, r.colorSpace)
+                            val bmp = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                            try { r.hardwareBuffer.close() } catch (_: Exception) {}
+                            if (bmp != null) { out = biggestPatch(bmp, name); bmp.recycle() }
+                        } catch (_: Exception) {}
+                        cb(out)
+                    }
+                    override fun onFailure(errorCode: Int) { cb(null) }
+                })
+        } catch (_: Exception) { cb(null) }
+    }
+
+    private fun matchesColor(name: String, px: Int): Boolean {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(px, hsv)
+        val h = hsv[0]; val s = hsv[1]; val v = hsv[2]
+        return when (name) {
+            "black" -> v < 0.16f
+            "white" -> s < 0.14f && v > 0.88f
+            "gray" -> s < 0.14f && v in 0.2f..0.88f
+            else -> {
+                if (s < 0.45f || v < 0.3f) false
+                else when (name) {
+                    "red" -> h < 12f || h >= 345f
+                    "orange" -> h in 12f..41.9f
+                    "yellow" -> h in 42f..69.9f
+                    "green" -> h in 70f..149.9f
+                    "teal" -> h in 150f..174.9f
+                    "cyan" -> h in 175f..199.9f
+                    "blue" -> h in 200f..254.9f
+                    "purple" -> h in 255f..289.9f
+                    "magenta" -> h in 290f..329.9f
+                    "pink" -> h in 330f..344.9f
+                    else -> false
+                }
+            }
+        }
+    }
+
+    /** Coarse grid, then the largest connected blob of matching cells; returns a cell inside it, nearest its middle. */
+    private fun biggestPatch(bmp: Bitmap, name: String): FloatArray? {
+        val cols = 80
+        val rows = (cols * bmp.height / bmp.width.toFloat()).toInt().coerceAtLeast(10)
+        val hit = BooleanArray(cols * rows)
+        for (yy in 0 until rows) for (xx in 0 until cols) {
+            val px = bmp.getPixel(((xx + 0.5f) * bmp.width / cols).toInt(), ((yy + 0.5f) * bmp.height / rows).toInt())
+            hit[yy * cols + xx] = matchesColor(name, px)
+        }
+        val seen = BooleanArray(hit.size)
+        var best: IntArray? = null
+        var bestSize = 0
+        val stack = IntArray(hit.size)
+        for (start in hit.indices) {
+            if (!hit[start] || seen[start]) continue
+            var sp = 0; stack[sp++] = start; seen[start] = true
+            val cells = ArrayList<Int>()
+            while (sp > 0) {
+                val c = stack[--sp]; cells.add(c)
+                val x = c % cols; val y = c / cols
+                if (x > 0 && hit[c - 1] && !seen[c - 1]) { seen[c - 1] = true; stack[sp++] = c - 1 }
+                if (x < cols - 1 && hit[c + 1] && !seen[c + 1]) { seen[c + 1] = true; stack[sp++] = c + 1 }
+                if (y > 0 && hit[c - cols] && !seen[c - cols]) { seen[c - cols] = true; stack[sp++] = c - cols }
+                if (y < rows - 1 && hit[c + cols] && !seen[c + cols]) { seen[c + cols] = true; stack[sp++] = c + cols }
+            }
+            if (cells.size > bestSize) { bestSize = cells.size; best = cells.toIntArray() }
+        }
+        val b = best ?: return null
+        if (bestSize < 4) return null                                   // too small to be a button
+        val mx = b.map { it % cols }.average(); val my = b.map { it / cols }.average()
+        val c = b.minByOrNull { (it % cols - mx) * (it % cols - mx) + (it / cols - my) * (it / cols - my) } ?: return null
+        return floatArrayOf((c % cols + 0.5f) / cols, (c / cols + 0.5f) / rows)
+    }
+
     @Suppress("DEPRECATION")
     private fun recycle(n: AccessibilityNodeInfo?) {
         try { n?.recycle() } catch (_: Exception) {}

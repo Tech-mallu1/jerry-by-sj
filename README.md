@@ -99,14 +99,14 @@ Jerry keeps one small file (`brain_memory.json` in the app's private storage). N
 - **Downloads:** "open downloads" goes straight to the Downloads tab in YouTube/Meow Ultimate, Chrome, browsers (Meow Browser etc.) and JioHotstar.
 - **Honest limits:** the Kotlin has not been compiled or run on a phone by me; button labels and Mi Camera screen positions are best guesses and may need adjusting.
 
-## v1.2: Air hand mode
-Say "air hand mode" (stop: "stop air hand mode"). The front camera tracks your hand on the phone (MediaPipe, model bundled at build time) and a cursor dot floats over every app.
-- Move your **index fingertip**: the cursor moves the same way (mirrored for you).
-- **Fold the little finger** (index and ring finger open, hold 0.25 s): click.
-- **Fold the index finger**: scroll up until you unfold it. **Fold the ring finger**: scroll down.
-- **Back of an open hand** to the camera (hold 0.5 s): Back.
-- **Little, middle and ring fingers up, thumb touching the index fingertip (OK sign)**: Home. (The plain "three fingers unfolded" with the index folded is the same pose as scroll up, so the thumb-to-index touch tells them apart.)
-- The cursor holds still during any gesture except moving. Mi Camera commands stop air hand mode (one app can hold the camera).
-- If Back fires with your palm instead of the back of your hand, turn on the swap switch in Behaviour.
-- Needs Camera permission, Accessibility, "Display over other apps". Android shows a camera notification and the green camera dot.
-- **Honest limits:** untested on a phone; finger thresholds may need tuning.
+## v1.4: Air hand mode (fixed cursor) and click by colour / corner
+Say "air hand mode" (stop: "stop air hand mode"). The front camera tracks your hand on the phone and a cursor dot sits in the middle of the screen (it does not move).
+- **Index + middle finger up, ring + little finger folded** (hold 0.25 s): click at the cursor.
+- **Fold the index finger**: scroll up until you unfold it. **Fold the ring finger** (alone): scroll down.
+- **Back of an open hand** (hold 0.5 s): Back. If it fires on your palm, use the swap switch in Behaviour.
+- **Little, middle, ring fingers up, thumb touching index (OK sign)**: Home.
+
+Click by place or colour (voice):
+- "click top right corner", "tap bottom left", "click the center" (top-left, top-right, bottom-left, bottom-right, centre).
+- "click red", "tap the blue button": Jerry takes a screenshot (Android 11+), finds the biggest patch of that colour (red, orange, yellow, green, teal, cyan, blue, purple, magenta, pink, black, white, gray) and taps its middle. It can mistake Jerry's own cyan orb/cursor for "cyan".
+- **Honest limits:** untested on a phone; thresholds may need tuning.
