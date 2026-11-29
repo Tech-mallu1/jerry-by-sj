@@ -21,7 +21,6 @@ object Prefs {
     const val MEDIA_WAKE = "media_wake"         // while media plays, only react after "hey Jerry"
     const val PRO_MAIL = "pro_mail"             // greeting, blank line, message, sign-off in emails
     const val AIR_BACK_FLIP = "air_back_flip"   // swap palm / back-of-hand detection if "back" fires on the wrong side
-    const val AIR_CURSOR_FLIP = "air_cursor_flip" // swap left/right of the cursor mode movement
     const val MEDIA_AIR = "media_air"           // while media plays: mic off, air hand on; tap the dot to talk
     const val HUMAN_VOICE = "human_voice"       // pauses and tone changes while speaking
     const val HUMAN_TALK = "human_talk"         // varied replies, small talk, "Sure." openers

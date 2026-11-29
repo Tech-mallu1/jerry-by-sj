@@ -41,7 +41,8 @@ object CallRelay {
     private const val REPLIES = "relay_replies"
     const val ACTION = "com.techmallu.jerry.RELAY_FIRE"
 
-    fun schedule(ctx: Context, name: String, phone: String, hour: Int, minute: Int, message: String): Boolean = try {
+    fun schedule(ctx: Context, name: String, phone: String, hour: Int, minute: Int, message: String,
+                 via: String = "phone", video: Boolean = false): Boolean = try {
         val id = (System.currentTimeMillis() % 100000).toInt() + 20000
         val c = java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, hour); set(java.util.Calendar.MINUTE, minute)
@@ -49,7 +50,7 @@ object CallRelay {
             if (timeInMillis <= System.currentTimeMillis() + 1000) add(java.util.Calendar.DAY_OF_YEAR, 1)
         }
         val jobs = JSONArray(Prefs.str(ctx, JOBS, "[]"))
-        jobs.put(JSONObject().put("id", id).put("name", name).put("phone", phone).put("msg", message).put("at", c.timeInMillis))
+        jobs.put(JSONObject().put("id", id).put("name", name).put("phone", phone).put("msg", message).put("via", via).put("video", video).put("at", c.timeInMillis))
         Prefs.setStr(ctx, JOBS, jobs.toString())
         setAlarm(ctx, id, c.timeInMillis)
         true
@@ -162,7 +163,8 @@ class ScheduledCallReceiver : BroadcastReceiver() {
         val job = CallRelay.take(ctx, id) ?: return
         try {
             ContextCompat.startForegroundService(ctx, Intent(ctx, CallRelayService::class.java)
-                .putExtra("name", job.getString("name")).putExtra("phone", job.getString("phone")).putExtra("msg", job.getString("msg")))
+                .putExtra("name", job.getString("name")).putExtra("phone", job.getString("phone")).putExtra("msg", job.getString("msg"))
+                .putExtra("via", job.optString("via", "phone")).putExtra("video", job.optBoolean("video")))
         } catch (_: Throwable) {
             // Android refused a background start. Fall back to a notification-free apology on the next unlock.
             CallRelay.addReply(ctx, job.getString("name") + " (call could not start)", "")
@@ -177,7 +179,13 @@ class CallRelayService : Service() {
         val name = intent?.getStringExtra("name") ?: ""
         val phone = intent?.getStringExtra("phone") ?: ""
         val msg = intent?.getStringExtra("msg") ?: ""
+        val via = intent?.getStringExtra("via") ?: "phone"
+        val video = intent?.getBooleanExtra("video", false) ?: false
         startAsForeground()
+        if (via == "whatsapp" || via == "telegram") {
+            Thread { appCall(name, phone, via, video) }.start()
+            return START_NOT_STICKY
+        }
         Thread { try { relay(name, phone, msg) } finally { stopForeground(true); stopSelf() } }.start()
         return START_NOT_STICKY
     }
@@ -191,6 +199,26 @@ class CallRelayService : Service() {
         else startForeground(4242, n)
     }
 
+    /** WhatsApp / Telegram X call: wake the screen, then drive the app through screen access. */
+    @Suppress("DEPRECATION")
+    private fun appCall(name: String, phone: String, via: String, video: Boolean) {
+        val ctx = applicationContext
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            pm.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "jerry:appcall").acquire(60_000)
+            if (Priv.hasRoot()) Priv.su("wm dismiss-keyguard")         // only helps when there is no secure lock
+            Thread.sleep(1500)
+        } catch (_: Throwable) {}
+        val a = JSONObject().put("kind", if (via == "telegram") "tg_call" else "wa_call")
+            .put("name", name).put("phone", phone).put("video", video)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            Actions.run(ctx, a) { ok ->
+                if (!ok) Speaker.speak(ctx, "I couldn't start the scheduled " + (if (via == "telegram") "Telegram" else "WhatsApp") + " call to $name. The phone may have been locked.", "en")
+                stopForeground(true); stopSelf()
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun relay(name: String, phone: String, msg: String) {
         val ctx = applicationContext
@@ -200,6 +228,7 @@ class CallRelayService : Service() {
         try {
             tm.placeCall(Uri.fromParts("tel", phone, null), Bundle())
         } catch (t: Throwable) { CallRelay.addReply(ctx, "$name (call failed)", ""); return }
+        if (msg.isBlank()) return                       // a plain scheduled call: nothing to say or record
 
         // Wait for pickup. With root we can read the call state; without it we wait a fixed ring time.
         var live = false

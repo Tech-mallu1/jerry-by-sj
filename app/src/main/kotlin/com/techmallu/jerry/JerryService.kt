@@ -29,6 +29,13 @@ import java.util.concurrent.Executors
 class JerryService : Service(), JerryListener.Callback {
 
     companion object {
+        /** Air hand "mic" gesture: same as tapping the dot. Starts Jerry if it is not running. */
+        fun micOnFromGesture(ctx: Context) {
+            val svc = instance
+            if (svc != null) svc.micOn()
+            else try { ContextCompat.startForegroundService(ctx, Intent(ctx, JerryService::class.java)) } catch (_: Throwable) {}
+        }
+
         const val ACTION_STOP = "com.techmallu.jerry.STOP"
         private const val CHANNEL = "jerry_session"
         private const val NOTIF_ID = 77
@@ -162,6 +169,7 @@ class JerryService : Service(), JerryListener.Callback {
             else stopSelf()
         }.also { it.show() }
         MediaGuard.start(this)
+        main.postDelayed(mediaWatch, 4_000)
         Speaker.onBargeIn = { main.post { if (active) listen() } }      // you talked over Jerry: stop and listen
         brainExec.execute {
             try {
@@ -179,6 +187,21 @@ class JerryService : Service(), JerryListener.Callback {
                 else speakThen(if (lang == "ml") "കേൾക്കുന്നുണ്ട്." else "Listening.", lang) { listen() }
                 main.postDelayed(idleCheck, 15_000)
             }
+        }
+    }
+
+    fun micOn() = main.post {
+        if (!active) return@post
+        ListenRules.overrideUntil = SystemClock.uptimeMillis() + 60_000
+        if (held) resumeFromHold()
+    }
+
+    /** While Jerry is listening and music or a video starts, switch the mic off (and air hand on) without waiting for the next turn. */
+    private val mediaWatch = object : Runnable {
+        override fun run() {
+            if (!active) return
+            if (!held && !busy && mediaHold()) listen()
+            main.postDelayed(this, 2_000)
         }
     }
 

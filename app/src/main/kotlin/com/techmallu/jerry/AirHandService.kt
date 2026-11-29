@@ -38,9 +38,7 @@ import kotlin.math.hypot
  *   fold the ring finger                           -> scroll down until you unfold it
  *   show the back of an open hand                  -> Back
  *   little, middle, ring fingers up, thumb touching index (OK sign) -> Home
- *   index, middle, ring up, thumb and little finger folded (hold) -> cursor mode on / off
- *      cursor mode: index finger moves the cursor up and down, ring finger moves it sideways, no scrolling;
- *      click, Back and Home still work. Same pose again (hold about 1 s) ends it.
+ *   index, middle, ring up, thumb tucked, little finger folded (hold 0.6 s) -> turn Jerry's mic on (like tapping the dot)
  */
 class AirHandService : LifecycleService() {
     companion object {
@@ -69,7 +67,7 @@ class AirHandService : LifecycleService() {
         fun stop(ctx: Context) { ctx.stopService(Intent(ctx, AirHandService::class.java)) }
     }
 
-    private enum class G { NONE, SCROLL_UP, SCROLL_DOWN, CLICK, BACK, HOME, TOGGLE }
+    private enum class G { NONE, SCROLL_UP, SCROLL_DOWN, CLICK, BACK, HOME, MIC }
 
     private val main = Handler(Looper.getMainLooper())
     private val exec: ExecutorService = Executors.newSingleThreadExecutor()
@@ -87,11 +85,7 @@ class AirHandService : LifecycleService() {
     private var lastSeen = 0L
     private var lastGlobal = 0L
 
-    // cursor mode: index, middle, ring up, thumb and little finger folded (hold) switches it on and off
-    private var cursorMode = false
-    private var curX = 0.5f
-    private var curY = 0.5f
-    private var armed = true
+    private var lastMic = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -196,7 +190,7 @@ class AirHandService : LifecycleService() {
 
         val g = when {
             pinch && !mid && !ring && !pinky -> G.HOME
-            !idx && !mid && !ring && pinky && thumbIn -> G.TOGGLE
+            !idx && !mid && !ring && pinky && thumbIn -> G.MIC
             idx && !mid && !ring && !pinky -> G.SCROLL_UP
             !idx && !mid && ring && pinky -> G.CLICK
             ring && !pinky && !idx && !mid -> G.SCROLL_DOWN
@@ -204,34 +198,17 @@ class AirHandService : LifecycleService() {
             else -> G.NONE
         }
         if (g != gesture) { gesture = g; gestureSince = now; clicked = false }
-        if (g != G.TOGGLE) armed = true
-
-        // cursor mode: the index finger (while it is up) moves the cursor up and down, the ring finger (while up) moves it sideways.
-        // The camera picture is not mirrored, so left/right is flipped unless the switch says otherwise.
-        if (cursorMode && g != G.CLICK) {
-            val k = 1.8f
-            var moved = false
-            if (!idx) { val ty = ((lm[8].y() - 0.5f) * k + 0.5f).coerceIn(0f, 1f); curY += (ty - curY) * 0.4f; moved = true }
-            if (!ring) {
-                val flip = Prefs.flag(this, Prefs.AIR_CURSOR_FLIP, false)
-                val rx = if (flip) lm[16].x() else 1f - lm[16].x()
-                val tx = ((rx - 0.5f) * k + 0.5f).coerceIn(0f, 1f); curX += (tx - curX) * 0.4f; moved = true
-            }
-            if (moved) { val x = curX; val y = curY; main.post { cursor?.move(x, y, false) } }
-        }
         if (g == G.NONE) return
 
         val held = now - gestureSince
         when (g) {
-            G.TOGGLE -> if (armed && !clicked && held >= (if (cursorMode) 900 else 600)) {
-                clicked = true; armed = false
-                cursorMode = !cursorMode
-                curX = cx; curY = cy
-                main.post { cursor?.move(cx, cy, true) }          // green flash = mode changed; the dot sits in the middle again
+            G.MIC -> if (held >= 600 && !clicked && now - lastMic >= 2_000) {
+                clicked = true; lastMic = now
+                main.post { cursor?.move(cx, cy, true); JerryService.micOnFromGesture(this@AirHandService) }     // green flash: mic is on
             }
             G.CLICK -> if (held >= 250 && !clicked) {
                 clicked = true
-                val x = curX; val y = curY
+                val x = cx; val y = cy
                 main.post { cursor?.move(x, y, true); JerryAccessibilityService.instance?.tapNorm(x, y) }
             }
             G.BACK, G.HOME -> if (held >= 450 && !clicked && now - lastGlobal >= 1_200) {
@@ -239,7 +216,7 @@ class AirHandService : LifecycleService() {
                 val home = g == G.HOME
                 main.post { val svc = JerryAccessibilityService.instance; if (home) svc?.home() else svc?.back() }
             }
-            G.SCROLL_UP, G.SCROLL_DOWN -> if (!cursorMode && held >= 200 && now - lastScroll >= 750) {
+            G.SCROLL_UP, G.SCROLL_DOWN -> if (held >= 200 && now - lastScroll >= 750) {
                 lastScroll = now
                 val dir = if (g == G.SCROLL_UP) "up" else "down"
                 main.post { JerryAccessibilityService.instance?.swipe(dir) }

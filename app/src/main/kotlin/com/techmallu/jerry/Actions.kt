@@ -146,8 +146,10 @@ object Actions {
                     val r = Priv.run(ctx, a)
                     ui.post { if (r.second.isNotBlank()) { note = r.second; noteLang = "en" }; done(r.first) }
                 }.start()
+                "tg_call" -> tgCall(ctx, a, done)
                 "relay_call" -> {
-                    val ok = CallRelay.schedule(ctx, a.getString("name"), a.getString("phone"), a.getInt("hour"), a.getInt("minute"), a.getString("message"))
+                    val ok = CallRelay.schedule(ctx, a.getString("name"), a.getString("phone"), a.getInt("hour"), a.getInt("minute"),
+                        a.optString("message"), a.optString("via", "phone"), a.optBoolean("video"))
                     note = if (ok) "Scheduled. I will call " + a.getString("name") + " at " + JerryAlarms.fmt(a.getInt("hour"), a.getInt("minute")) + "." else "I couldn't schedule that."
                     noteLang = "en"; done(ok)
                 }
@@ -156,7 +158,9 @@ object Actions {
                 }
                 "tap_at" -> a11y(done) { done(it.tapNorm(a.getDouble("x").toFloat(), a.getDouble("y").toFloat())) }
                 "click_color" -> a11y(done) { svc ->
-                    svc.findColorSpot(a.getString("color")) { p ->
+                    val rg = a.optJSONArray("region")
+                    val region = if (rg != null && rg.length() == 4) floatArrayOf(rg.getDouble(0).toFloat(), rg.getDouble(1).toFloat(), rg.getDouble(2).toFloat(), rg.getDouble(3).toFloat()) else null
+                    svc.findColorSpot(a.getString("color"), region) { p ->
                         if (p == null) done(false) else done(svc.tapNorm(p[0], p[1]))
                     }
                 }
@@ -431,6 +435,35 @@ object Actions {
         svc.waitAndClick(labels, pkgs, false, 10_000, 2_500) { ok ->
             if (!ok) done(false)
             else svc.waitAndClick(listOf("Call", "Video call"), pkgs, true, 3_000, 700) { done(true) }   // confirm dialog, if shown
+        }
+    }
+
+    /**
+     * Telegram X call, following your screen recording: open the chat, open the top-right menu, press Call,
+     * and allow the microphone if Android asks. The labels are in Prefs "tg_call_labels" (comma separated) so you
+     * can fix them from the app if your Telegram X words them differently.
+     */
+    fun tgCall(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
+        val svc = JerryAccessibilityService.instance
+        val pkg = TELEGRAM.firstOrNull { Apps.installed(ctx, it) }
+        val digits = e164(ctx, a.optString("phone"))
+        if (pkg == null || svc == null || digits.isEmpty()) { done(false); return }
+        val pkgs = TELEGRAM.toSet()
+        val video = a.optBoolean("video")
+        val labels = (if (video) listOf("Video call") else
+            Prefs.str(ctx, "tg_call_labels", "Voice call,Call,Audio call").split(",").map { it.trim() }.filter { it.isNotEmpty() })
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?phone=$digits")).setPackage(pkg)
+        if (!start(ctx, i)) { done(false); return }
+        val allowMic = {
+            svc.waitAndClick(listOf("While using the app", "Only this time", "Allow"), null, false, 4_000, 900) { done(true) }
+        }
+        // the chat is open: try the Call item directly, otherwise open the top-right menu first
+        svc.waitAndClick(labels, pkgs, true, 3_500, 2_500) { direct ->
+            if (direct) allowMic()
+            else svc.waitAndClick(listOf("More options", "More", "Menu"), pkgs, true, 4_000, 300) { menu ->
+                if (!menu) done(false)
+                else svc.waitAndClick(labels, pkgs, true, 4_000, 500) { ok -> if (ok) allowMic() else done(false) }
+            }
         }
     }
 

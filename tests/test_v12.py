@@ -82,3 +82,34 @@ class Ops(unittest.TestCase):
             self.assertIn("recorded", r["say"])
         else:
             self.fail(r)
+
+
+class AppCalls(unittest.TestCase):
+    def setUp(self):
+        brain.reset_all()
+        brain._cfg["auto"] = False
+        brain.set_context(json.dumps([{"name": "Amma", "phone": "+911234567890"}]), "[]")
+
+    def test_whatsapp_schedule(self):
+        r = h("schedule a whatsapp call to Amma at 8 pm")
+        self.assertEqual(r["type"], "confirm")
+        a = r["action"]
+        self.assertEqual((a["kind"], a["via"], a["hour"], a["minute"]), ("relay_call", "whatsapp", 20, 0))
+
+    def test_telegram_video_schedule(self):
+        a = h("video call Amma on telegram x at 9:30 pm")["action"]
+        self.assertEqual((a["via"], a["video"], a["hour"], a["minute"]), ("telegram", True, 21, 30))
+
+    def test_telegram_now(self):
+        r = h("call Amma on telegram")
+        self.assertEqual(r["action"]["kind"], "tg_call")
+
+    def test_plain_phone_schedule_without_message(self):
+        a = h("call Amma at 7 pm")["action"]
+        self.assertEqual((a["via"], a["message"]), ("phone", ""))
+
+    def test_colour_region(self):
+        a = h("click red camera shutter button at the bottom")["action"]
+        self.assertEqual((a["kind"], a["color"], a["region"]), ("click_color", "red", [0.0, 0.65, 1.0, 1.0]))
+        self.assertEqual(h("tap the red button bottom right")["action"]["region"][0], 0.6)
+        self.assertNotIn("region", h("click red")["action"])

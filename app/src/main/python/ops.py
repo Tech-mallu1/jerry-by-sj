@@ -42,6 +42,40 @@ def parse(raw, t):
     return None
 
 
+_TIME = r"(\d{1,2}(?:[:. ]\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)?)"
+
+
+def parse_sched(raw):
+    """Scheduled / app calls. Returns (name, time_text or None, message, via, video) or None.
+
+    via is "phone", "whatsapp" or "telegram". time_text is None only for an immediate Telegram call."""
+    r = raw.strip()
+    if not re.search(r"(?i)\b(call|ring|phone)\b", r):
+        return None
+    msg = ""
+    m = re.search(r"(?i)\b(?:and\s+)?(?:tell|say|ask)\s+(?:him|her|them)?\s*(?:that\s+)?(.+)$", r)
+    if m:
+        msg = m.group(1).strip(" .")
+        r = r[:m.start()]
+    low = r.lower()
+    via = "telegram" if "telegram" in low else ("whatsapp" if re.search(r"whats\s?app", low) else "phone")
+    video = "video" in low
+    tm = re.search(r"(?i)\b(?:at|by)\s+" + _TIME, r)
+    if tm:
+        when = tm.group(1).strip()
+        r = r[:tm.start()] + " " + r[tm.end():]
+    elif via == "telegram":
+        when = None
+    else:
+        return None
+    r = re.sub(r"(?i)\b(?:on|using|via|through|in|with)?\s*(?:telegram\s*x?|whats\s?app)\b", " ", r)
+    r = re.sub(r"(?i)\b(schedule|set|please|a|an|the|voice|video|call|ring|phone|to|with|me|jerry|hey|ok|okay|and|for|my|on)\b", " ", r)
+    name = re.sub(r"\s+", " ", r).strip(" ,.")
+    if not name:
+        return None
+    return name, when, msg, via, video
+
+
 def parse_relay(raw):
     """'call Amma at 7 pm and tell her happy birthday' -> (name, time_text, message) or None."""
     r = raw.strip()

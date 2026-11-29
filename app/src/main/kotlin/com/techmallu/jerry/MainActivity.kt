@@ -148,7 +148,6 @@ class MainActivity : AppCompatActivity() {
         switch(c3, "Drink-water reminder every 4 hours", Prefs.REM_WATER, true) { ReminderScheduler.apply(this) }
         switch(c3, "Quiet hours 10 pm – 6 am (not calls)", Prefs.QUIET_HOURS, true)
         switch(c3, "While music or video plays: turn the mic off and use air hand (tap the dot to talk)", Prefs.MEDIA_AIR, true)
-        switch(c3, "Air hand cursor mode: swap left / right movement", Prefs.AIR_CURSOR_FLIP, false)
         switch(c3, "Air hand: swap palm / back-of-hand (use if Back fires on your palm)", Prefs.AIR_BACK_FLIP, false)
         switch(c3, "Professional emails (greeting, blank line, message, sign-off)", Prefs.PRO_MAIL, true) {
             Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show()
@@ -286,6 +285,9 @@ class MainActivity : AppCompatActivity() {
         cp.addView(text("Focus mode apps (comma separated package names)", 12f, color = C_SECONDARY).apply { setPadding(0, dp(10), 0, 0) }, matchWrap())
         val focusBox = field("com.instagram.android,...", Prefs.str(this, "focus_pkgs", Priv.focusList(this).joinToString(",")))
         cp.addView(focusBox, matchWrap())
+        cp.addView(text("Telegram X call button names (comma separated, if yours differ)", 12f, color = C_SECONDARY).apply { setPadding(0, dp(10), 0, 0) }, matchWrap())
+        val tgBox = field("Voice call,Call,Audio call", Prefs.str(this, "tg_call_labels", "Voice call,Call,Audio call"))
+        cp.addView(tgBox, matchWrap())
         cp.addView(text("Update address (a JSON file you host, see README)", 12f, color = C_SECONDARY).apply { setPadding(0, dp(10), 0, 0) }, matchWrap())
         val urlBox = field("https://raw.githubusercontent.com/.../update.json", Prefs.str(this, AutoUpdate.KEY_URL, ""))
         cp.addView(urlBox, matchWrap())
@@ -293,6 +295,7 @@ class MainActivity : AppCompatActivity() {
         switch(cp, "Play voice replies when I unlock the phone", "relay_unlock_play", true)
         cp.addView(button("Save") {
             Prefs.setStr(this, "focus_pkgs", focusBox.text.toString().trim())
+            Prefs.setStr(this, "tg_call_labels", tgBox.text.toString().trim().ifBlank { "Voice call,Call,Audio call" })
             Prefs.setStr(this, AutoUpdate.KEY_URL, urlBox.text.toString().trim())
             UpdateScheduler.apply(this)
             Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show()

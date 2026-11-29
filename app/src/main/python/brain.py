@@ -1361,7 +1361,7 @@ def _route(raw, t, lang):
         return _tutor_out(tu["say"], tu["ask"])
 
     # --- scheduled voice-relay call: "call Amma at 7 pm and tell her happy birthday"
-    rl = ops.parse_relay(raw)
+    rl = ops.parse_sched(raw)
     if rl:
         return _relay_plan(rl, lang)
 
@@ -1609,18 +1609,25 @@ def _route(raw, t, lang):
                                   fail=_txt(lang, "I couldn't get the news. Check your internet.", "വാർത്ത എടുക്കാൻ കഴിഞ്ഞില്ല. ഇന്റർനെറ്റ് നോക്കൂ."))
         return _simple_action(act, "", lang, fail=_txt(lang, "I couldn't do that to your resume.", "റെസ്യൂമെയിൽ അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
 
-    # --- click by position or by colour: "click top right corner", "click red"
+    # --- click by colour (optionally inside an area): "click red", "click the red button at the bottom right"
+    col = _click_color(t)
+    if col:
+        reg, rname = _region(t)
+        act = {"kind": "click_color", "color": col}
+        if reg:
+            act["region"] = reg
+        where = (" at the " + rname) if rname else ""
+        return _simple_action(act, "", lang,
+                              ok=_txt(lang, "Clicked the %s area%s." % (col, where), "%s ഭാഗത്ത് ക്ലിക്ക് ചെയ്തു." % col),
+                              fail=_txt(lang, "I can't see anything %s%s on the screen." % (col, where), "സ്ക്രീനിൽ %s കാണുന്നില്ല." % col))
+
+    # --- click by position: "click top right corner"
     pos = _tap_position(t)
     if pos:
         x, y, name = pos
         return _simple_action({"kind": "tap_at", "x": x, "y": y}, "", lang,
                               ok=_txt(lang, "Clicked the %s." % name, "ക്ലിക്ക് ചെയ്തു."),
                               fail=_txt(lang, "I couldn't tap there.", "അവിടെ ടാപ്പ് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
-    col = _click_color(t)
-    if col:
-        return _simple_action({"kind": "click_color", "color": col}, "", lang,
-                              ok=_txt(lang, "Clicked the %s area." % col, "%s ഭാഗത്ത് ക്ലിക്ക് ചെയ്തു." % col),
-                              fail=_txt(lang, "I can't see anything %s on the screen." % col, "സ്ക്രീനിൽ %s കാണുന്നില്ല." % col))
 
     # --- air hand mode: a cursor fixed in the middle, clicked with a hand gesture (front camera)
     if has_any(t, ["air hand", "airhand", "air-hand", "hand mode", "hand cursor", "എയർ ഹാൻഡ്"]):
@@ -1847,9 +1854,26 @@ def _tap_position(t):
     return x, y, (name + (" corner" if corner else "")).strip() or "middle"
 
 
+def _region(t):
+    """Words like top / bottom / middle / left / right -> ([x0, y0, x1, y1] fractions of the screen, name), else (None, "")."""
+    w = t.split()
+    top = any(x in w for x in ["top", "upper"])
+    bottom = any(x in w for x in ["bottom", "lower"])
+    left = "left" in w
+    right = "right" in w
+    mid = any(x in w for x in ["center", "centre", "middle"])
+    if not (top or bottom or left or right or mid):
+        return None, ""
+    y0, y1 = (0.0, 0.35) if top else ((0.65, 1.0) if bottom else ((0.3, 0.7) if mid else (0.0, 1.0)))
+    x0, x1 = (0.0, 0.4) if left else ((0.6, 1.0) if right else ((0.3, 0.7) if (mid and not (top or bottom)) else (0.0, 1.0)))
+    name = " ".join(p for p in [("top" if top else "bottom" if bottom else ""), ("left" if left else "right" if right else ""),
+                                ("middle" if mid else "")] if p)
+    return [x0, y0, x1, y1], name
+
+
 def _click_color(t):
     """'click red', 'tap the blue button' -> 'red' / 'blue', else None."""
-    if not has_any(t, CLICK_W):
+    if not (has_any(t, CLICK_W) or re.search(r"\b(shutter|capture button|record button)\b", t)):
         return None
     for name, words in COLOR_CLICK.items():
         if has_any(t, words):
@@ -1866,22 +1890,44 @@ def _tutor_out(text, ask):
     return json.dumps({"type": "say", "say": text, "lang": "en"}, ensure_ascii=False)
 
 
+def _fmt12(h, m):
+    return "%d:%02d %s" % (h % 12 or 12, m, "AM" if h < 12 else "PM")
+
+
 def _relay_plan(rl, lang):
-    name, when, msg = rl
-    tm = parse_time(norm(when))
-    if not tm:
-        return _say(_txt(lang, "I didn't catch the time for that call.", "കോൾ ചെയ്യേണ്ട സമയം മനസ്സിലായില്ല."), lang)
+    name, when, msg, via, video = rl
+    h = m = None
+    if when:
+        tm = parse_time(norm(when))
+        if not tm:
+            return _say(_txt(lang, "I didn't catch the time for that call.", "കോൾ ചെയ്യേണ്ട സമയം മനസ്സിലായില്ല."), lang)
+        h, m = tm
     found = _find_contacts(name, need="phone")
     if not found:
         return _say("no_contact", lang, x=name)
     c = found[0][1]
-    h, m = tm
-    hhmm = "%d:%02d" % (h, m)
-    act = {"kind": "relay_call", "name": c["name"], "phone": c["phone"], "hour": h, "minute": m, "message": msg}
-    return _confirm(act,
-                    "At %s I will call %s, say: %s, and record the reply. Jerry will tell them the call is recorded. Go ahead?" % (hhmm, c["name"], msg),
-                    "%s ന് %s നെ വിളിച്ച് സന്ദേശം പറഞ്ഞ് മറുപടി റെക്കോർഡ് ചെയ്യട്ടെ? കോൾ റെക്കോർഡ് ആണെന്ന് പറയും." % (hhmm, c["name"]),
-                    lang)
+    kind_en = "video call" if video else "voice call"
+    if via == "phone":
+        act = {"kind": "relay_call", "via": "phone", "name": c["name"], "phone": c["phone"], "hour": h, "minute": m, "message": msg}
+        if msg:
+            en = ("At %s I will call %s, say: %s, and record the reply. Jerry will tell them the call is recorded. Go ahead?"
+                  % (_fmt12(h, m), c["name"], msg))
+        else:
+            en = "At %s I will phone %s. Go ahead?" % (_fmt12(h, m), c["name"])
+        ml = "%s ന് %s നെ വിളിക്കട്ടെ?" % (_fmt12(h, m), c["name"])
+        return _confirm(act, en, ml, lang)
+    app = "Telegram X" if via == "telegram" else "WhatsApp"
+    if when is None:
+        act = {"kind": "tg_call", "name": c["name"], "phone": c["phone"], "video": video,
+               "ok_say": "Calling %s on Telegram." % c["name"], "fail_say": "I couldn't start the Telegram call."}
+        return _confirm(act, "Start a Telegram %s with %s?" % (kind_en, c["name"]),
+                        "%s നെ ടെലിഗ്രാമിൽ വിളിക്കട്ടെ?" % c["name"], lang)
+    act = {"kind": "relay_call", "via": via, "name": c["name"], "phone": c["phone"], "hour": h, "minute": m,
+           "video": video, "message": ""}
+    en = "At %s I will start a %s %s with %s. The phone must be unlocked then." % (_fmt12(h, m), app, kind_en, c["name"])
+    if msg:
+        en += " I can't speak a message on %s calls, so I will only ring." % app
+    return _confirm(act, en + " Go ahead?", "%s ന് %s നെ %s വിളിക്കട്ടെ?" % (_fmt12(h, m), c["name"], app), lang)
 
 
 def _simple_action(action, say, lang, fail=None, ok=""):

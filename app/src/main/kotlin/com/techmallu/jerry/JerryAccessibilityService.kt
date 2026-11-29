@@ -815,7 +815,7 @@ class JerryAccessibilityService : AccessibilityService() {
      * Finds the biggest patch of a named colour on screen (screenshot, Android 11+).
      * Returns the spot as fractions of the screen (x, y), or null when there is none.
      */
-    fun findColorSpot(name: String, cb: (FloatArray?) -> Unit) {
+    fun findColorSpot(name: String, region: FloatArray? = null, cb: (FloatArray?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) { cb(null); return }
         try {
             takeScreenshot(Display.DEFAULT_DISPLAY, ContextCompat.getMainExecutor(this),
@@ -826,7 +826,7 @@ class JerryAccessibilityService : AccessibilityService() {
                             val hw = Bitmap.wrapHardwareBuffer(r.hardwareBuffer, r.colorSpace)
                             val bmp = hw?.copy(Bitmap.Config.ARGB_8888, false)
                             try { r.hardwareBuffer.close() } catch (_: Exception) {}
-                            if (bmp != null) { out = biggestPatch(bmp, name); bmp.recycle() }
+                            if (bmp != null) { out = biggestPatch(bmp, name, region); bmp.recycle() }
                         } catch (_: Exception) {}
                         cb(out)
                     }
@@ -863,13 +863,15 @@ class JerryAccessibilityService : AccessibilityService() {
     }
 
     /** Coarse grid, then the largest connected blob of matching cells; returns a cell inside it, nearest its middle. */
-    private fun biggestPatch(bmp: Bitmap, name: String): FloatArray? {
+    private fun biggestPatch(bmp: Bitmap, name: String, region: FloatArray?): FloatArray? {
         val cols = 80
         val rows = (cols * bmp.height / bmp.width.toFloat()).toInt().coerceAtLeast(10)
         val hit = BooleanArray(cols * rows)
         for (yy in 0 until rows) for (xx in 0 until cols) {
             val px = bmp.getPixel(((xx + 0.5f) * bmp.width / cols).toInt(), ((yy + 0.5f) * bmp.height / rows).toInt())
-            hit[yy * cols + xx] = matchesColor(name, px)
+            val fx = (xx + 0.5f) / cols; val fy = (yy + 0.5f) / rows
+            val inside = region == null || (fx >= region[0] && fx <= region[2] && fy >= region[1] && fy <= region[3])
+            hit[yy * cols + xx] = inside && matchesColor(name, px)
         }
         val seen = BooleanArray(hit.size)
         var best: IntArray? = null
