@@ -43,7 +43,7 @@ object BusWatch {
     const val FROM = "bus_from"
     const val TO = "bus_to"
 
-    class Info(val etaMin: Int?, val stop: String, val status: String, val raw: List<String>)
+    class Info(val etaMin: Int?, val stop: String, val status: String, val raw: List<String>, val bus: String = "")
 
     private fun hm(s: String, defH: Int, defM: Int): Pair<Int, Int> = try {
         val p = s.trim().split(":"); Pair(p[0].toInt().coerceIn(0, 23), p[1].toInt().coerceIn(0, 59))
@@ -80,17 +80,34 @@ object BusWatch {
 
     fun last(ctx: Context): String = Prefs.str(ctx, LAST, "No check yet.")
 
+    /** Reads Chalo's route screen: "Boarding stop", the stop name, a bus number like RPC752 and "In 49 min". */
     fun parse(lines: List<String>): Info {
-        val eta = lines.firstNotNullOfOrNull { Regex("(?i)\\b(\\d{1,3})\\s*(?:min|mins|minutes)\\b").find(it)?.groupValues?.get(1)?.toIntOrNull() }
-        val stop = lines.firstOrNull { Regex("(?i)(next stop|arriving at|arrives at|current(ly)? at|near)").containsMatchIn(it) }
-            ?.replace(Regex("(?i)^(next stop|arriving at|arrives at|current(ly)? at|near)\\s*[:\\-]?\\s*"), "")?.take(60) ?: ""
+        val inMin = Regex("(?i)^\\s*in\\s+(\\d{1,3})\\s*min")
+        val board = lines.indexOfFirst { it.trim().equals("Boarding stop", true) }
+        var eta: Int? = null; var stop = ""; var bus = ""; var other = false
+        if (board >= 0) {
+            val stopName = lines.getOrNull(board + 1)?.trim().orEmpty()
+            val j = (board + 1 until lines.size).firstOrNull { inMin.containsMatchIn(lines[it]) && it - board <= 8 }
+            if (j != null) {
+                eta = inMin.find(lines[j])!!.groupValues[1].toInt(); stop = stopName
+                bus = lines.subList(board + 1, j).firstOrNull { Regex("^[A-Z]{2,4}\\s?\\d{1,5}$").matches(it.trim()) }?.trim().orEmpty()
+            }
+        }
+        if (eta == null) {                                   // boarding stop not on screen: use the first "In n min" and its stop
+            val j = lines.indexOfFirst { inMin.containsMatchIn(it) }
+            if (j >= 0) {
+                eta = inMin.find(lines[j])!!.groupValues[1].toInt(); other = true
+                stop = lines.subList(0, j).lastOrNull { Regex("^[A-Za-z][A-Za-z .'-]{2,40}$").matches(it.trim()) && !it.contains("Report", true) && !it.contains("RPC") }?.trim().orEmpty()
+                bus = lines.subList(0, j).lastOrNull { Regex("^[A-Z]{2,4}\\s?\\d{1,5}$").matches(it.trim()) }?.trim().orEmpty()
+            }
+        }
         val status = when {
             lines.any { Regex("(?i)\\b(arriving now|arriving|due)\\b").containsMatchIn(it) } -> "arriving"
-            lines.any { Regex("(?i)(no live|not available|scheduled only|not started|no trip)").containsMatchIn(it) } -> "nolive"
-            eta != null -> "eta"
+            eta != null -> if (other) "eta_other" else "eta"
+            lines.any { Regex("(?i)(no live|not available|scheduled only|not started|no trip|no direct buses)").containsMatchIn(it) } -> "nolive"
             else -> "unknown"
         }
-        return Info(eta, stop, status, lines)
+        return Info(eta, stop, status, lines, bus)
     }
 
     fun message(ctx: Context, i: Info): String? {
@@ -99,9 +116,12 @@ object BusWatch {
         return when {
             i.status == "arriving" -> if (ml) "ഹലോ, ഞാൻ ജെറിയാണ്. ബസ് ഇപ്പോൾ എത്താറായി." else "Hello, this is Jerry. The bus is arriving now."
             i.etaMin != null -> {
-                val where = if (i.stop.isNotBlank()) (if (ml) " ബസ് ${i.stop} ഭാഗത്താണ്." else " The bus is near ${i.stop}.") else ""
-                if (ml) "ഹലോ, ഞാൻ ജെറിയാണ്. $from ബസ് ഏകദേശം ${i.etaMin} മിനിറ്റിൽ എത്തും.$where" else
-                    "Hello, this is Jerry. The $from bus to $to will arrive in about ${i.etaMin} minutes.$where"
+                val no = if (i.bus.isNotBlank()) " " + i.bus.replace(Regex("(\\d)"), " $1").trim() else ""
+                if (i.status == "eta_other" && i.stop.isNotBlank()) {
+                    if (ml) "ഹലോ, ഞാൻ ജെറിയാണ്. ബസ്$no ${i.stop} സ്റ്റോപ്പിൽ ഏകദേശം ${i.etaMin} മിനിറ്റിൽ എത്തും." else
+                        "Hello, this is Jerry. The bus$no reaches ${i.stop} in about ${i.etaMin} minutes."
+                } else if (ml) "ഹലോ, ഞാൻ ജെറിയാണ്. $from ബസ്$no ഏകദേശം ${i.etaMin} മിനിറ്റിൽ എത്തും." else
+                    "Hello, this is Jerry. The $from bus$no to $to will arrive in about ${i.etaMin} minutes."
             }
             else -> null          // nothing readable or no live data: don't phone her with nothing to say
         }
@@ -164,10 +184,11 @@ class BusService : Service() {
         main.post {
             if (svc == null) { BusWatch.show(ctx, "Turn on Jerry in Accessibility settings so I can read Chalo."); finish(); return@post }
             if (!Actions.openApp(ctx, pkg)) { BusWatch.show(ctx, "I couldn't open Chalo ($pkg)."); finish(); return@post }
-            val taps = Prefs.str(ctx, BusWatch.TAPS, "").split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val taps = Prefs.str(ctx, BusWatch.TAPS, "").ifBlank { "?Close,?Cancel,Vithura Jersey Farm,View details" }.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             fun step(i: Int) {
                 if (i >= taps.size) { main.postDelayed({ read(ctx, svc) }, 5_000); return }
-                svc.waitAndClick(listOf(taps[i]), setOf(pkg), false, 9_000, if (i == 0) 4_000 else 1_500) { step(i + 1) }
+                val opt = taps[i].startsWith("?")                       // "?Close" = tap it only if it is there
+                svc.waitAndClick(listOf(taps[i].removePrefix("?")), setOf(pkg), false, if (opt) 2_500 else 9_000, if (i == 0) 4_000 else 1_500) { step(i + 1) }
             }
             step(0)
         }

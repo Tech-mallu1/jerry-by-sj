@@ -151,3 +151,20 @@ Click by place or colour (voice):
 
 Open the app card "Mom's morning bus (Chalo)" and fill in: her name and phone, from/to words, "Chalo taps" (comma separated texts Jerry taps in Chalo to reach the live screen, for example the saved route name), start 06:30, end 07:30, minutes between checks 10. Switch "Bus tracking on every morning". Every 10 minutes in that window Jerry wakes the screen, opens Chalo (package `app.zophop`), taps your words, reads "n min", "arriving", "next stop", shows the result in a notification and the card, and phones her to say it (Malayalam by default, no recording). It does not phone her when nothing readable was found; the notification then lists the raw screen text so it can be tuned. Voice: "where is mom's bus", "start / stop bus tracking", "bus tracking status". "Check now" in the card tests it.
 Needs: Accessibility on, phone unlocked (or no secure lock), and Device Owner for the most reliable background start.
+
+## v1.9.2 - skills pack 1 (offline cyber / forensics / career)
+
+Voice or typed. Reference: "event id 4625", "port 3389", "mitre T1566", "magic bytes for pdf", "wireshark filter for dns", "volatility plugins", "regex for ip", "give me an nmap command for stealth scan of 10.0.0.5" (own or authorised targets only).
+Tools: "md5 / sha256 of hello", "base64 encode/decode ...", "hex encode ...", "url decode ...", "defang http://evil.com", "generate a password 20", "check this url ...", "is this job offer a scam: ...", "cvss AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H".
+Drills and mock interviews (answer by voice, say stop to quit): "quiz me on windows events / ports / linux forensics / crypto / android forensics / incident response", "mock interview soc / dfir / vapt".
+Daily: "lab idea for today", "cyber term of the day", "star method".
+Career: "applied to Acme for SOC Analyst", "move Acme to assessment", "job pipeline", "this week job stats", "save this job: ...", "shortlist", "write a cover letter for SOC Analyst at Foo", "any new job alerts".
+Job alerts: the card "Job and vacancy alerts" switch checks Google News every 4 hours for Kerala PSC, forensic / cyber openings and CERT-In / CFSL / NFSU recruitment, keeps only new ones and shows a notification. These are news headlines, not the job portals' own listings.
+Device: "camera privacy" / "enable cameras" (Device Owner), "clear the clipboard", "jerry health check".
+Not built from the 100 list: portal logins and auto-apply flows (PSC Thulasi, LinkedIn Easy Apply, Naukri chatbot and headline refresh), intruder selfie, OCR fallback, salary benchmarks, alumni and company-page scrapers.
+
+## v1.9.3 - skills pack 2
+New `skills200.py` (offline, English). Examples: "quiz me on it act / kerala gk / owasp api / burp / social engineering", "where is android sms artifact path", "registry forensic artifacts", "memory triage", "pcap checklist", "malware static triage", "unix time 1700000000", "compare hashes A B", "extract iocs: ...", "chain of custody form case 12" (saves to Downloads), "email header: ...", "jwt decode <token>", "linux privesc checklist", "explain kerberoasting", "sql injection steps", "how to fix xss", "6 lpa ctc in hand", "check this job description: ...", "write a connection note at Acme", "follow up with Acme in 7 days", "log 3 applications", "psc score 60 right 30 wrong", "route to exam centre X", "start pomodoro 25", "calculate 255 to hex", "subnet 10.0.0.0/24". Job alerts now also watch DFSS/CFSL, RBI/NABARD, DRDO/ISRO/C-DAC, Technopark/Infopark and PSC lists. New action `save_note`.
+
+## v1.9.4 - bus skill tuned to Chalo
+Reads "Boarding stop", the stop name, bus number and "In N min" from Chalo's route screen (ignores ride time like 1hr 10min). Default taps: ?Close, ?Cancel (optional, only if present), Vithura Jersey Farm (home chip), View details. A "?" before a tap name makes it optional. If the boarding stop is scrolled away it reports the first "In N min" with its stop name.

@@ -144,6 +144,29 @@ object NewsFetcher {
     }
     private fun label(feed: String) = when (feed) { "cyber" -> "cybersecurity"; "forensics" -> "digital forensics"; else -> "tech" }
 
+    /** (title, link) pairs from a Google News search, newest first. Call off the main thread. */
+    fun items(query: String, max: Int = 10): List<Pair<String, String>> = try {
+        val u = BASE + "/search?q=" + java.net.URLEncoder.encode(query, "UTF-8") + "&" + LOC
+        val conn = URL(u).openConnection() as HttpURLConnection
+        conn.connectTimeout = 8000; conn.readTimeout = 8000
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+        val out = ArrayList<Pair<String, String>>()
+        conn.inputStream.use { st ->
+            val p = Xml.newPullParser(); p.setInput(st, "UTF-8")
+            var inItem = false; var title = ""; var link = ""
+            var ev = p.eventType
+            while (ev != XmlPullParser.END_DOCUMENT && out.size < max) {
+                if (ev == XmlPullParser.START_TAG) {
+                    if (p.name == "item") { inItem = true; title = ""; link = "" }
+                    else if (inItem && p.name == "title") title = p.nextText().substringBeforeLast(" - ").trim()
+                    else if (inItem && p.name == "link") link = p.nextText().trim()
+                } else if (ev == XmlPullParser.END_TAG && p.name == "item") { inItem = false; if (title.isNotEmpty()) out.add(Pair(title, link)) }
+                ev = p.next()
+            }
+        }
+        conn.disconnect(); out
+    } catch (_: Exception) { emptyList() }
+
     fun brief(feed: String, max: Int = 5): String? = try {
         val conn = URL(url(feed)).openConnection() as HttpURLConnection
         conn.connectTimeout = 6000; conn.readTimeout = 6000
@@ -166,4 +189,44 @@ object NewsFetcher {
         if (heads.isEmpty()) "I found no fresh ${label(feed)} headlines right now."
         else "Top ${label(feed)} headlines. " + heads.mapIndexed { i, t -> "${i + 1}: ${t.trimEnd('.')}." }.joinToString(" ")
     } catch (_: Exception) { null }
+}
+
+
+/** Every 4 hours: look for new Kerala PSC / forensic / cyber vacancy news, keep what is new, and tell you. */
+class JobWatchWorker(ctx: android.content.Context, p: androidx.work.WorkerParameters) : androidx.work.Worker(ctx, p) {
+    override fun doWork(): Result {
+        val c = applicationContext
+        if (!Prefs.flag(c, "jobwatch_on", false)) return Result.success()
+        val queries = listOf(
+            Pair("psc", "\"Kerala PSC\" forensic OR \"scientific officer\" OR cyber notification when:7d"),
+            Pair("jobs", "cyber security OR \"digital forensics\" OR SOC analyst fresher jobs Kerala OR Kochi OR Trivandrum OR remote when:2d"),
+            Pair("gov", "CERT-In OR CFSL OR NFSU OR C-DAC recruitment cyber forensic when:14d"),
+            Pair("forensic", "DFSS OR CFSL OR \"forensic science\" recruitment scientific assistant when:14d"),
+            Pair("bank", "RBI OR NABARD OR SEBI \"specialist officer\" IT OR cyber recruitment when:14d"),
+            Pair("research", "DRDO OR ISRO OR C-DAC cyber security recruitment when:14d"),
+            Pair("parks", "Technopark OR Infopark OR \"Kerala\" SOC analyst OR security analyst openings when:3d"),
+            Pair("psclist", "\"Kerala PSC\" \"rank list\" OR \"short list\" OR \"Notification\" cyber OR forensic OR computer when:7d"))
+        val arr = org.json.JSONArray()
+        for ((src, q) in queries) for ((title, link) in NewsFetcher.items(q, 8))
+            arr.put(org.json.JSONObject().put("title", title).put("url", link).put("src", src))
+        val fresh = try { org.json.JSONArray(Brain.freshJobs(arr.toString())) } catch (_: Throwable) { org.json.JSONArray() }
+        if (fresh.length() > 0) {
+            val top = fresh.getJSONObject(0).getString("title")
+            val text = "${fresh.length()} new: $top" + if (fresh.length() > 1) " (+${fresh.length() - 1} more)" else ""
+            BusWatch.show(c, text)                                   // reuses the high-priority notification
+            Prefs.setStr(c, "jobwatch_last", text)
+        }
+        return Result.success()
+    }
+}
+
+object JobWatchScheduler {
+    fun apply(ctx: android.content.Context) {
+        val wm = androidx.work.WorkManager.getInstance(ctx)
+        if (Prefs.flag(ctx, "jobwatch_on", false)) {
+            val req = androidx.work.PeriodicWorkRequestBuilder<JobWatchWorker>(4, java.util.concurrent.TimeUnit.HOURS)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()).build()
+            wm.enqueueUniquePeriodicWork("jerry_jobwatch", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req)
+        } else wm.cancelUniqueWork("jerry_jobwatch")
+    }
 }

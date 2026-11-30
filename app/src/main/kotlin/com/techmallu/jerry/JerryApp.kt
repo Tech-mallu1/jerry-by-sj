@@ -15,6 +15,7 @@ class JerryApp : Application() {
         ReminderScheduler.apply(this)
         UpdateScheduler.apply(this)
         BusWatch.apply(this)
+        JobWatchScheduler.apply(this)
         CallRelay.registerUnlock(this)
     }
 }

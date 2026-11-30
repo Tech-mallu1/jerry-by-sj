@@ -52,6 +52,9 @@ object Brain {
 
     fun skillDelete(name: String) { try { mem().callAttr("skill_delete", name) } catch (_: Throwable) {} }
 
+    /** New relevant job / vacancy items out of a JSON list [{"title","url","src"}]; remembers what it has seen. */
+    fun freshJobs(json: String): String = try { mem(); module("skills100").callAttr("fresh_json", json).toString() } catch (e: Throwable) { "[]" }
+
     fun exportCard(): String = try { mem().callAttr("export_card").toString() } catch (e: Throwable) { "" }
 
     fun importCard(text: String): String = try { mem().callAttr("import_card", text).toString() } catch (e: Throwable) { "Could not load that file." }

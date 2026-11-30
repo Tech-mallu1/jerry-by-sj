@@ -155,6 +155,24 @@ object Actions {
                     }
                     done(true)
                 }
+                "health" -> Thread {
+                    val m = Priv.health(ctx)
+                    ui.post { note = m; noteLang = "en"; done(true) }
+                }.start()
+                "save_note" -> {
+                    val ok = try {
+                        val name = a.getString("name").replace(Regex("[^A-Za-z0-9._-]+"), "_")
+                        val cv = android.content.ContentValues().apply {
+                            put(MediaStore.Downloads.DISPLAY_NAME, name)
+                            put(MediaStore.Downloads.MIME_TYPE, "text/markdown")
+                            put(MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                        }
+                        val uri = if (Build.VERSION.SDK_INT >= 29) ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) else null
+                        if (uri != null) ctx.contentResolver.openOutputStream(uri)?.use { it.write(a.getString("text").toByteArray()) }
+                        uri != null
+                    } catch (_: Throwable) { false }
+                    note = if (ok) "Saved to your Downloads folder." else "I couldn't save the file."; noteLang = "en"; done(ok)
+                }
                 "tg_call" -> tgCall(ctx, a, done)
                 "relay_call" -> {
                     val ok = CallRelay.schedule(ctx, a.getString("name"), a.getString("phone"), a.getInt("hour"), a.getInt("minute"),

@@ -17,6 +17,8 @@ import mind
 import persona
 import career
 import cyber_tutor
+import skills100
+import skills200
 import ops
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
@@ -1222,6 +1224,13 @@ def handle(text):
             return _simple_action({"kind": "clear_text"}, "", lang)
         return _simple_action({"kind": "type", "text": raw.strip()}, "", lang, fail=tr("no_textbox", lang))
 
+    # --- skills pack drill in progress
+    if wait == "drill":
+        r = skills100.drill_answer(raw, t)
+        if r.get("done"):
+            reset()
+        return _tutor_out(r["say"], not r.get("done"), "drill")
+
     # --- cyber tutor quiz in progress
     if wait == "tutor_quiz":
         r = cyber_tutor.answer(raw, t)
@@ -1355,6 +1364,14 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- skills pack 1: drills, lookups, security tools, job pipeline (skills100.py)
+    sk = skills200.parse(raw, t) or skills100.parse(raw, t)
+    if sk:
+        if "action" in sk:
+            return _simple_action(sk["action"], sk.get("say", ""), "en",
+                                  fail=_txt(lang, "I couldn't do that. It may need Device Owner.", "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+        return _tutor_out(sk["say"], sk.get("ask", False), "drill")
+
     # --- cyber tutor: lessons and quizzes (cyber_tutor.py)
     tu = cyber_tutor.parse(raw, t)
     if tu:
@@ -1881,10 +1898,10 @@ def _click_color(t):
     return None
 
 
-def _tutor_out(text, ask):
+def _tutor_out(text, ask, wait="tutor_quiz"):
     """Tutor speech goes out verbatim (no persona variants). While a quiz runs Jerry keeps listening."""
     if ask:
-        _S["wait"] = "tutor_quiz"
+        _S["wait"] = wait
         _S["lang"] = "en"
     _S["last_say"] = text
     return json.dumps({"type": "say", "say": text, "lang": "en"}, ensure_ascii=False)

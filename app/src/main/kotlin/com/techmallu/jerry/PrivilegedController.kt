@@ -51,9 +51,39 @@ object Priv {
             "focus" -> focus(ctx, a.optBoolean("on"))
             "net" -> net(a.optString("what"), a.optBoolean("on"))
             "charge_limit" -> chargeLimit(a.optInt("pct", 80))
+            "camera" -> camera(ctx, a.optBoolean("on"))
+            "clip_clear" -> clipClear(ctx)
             else -> Pair(false, "I don't know that control.")
         }
     } catch (t: Throwable) { Pair(false, "That failed: " + (t.message ?: "unknown error")) }
+
+    /** Device Owner only: switch every camera off (privacy) or back on. */
+    private fun camera(ctx: Context, on: Boolean): Pair<Boolean, String> {
+        if (!isOwner(ctx)) return Pair(false, "Switching cameras off for the whole phone needs Device Owner.")
+        dpm(ctx).setCameraDisabled(admin(ctx), !on)
+        return Pair(true, if (on) "Cameras are back on." else "All cameras are off. Say enable cameras to bring them back.")
+    }
+
+    private fun clipClear(ctx: Context): Pair<Boolean, String> {
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        if (android.os.Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip()
+        else cm.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
+        return Pair(true, "")
+    }
+
+    /** Spoken self check: what is switched on and what is missing. */
+    fun health(ctx: Context): String {
+        val parts = ArrayList<String>()
+        parts.add(if (JerryAccessibilityService.instance != null) "Screen access is on" else "Screen access is OFF")
+        parts.add(if (isOwner(ctx)) "Device Owner is set" else "Device Owner is not set")
+        parts.add(if (hasRoot(true)) "root works" else "no root")
+        parts.add(if (Prefs.flag(ctx, "jobwatch_on", false)) "job alerts every 4 hours are on" else "job alerts are off")
+        parts.add(if (Prefs.flag(ctx, BusWatch.ON, false)) "mom's bus tracking is on" else "bus tracking is off")
+        parts.add(if (Prefs.str(ctx, AutoUpdate.KEY_URL, "").isNotBlank()) "update address is set" else "no update address")
+        val py = try { Brain.skillsJson(); "the Python brain answers" } catch (_: Throwable) { "the Python brain did not answer" }
+        parts.add(py)
+        return parts.joinToString(". ") + "."
+    }
 
     private fun lock(ctx: Context): Pair<Boolean, String> {
         if (isAdmin(ctx)) { dpm(ctx).lockNow(); return Pair(true, "") }

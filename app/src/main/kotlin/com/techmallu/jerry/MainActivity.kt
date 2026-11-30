@@ -264,6 +264,11 @@ class MainActivity : AppCompatActivity() {
         checks.add { showAlarms() }
 
         // typed commands
+        // skills pack 1: job and vacancy alerts
+        val cj = card(col, "Job and vacancy alerts")
+        cj.addView(text(Prefs.str(this, "jobwatch_last", "No alerts yet. Say: any new job alerts."), 12f, color = C_SECONDARY), matchWrap())
+        switch(cj, "Look for new PSC, forensic and cyber openings every 4 hours", "jobwatch_on", false) { JobWatchScheduler.apply(this) }
+
         // v2.0: mother's morning bus
         val cb = card(col, "Mom's morning bus (Chalo)")
         val busStatus = text(BusWatch.last(this), 12f, color = C_SECONDARY)
@@ -276,7 +281,7 @@ class MainActivity : AppCompatActivity() {
         val bFrom = field("Pazhakutty", Prefs.str(this, BusWatch.FROM, "Pazhakutty")); cb.addView(bFrom, matchWrap())
         val bTo = field("Vithura", Prefs.str(this, BusWatch.TO, "Vithura")); cb.addView(bTo, matchWrap())
         lab("Chalo taps, in order, comma separated (e.g. the saved route name)")
-        val bTaps = field("route or stop names", Prefs.str(this, BusWatch.TAPS, "")); cb.addView(bTaps, matchWrap())
+        val bTaps = field("route or stop names", Prefs.str(this, BusWatch.TAPS, "").ifBlank { "?Close,?Cancel,Vithura Jersey Farm,View details" }); cb.addView(bTaps, matchWrap())
         lab("Start, end (24 h) and minutes between checks")
         val bStart = field("06:30", Prefs.str(this, BusWatch.START, "06:30")); cb.addView(bStart, matchWrap())
         val bEnd = field("07:30", Prefs.str(this, BusWatch.END, "07:30")); cb.addView(bEnd, matchWrap())

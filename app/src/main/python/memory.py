@@ -19,7 +19,7 @@ MAX_LABELS = 150
 
 
 def _fresh():
-    return {"labels": {}, "aliases": {}, "skills": {}, "links": {}, "habits": {}, "uses": {}, "tutor": {}}
+    return {"labels": {}, "aliases": {}, "skills": {}, "links": {}, "habits": {}, "uses": {}, "tutor": {}, "jobs": {}}
 
 
 def init(path):
@@ -53,6 +53,10 @@ def _rebind():
     try:
         import cyber_tutor
         cyber_tutor.bind(_db["tutor"])
+        import skills100
+        skills100.bind(_db.setdefault("jobs", {}))
+        import skills200
+        skills200.bind(_db.setdefault("jobs", {}).setdefault("s2", {}))
     except Exception:
         pass
 
