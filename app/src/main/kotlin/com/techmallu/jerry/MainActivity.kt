@@ -264,6 +264,41 @@ class MainActivity : AppCompatActivity() {
         checks.add { showAlarms() }
 
         // typed commands
+        // v2.0: mother's morning bus
+        val cb = card(col, "Mom's morning bus (Chalo)")
+        val busStatus = text(BusWatch.last(this), 12f, color = C_SECONDARY)
+        cb.addView(busStatus, matchWrap())
+        fun lab(t: String) = cb.addView(text(t, 12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
+        lab("Her name and phone number")
+        val bName = field("Amma", Prefs.str(this, BusWatch.NAME, "Amma")); cb.addView(bName, matchWrap())
+        val bPhone = field("+91...", Prefs.str(this, BusWatch.PHONE, "")); cb.addView(bPhone, matchWrap())
+        lab("Bus from / to (spoken to her)")
+        val bFrom = field("Pazhakutty", Prefs.str(this, BusWatch.FROM, "Pazhakutty")); cb.addView(bFrom, matchWrap())
+        val bTo = field("Vithura", Prefs.str(this, BusWatch.TO, "Vithura")); cb.addView(bTo, matchWrap())
+        lab("Chalo taps, in order, comma separated (e.g. the saved route name)")
+        val bTaps = field("route or stop names", Prefs.str(this, BusWatch.TAPS, "")); cb.addView(bTaps, matchWrap())
+        lab("Start, end (24 h) and minutes between checks")
+        val bStart = field("06:30", Prefs.str(this, BusWatch.START, "06:30")); cb.addView(bStart, matchWrap())
+        val bEnd = field("07:30", Prefs.str(this, BusWatch.END, "07:30")); cb.addView(bEnd, matchWrap())
+        val bEvery = field("10", Prefs.str(this, BusWatch.EVERY, "10")); cb.addView(bEvery, matchWrap())
+        switch(cb, "Phone her with each update", BusWatch.CALL, true)
+        switch(cb, "Speak to her in Malayalam (off = English)", "bus_ml_flag", true)
+        switch(cb, "Bus tracking on every morning", BusWatch.ON, false) { BusWatch.apply(this) }
+        val brow = LinearLayout(this).apply { setPadding(0, dp(8), 0, dp(4)) }
+        brow.addView(button("Save") {
+            Prefs.setStr(this, BusWatch.NAME, bName.text.toString().trim()); Prefs.setStr(this, BusWatch.PHONE, bPhone.text.toString().trim())
+            Prefs.setStr(this, BusWatch.FROM, bFrom.text.toString().trim()); Prefs.setStr(this, BusWatch.TO, bTo.text.toString().trim())
+            Prefs.setStr(this, BusWatch.TAPS, bTaps.text.toString().trim()); Prefs.setStr(this, BusWatch.START, bStart.text.toString().trim())
+            Prefs.setStr(this, BusWatch.END, bEnd.text.toString().trim()); Prefs.setStr(this, BusWatch.EVERY, bEvery.text.toString().trim())
+            Prefs.setStr(this, BusWatch.LANG, if (Prefs.flag(this, "bus_ml_flag", true)) "ml" else "en")
+            BusWatch.apply(this); Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show()
+        })
+        brow.addView(button("Check now", false) {
+            Prefs.setStr(this, BusWatch.LANG, if (Prefs.flag(this, "bus_ml_flag", true)) "ml" else "en")
+            BusWatch.tickNow(this); Toast.makeText(this, "Checking. See the notification.", Toast.LENGTH_LONG).show()
+        })
+        cb.addView(brow, matchWrap())
+
         // v1.8: Device Owner / root, updates, relay calls
         val cp = card(col, "Device power and updates")
         val statusTv = text(Priv.status(this), 12f, color = C_SECONDARY)

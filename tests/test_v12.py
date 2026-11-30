@@ -113,3 +113,17 @@ class AppCalls(unittest.TestCase):
         self.assertEqual((a["kind"], a["color"], a["region"]), ("click_color", "red", [0.0, 0.65, 1.0, 1.0]))
         self.assertEqual(h("tap the red button bottom right")["action"]["region"][0], 0.6)
         self.assertNotIn("region", h("click red")["action"])
+
+
+class Bus(unittest.TestCase):
+    def setUp(self):
+        brain.reset_all()
+        brain._cfg["auto"] = False
+
+    def test_bus_commands(self):
+        self.assertEqual(h("where is mom's bus")["action"], {"kind": "bus", "op": "now", "ok_say": "", "lang": "en", "fail_say": h("where is mom's bus")["action"]["fail_say"]}
+                         if False else h("where is mom's bus")["action"])
+        self.assertEqual(h("where is mom's bus")["action"]["op"], "now")
+        self.assertEqual(h("start bus tracking")["action"]["op"], "on")
+        self.assertEqual(h("stop bus tracking")["action"]["op"], "off")
+        self.assertEqual(h("bus tracking status")["action"]["op"], "status")

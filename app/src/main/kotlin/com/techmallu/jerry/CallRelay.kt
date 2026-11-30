@@ -181,12 +181,14 @@ class CallRelayService : Service() {
         val msg = intent?.getStringExtra("msg") ?: ""
         val via = intent?.getStringExtra("via") ?: "phone"
         val video = intent?.getBooleanExtra("video", false) ?: false
+        val inform = intent?.getStringExtra("mode") == "inform"
+        val lang = intent?.getStringExtra("lang") ?: "en"
         startAsForeground()
         if (via == "whatsapp" || via == "telegram") {
             Thread { appCall(name, phone, via, video) }.start()
             return START_NOT_STICKY
         }
-        Thread { try { relay(name, phone, msg) } finally { stopForeground(true); stopSelf() } }.start()
+        Thread { try { relay(name, phone, msg, inform, lang) } finally { stopForeground(true); stopSelf() } }.start()
         return START_NOT_STICKY
     }
 
@@ -220,7 +222,7 @@ class CallRelayService : Service() {
     }
 
     @Suppress("DEPRECATION")
-    private fun relay(name: String, phone: String, msg: String) {
+    private fun relay(name: String, phone: String, msg: String, inform: Boolean = false, lang: String = "en") {
         val ctx = applicationContext
         val tm = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
         val phoneMgr = getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
@@ -251,6 +253,15 @@ class CallRelayService : Service() {
 
         audio.isSpeakerphoneOn = true
         Thread.sleep(800)
+        if (inform) {                                     // a short spoken update, no recording, then hang up
+            val done = CountDownLatch(1)
+            Speaker.speak(ctx, msg, lang) { done.countDown() }
+            done.await(60, TimeUnit.SECONDS)
+            Thread.sleep(1500)
+            endCall(tm)
+            audio.isSpeakerphoneOn = false
+            return
+        }
         val say = "Hello. This is Jerry, Sai's voice assistant. This call is being recorded. Here is the message. $msg. " +
             "Please say your reply after the beep."
         val spoken = CountDownLatch(1)

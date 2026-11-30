@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
@@ -136,6 +137,8 @@
         </receiver>
 
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
+        <receiver android:name=".BusReceiver" android:exported="false" />
+        <service android:name=".BusService" android:exported="false" android:foregroundServiceType="dataSync" />
         <receiver android:name=".ScheduledCallReceiver" android:exported="false" />
 
         <service

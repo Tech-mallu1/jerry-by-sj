@@ -37,6 +37,14 @@ def parse(raw, t):
     if m:
         return {"action": {"kind": "priv", "op": "charge_limit", "pct": max(50, min(100, int(m.group(1))))},
                 "confirm": False, "en": "", "ml": ""}
+    if re.search(r"\b(mom|mother|amma)s?\b.*\bbus\b|\bbus (tracking|status)\b|\btrack (the )?bus\b", t):
+        if re.search(r"\b(stop|off|disable|cancel)\b", t):
+            return {"action": {"kind": "bus", "op": "off"}, "confirm": False, "en": "Bus tracking is off.", "ml": "ബസ് ട്രാക്കിംഗ് ഓഫ്."}
+        if re.search(r"\b(start|on|enable|every morning)\b", t):
+            return {"action": {"kind": "bus", "op": "on"}, "confirm": False, "en": "", "ml": ""}
+        if re.search(r"\b(status|last|what did)\b", t):
+            return {"action": {"kind": "bus", "op": "status"}, "confirm": False, "en": "", "ml": ""}
+        return {"action": {"kind": "bus", "op": "now"}, "confirm": False, "en": "Checking the bus.", "ml": "ബസ് നോക്കുന്നു."}
     if re.search(r"\b(play|hear|listen to)\b.*\b(replies|reply|voice replies|recordings?)\b", t):
         return {"action": {"kind": "relay_play"}, "confirm": False, "en": "", "ml": ""}
     return None
