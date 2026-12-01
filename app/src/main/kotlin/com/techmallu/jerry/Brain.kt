@@ -57,6 +57,8 @@ object Brain {
 
     fun shopScreen(linesJson: String, query: String, site: String): String = module("shop").callAttr("parse_screen_json", linesJson, query, site).toString()
     fun shopSummary(resultsJson: String, query: String): String = module("shop").callAttr("summary_json", resultsJson, query).toString()
+    fun phoneHighlight(feature: String): String = module("phones").callAttr("highlight_json", feature).toString()
+    fun shopBest(resultsJson: String): String = module("shop").callAttr("best_json", resultsJson).toString()
     fun phoneLink(html: String): String = module("phones").callAttr("first_link", html).toString()
     fun phoneAnswer(html: String, feature: String): String = module("phones").callAttr("answer_json", html, feature).toString()
 

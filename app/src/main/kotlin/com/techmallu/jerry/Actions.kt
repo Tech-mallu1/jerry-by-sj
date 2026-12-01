@@ -173,13 +173,29 @@ object Actions {
                     } catch (_: Throwable) { false }
                     note = if (ok) "Saved to your Downloads folder." else "I couldn't save the file."; noteLang = "en"; done(ok)
                 }
-                "shop" -> {
-                    val sites = a.getJSONArray("sites").let { arr -> (0 until arr.length()).map { arr.getString(it) } }
-                    Shopping.priceCheck(ctx, a.getString("query"), sites, a.getJSONObject("urls")) { text -> note = text; noteLang = "en"; done(true) }
-                }
-                "phone_info" -> Thread {
-                    val r = Shopping.phoneInfo(a.getString("query"), a.optString("feature"))
-                    ui.post { note = r; noteLang = "en"; done(true) }
+                "shop" -> JerryBrowser.start(ctx, JSONObject().put("type", "price").put("query", a.getString("query"))
+                    .put("sites", a.getJSONArray("sites")).put("urls", a.getJSONObject("urls"))) { text -> note = text; noteLang = "en"; done(true) }
+                "phone_info" -> JerryBrowser.start(ctx, JSONObject().put("type", "phone").put("query", a.getString("query"))
+                    .put("feature", a.optString("feature"))) { text -> note = text; noteLang = "en"; done(true) }
+                "speedtest" -> Thread { val r = NetSpeed.run(ctx); ui.post { note = r; noteLang = "en"; done(true) } }.start()
+                "location" -> Thread { val r = Where.say(ctx); ui.post { note = r; noteLang = "en"; done(true) } }.start()
+                "share_loc" -> Thread {
+                    val txt = Where.message(ctx)
+                    ui.post {
+                        if (txt == null) { note = "I couldn't get your location to send."; noteLang = "en"; done(false) }
+                        else whatsapp(ctx, JSONObject().put("phone", a.optString("phone")).put("text", txt), done)
+                    }
+                }.start()
+                "gallery" -> Thread {
+                    val r = try { Media.show(ctx, a) } catch (e: Throwable) { "I couldn't open your gallery." }
+                    ui.post { note = r; noteLang = "en"; done(!r.startsWith("I couldn") && !r.startsWith("Allow")) }
+                }.start()
+                "send_media" -> Thread {
+                    val items = if (Media.hasAccess(ctx)) Media.query(ctx, a) else emptyList()
+                    ui.post {
+                        if (items.isEmpty()) { note = if (Media.hasAccess(ctx)) "I found nothing to send." else "Allow photos and videos for Jerry first."; noteLang = "en"; done(false) }
+                        else sendMedia(ctx, a, items, done)
+                    }
                 }.start()
                 "tg_call" -> tgCall(ctx, a, done)
                 "relay_call" -> {
@@ -274,6 +290,21 @@ object Actions {
         val i = Intent(Intent.ACTION_VIEW, uri)
         WHATSAPP.firstOrNull { Apps.installed(ctx, it) }?.let { i.setPackage(it) }
         if (!start(ctx, i)) { done(false); return }
+        clickSend(WHATSAPP.toSet(), done)
+    }
+
+    /** Shares the photos or videos to one WhatsApp contact, then presses Send. */
+    private fun sendMedia(ctx: Context, a: JSONObject, items: List<Media.Item>, done: (Boolean) -> Unit) {
+        val digits = e164(ctx, a.optString("phone"))
+        val pkg = WHATSAPP.firstOrNull { Apps.installed(ctx, it) }
+        if (digits.isEmpty() || pkg == null) { done(false); return }
+        val uris = ArrayList(items.map { it.uri })
+        val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+                else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        i.type = when { items.all { it.video } -> "video/*"; items.none { it.video } -> "image/*"; else -> "*/*" }
+        i.setPackage(pkg).putExtra("jid", "$digits@s.whatsapp.net").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (!start(ctx, i)) { done(false); return }
+        note = "Sending ${items.size} to ${a.optString("name")}."; noteLang = "en"
         clickSend(WHATSAPP.toSet(), done)
     }
 

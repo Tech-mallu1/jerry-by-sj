@@ -52,7 +52,7 @@ def parse(raw, t):
         return None
     sites = pick_sites(t)
     names = ", ".join(SITES[s][0] for s in sites)
-    return {"say": "Checking %s for %s. This takes about a minute. The result will show in a notification." % (names, q), "ask": False,
+    return {"say": "Checking %s for %s. Watch it in Jerry browser; it takes about a minute. I will mark the cheapest price." % (names, q), "ask": False,
             "action": {"kind": "shop", "query": q, "sites": sites,
                        "urls": {s: url_for(s, q) for s in sites}}}
 
@@ -136,3 +136,17 @@ def summary_json(results_json, query):
         return summary(json.loads(results_json), query)
     except Exception:
         return "I couldn't compare the prices."
+
+
+def best_json(results_json):
+    """{'site','price'} of the cheapest matching result across shops, or {}."""
+    try:
+        res = json.loads(results_json)
+        best = None
+        for site, items in res.items():
+            for it in items:
+                if best is None or it["price"] < best["price"]:
+                    best = {"site": site, "price": it["price"], "title": it["title"]}
+        return json.dumps(best or {})
+    except Exception:
+        return "{}"

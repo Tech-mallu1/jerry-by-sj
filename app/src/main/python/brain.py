@@ -20,6 +20,7 @@ import cyber_tutor
 import skills100
 import skills200
 import phones
+import phonetools
 import shop
 import ops
 
@@ -889,7 +890,7 @@ def _find_contacts(query, need=None):
 
 
 # ---------------------------------------------------------------- confirm
-ALWAYS_ASK = {"email", "whatsapp", "telegram", "relay_call"}      # sending to people is always confirmed
+ALWAYS_ASK = {"email", "whatsapp", "telegram", "relay_call", "share_loc", "send_media"}      # sending to people is always confirmed
 
 
 def _confirm(action, summary_en, summary_ml, lang):
@@ -1366,6 +1367,26 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- speed test, location, gallery (phonetools.py)
+    pt = phonetools.parse(raw, t)
+    if pt:
+        if pt.get("contact"):
+            found = _find_contacts(pt["contact"], need="phone")
+            if not found:
+                return _say("no_contact", lang, x=pt["contact"])
+            c = found[0][1]
+            if pt["make"] == "share_loc":
+                act = {"kind": "share_loc", "name": c["name"], "phone": c["phone"],
+                       "ok_say": "Sent your location to %s." % c["name"], "fail_say": "I couldn't send your location."}
+                return _confirm(act, "Send your current location to %s on WhatsApp?" % c["name"],
+                                "നിങ്ങളുടെ ലൊക്കേഷൻ %s ന് അയക്കട്ടെ?" % c["name"], lang)
+            act = dict(pt["make"], name=c["name"], phone=c["phone"], fail_say="I couldn't send that.")
+            return _confirm(act, "Send your %s to %s on WhatsApp?" % ({"video": "videos", "image": "photos", "both": "photos and videos"}[act["media"]], c["name"]),
+                            "%s ന് അയക്കട്ടെ?" % c["name"], lang)
+        if "action" in pt:
+            return _simple_action(pt["action"], pt["say"], "en", fail=_txt(lang, "I couldn't do that.", "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+        return _tutor_out(pt["say"], True, "drill") if False else _out("say", pt["say"], "en")
+
     # --- shopping: best price across shops, and phone specs (one feature only if you ask for one)
     for mod in (shop, phones):
         pr = mod.parse(raw, t)

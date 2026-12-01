@@ -203,5 +203,15 @@ def parse(raw, t):
     name = re.sub(r"\s+", " ", name).strip()
     if len(name) < 3:
         return None
-    return {"say": "Looking up %s." % name, "ask": False,
+    return {"say": "Opening GSMArena in Jerry browser for %s." % name, "ask": False,
             "action": {"kind": "phone_info", "query": name, "feature": feat if not wants_overview or feat else ""}}
+
+
+def highlight_json(feature=""):
+    """Which spec rows to mark with the highlighter: [[section_regex, label_regex], ...]."""
+    feats = [feature] if feature in FEATURES else OVERVIEW
+    rules = []
+    for f in feats:
+        for sec, lab in FEATURES[f][1]:
+            rules.append([sec, lab])
+    return json.dumps(rules)

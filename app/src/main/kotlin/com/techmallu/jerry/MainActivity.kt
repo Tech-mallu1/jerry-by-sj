@@ -109,9 +109,14 @@ class MainActivity : AppCompatActivity() {
         row(c2, "Display over other apps", "Floating orb + lets Jerry open apps in the background", {
             Settings.canDrawOverlays(this)
         }) { openSettings(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName") }
-        row(c2, "Location (weather)", "Rain and thunderstorm alerts for where you are", {
-            has(Manifest.permission.ACCESS_COARSE_LOCATION)
-        }) { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 3) }
+        row(c2, "Location", "Weather alerts, \"where am I\" and \"send my location\"", {
+            has(Manifest.permission.ACCESS_FINE_LOCATION)
+        }) { ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 3) }
+        row(c2, "Photos and videos", "So Jerry can show and send your gallery items", { Media.hasAccess(this) }) {
+            ActivityCompat.requestPermissions(this, if (Build.VERSION.SDK_INT >= 33)
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+            else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE), 6)
+        }
         row(c2, "Camera (Air hand mode)", "Front camera watches your hand; nothing leaves the phone", { has(Manifest.permission.CAMERA) }) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 5)
         }
@@ -268,6 +273,38 @@ class MainActivity : AppCompatActivity() {
         val cj = card(col, "Job and vacancy alerts")
         cj.addView(text(Prefs.str(this, "jobwatch_last", "No alerts yet. Say: any new job alerts."), 12f, color = C_SECONDARY), matchWrap())
         switch(cj, "Look for new PSC, forensic and cyber openings every 4 hours", "jobwatch_on", false) { JobWatchScheduler.apply(this) }
+
+        // v1.10: resume editor
+        val cr = card(col, "Resume editor")
+        val rj = ResumeManager.load(this)
+        fun rl(t: String) = cr.addView(text(t, 12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
+        fun rf(hint: String, v: String, lines: Int = 1) = field(hint, v, lines).also { cr.addView(it, matchWrap()) }
+        fun arr(k: String, sep: String) = rj.optJSONArray(k)?.let { a -> (0 until a.length()).joinToString(sep) { a.getString(it) } } ?: ""
+        rl("Contact and headline")
+        val rName = rf("Full name", rj.optString("name")); val rTitle = rf("Headline / target role", rj.optString("title"))
+        val rMail = rf("Email", rj.optString("email")); val rPhone = rf("Phone", rj.optString("phone")); val rLoc = rf("Location", rj.optString("location"))
+        rl("Summary (3 to 4 lines)"); val rSum = rf("Summary", rj.optString("summary"), 5)
+        rl("Skills, separated by commas"); val rSk = rf("Skills", arr("skills", ", "), 3)
+        rl("Experience, one line each"); val rEx = rf("Experience", arr("experience", "\n"), 5)
+        rl("Education, one line each"); val rEd = rf("Education", arr("education", "\n"), 4)
+        rl("Projects and certifications, one line each"); val rPr = rf("Projects", arr("projects", "\n"), 4)
+        val rrow = LinearLayout(this).apply { setPadding(0, dp(8), 0, dp(4)) }
+        fun lines(e: EditText) = org.json.JSONArray(e.text.toString().split("\n").map { it.trim() }.filter { it.isNotEmpty() })
+        fun saveResume() {
+            val j = ResumeManager.load(this)
+            j.put("name", rName.text.toString().trim()); j.put("title", rTitle.text.toString().trim()); j.put("email", rMail.text.toString().trim())
+            j.put("phone", rPhone.text.toString().trim()); j.put("location", rLoc.text.toString().trim()); j.put("summary", rSum.text.toString().trim())
+            j.put("skills", org.json.JSONArray(rSk.text.toString().split(",").map { it.trim() }.filter { it.isNotEmpty() }))
+            j.put("experience", lines(rEx)); j.put("education", lines(rEd)); j.put("projects", lines(rPr))
+            ResumeManager.update(this, j)
+        }
+        rrow.addView(button("Save") { saveResume(); Toast.makeText(this, "Resume saved.", Toast.LENGTH_SHORT).show() })
+        rrow.addView(button("Save and make PDF", false) {
+            saveResume()
+            val r = ResumeManager.exportPdf(this)
+            Toast.makeText(this, if (r != null) "PDF saved in Downloads." else "Could not make the PDF.", Toast.LENGTH_LONG).show()
+        })
+        cr.addView(rrow, matchWrap())
 
         // v2.0: mother's morning bus
         val cb = card(col, "Mom's morning bus (Chalo)")

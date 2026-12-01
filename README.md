@@ -178,3 +178,12 @@ Say "open facebook marketplace" (or "fb lite marketplace"): opens Facebook Lite,
 ## v1.9.8 - best price and phone specs
 - "best price for boat airdopes 141" (optionally "on amazon and flipkart"): opens each shop's search page (Amazon, Flipkart, Croma, Reliance Digital by default; Myntra for clothes; Instamart/BigBasket for groceries), reads the prices off the screen, and tells you the lowest plus the others, also as a notification. Needs the Accessibility service. It reads the first matching result per page, so check model, seller and delivery.
 - "tell me about Redmi Note 13 Pro" gives key specs, pros and cons. "battery of Samsung Galaxy M35" gives only the battery. Specs are read live from GSMArena; pros/cons are judged from the listed specs.
+
+## v1.10.0 - speed, location, gallery, resume editor
+- "check my internet speed" (download, upload, delay; about 35 MB of data).
+- "what is my location" speaks where you are. "send my location to Amma" asks first, then sends a WhatsApp message with a Google Maps link.
+- Gallery: "show me photos from yesterday", "videos from last week", "photos from November", "show my screenshots", "play my last video", "send my last photo to Amma", "send yesterday's photos to Amma on WhatsApp" (sends up to 10 at a time, asks first). Needs the new "Photos and videos" and "Location" permissions on the main screen. Photos of a person ("photos of me") are not supported because Jerry does not do face recognition.
+- Resume editor card on the main screen: edit every section, Save, or Save and make PDF (Downloads).
+
+## v1.10.1 - Jerry browser
+Phone specs and prices now run inside Jerry's own browser (the "Jerry browser" screen, with an address bar, Back and X). "Tell me about Redmi Note 13 Pro" or "battery of Galaxy M35": it searches GSMArena, opens the spec page, marks the requested rows in yellow and speaks the answer (only the feature you asked for). "Best price for X": it visits each shop, reads the prices, returns to the cheapest shop and marks that price. Sign-ins and cookies are kept. It does not log in or apply to jobs by itself.

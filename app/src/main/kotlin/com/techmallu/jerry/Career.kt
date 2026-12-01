@@ -44,6 +44,7 @@ object ResumeManager {
     }
 
     @Synchronized private fun save(ctx: Context, j: JSONObject) { file(ctx).writeText(j.toString(2)) }
+    fun update(ctx: Context, j: JSONObject) = save(ctx, j)
 
     private fun list(j: JSONObject, key: String): MutableList<String> {
         val a = j.optJSONArray(key) ?: JSONArray()
@@ -110,6 +111,7 @@ object ResumeManager {
         section("Technical skills", listOf(list(j, "skills").joinToString("  •  ")), bullets = false)
         section("Experience", list(j, "experience"))
         section("Education", list(j, "education"))
+        section("Projects and certifications", list(j, "projects"))
         pdf.finishPage(page)
         return try {
             val name = "Resume_${j.optString("name").replace(Regex("[^A-Za-z0-9]+"), "_").trim('_')}.pdf"
