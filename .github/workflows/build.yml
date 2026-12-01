@@ -74,7 +74,7 @@ jobs:
 
       - name: Show which key signed the APK
         run: |
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk | head -3 || true
+          keytool -printcert -jarfile app/build/outputs/apk/debug/app-debug.apk | head -8
 
       # Artifact storage can be full on free accounts, so also publish the APK as a Release
       # (Releases don't use artifact storage). Download it from the repo's "Releases" page.
