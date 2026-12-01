@@ -890,7 +890,7 @@ def _find_contacts(query, need=None):
 
 
 # ---------------------------------------------------------------- confirm
-ALWAYS_ASK = {"email", "whatsapp", "telegram", "relay_call", "share_loc", "send_media"}      # sending to people is always confirmed
+ALWAYS_ASK = {"email", "whatsapp", "telegram", "relay_call", "share_loc", "send_media", "phone_info", "shop"}      # sending to people is always confirmed
 
 
 def _confirm(action, summary_en, summary_ml, lang):
@@ -1388,11 +1388,23 @@ def _route(raw, t, lang):
         return _tutor_out(pt["say"], True, "drill") if False else _out("say", pt["say"], "en")
 
     # --- shopping: best price across shops, and phone specs (one feature only if you ask for one)
+    raw_p = raw.replace("+", " plus ")
     for mod in (shop, phones):
-        pr = mod.parse(raw, t)
+        pr = mod.parse(raw_p, norm(raw_p))
         if pr:
             if "action" in pr:
-                return _simple_action(pr["action"], pr["say"], "en", fail=_txt(lang, "I couldn't do that.", "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+                act = pr["action"]
+                # always check what was heard before searching
+                if act["kind"] == "phone_info":
+                    q = act["query"]; f = phones.NAMES.get(act.get("feature") or "", "")
+                    en = ("I heard %s. Show its %s? Say yes or no." % (q, f.lower()) if f else "I heard %s. Is that the phone? Say yes or no." % q)
+                    ml = "%s തന്നെയാണോ?" % q
+                else:
+                    q = act["query"]
+                    en = "I heard %s. Compare prices for that? Say yes or no." % q
+                    ml = "%s ന്റെ വില നോക്കട്ടെ?" % q
+                act["fail_say"] = _txt(lang, "I couldn't do that.", "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല.")
+                return _confirm(act, en, ml, lang)
             return _out("say", pr["say"], "en")
 
     # --- Facebook Lite -> Marketplace: open the app, then tap its Marketplace tab (via the chain)

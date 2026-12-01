@@ -114,35 +114,58 @@ class JerryBrowser : Activity() {
 
     // ------------------------------------------------------------ phone specs
     private fun phone(query: String, feature: String, my: Int) {
-        say("Searching GSMArena for $query...")
+        say("Searching Google for $query...")
         var stage = 0
+        var fellBack = false
+        // 1) Google results page: click the first gsmarena.com result.  2) spec page: read it and mark the rows.
+        fun fallbackSearch() {
+            if (fellBack) return; fellBack = true; stage = 5
+            say("No GSMArena link on Google. Using GSMArena's own search...")
+            web.loadUrl("https://m.gsmarena.com/results.php3?sQuickSearch=yes&sName=" + java.net.URLEncoder.encode(query, "UTF-8"))
+        }
         pageDone = { url ->
             if (my == gen) when {
-                stage == 0 && url.contains("results.php3") -> {
+                stage == 0 && url.contains("google.") && url.contains("/search") -> {
                     stage = 1
+                    main.postDelayed({
+                        if (my != gen) return@postDelayed
+                        js(CLICK_GSMARENA) { r ->
+                            if (r.isBlank()) fallbackSearch() else say("Opening GSMArena result...")
+                            if (r.isNotBlank()) stage = 2
+                        }
+                    }, 1800)
+                }
+                stage == 5 && url.contains("results.php3") -> {
+                    stage = 6
                     js("(function(){var a=document.querySelector('.makers a')||Array.from(document.querySelectorAll('a')).find(function(x){return /-\\d+\\.php$/.test(x.getAttribute('href')||'')});return a?a.href:''})()") { link ->
                         if (link.isBlank()) { say("I couldn't find a phone called $query."); BrowserBridge.finish("I couldn't find a phone called $query. Try the full model name.") }
-                        else { say("Opening the spec page..."); web.loadUrl(link) }
+                        else { stage = 2; web.loadUrl(link) }
                     }
                 }
-                stage == 1 && Regex("-\\d+\\.php").containsMatchIn(url) -> {
-                    stage = 2
+                (stage == 2 || stage == 1) && Regex("gsmarena\\.com/[a-z0-9_]+-\\d+\\.php").containsMatchIn(url) -> {
+                    stage = 3
                     main.postDelayed({
                         if (my != gen) return@postDelayed
                         js("(function(){return document.documentElement.outerHTML})()") { html ->
-                            val text = try { Brain.phoneAnswer(html, feature) } catch (_: Throwable) { "I couldn't read the spec page." }
+                            val text = try { Brain.phoneAnswer(html, feature, query) } catch (_: Throwable) { "I couldn't read the spec page." }
                             val rules = try { Brain.phoneHighlight(feature) } catch (_: Throwable) { "[]" }
                             js(HIGHLIGHT_SPECS.replace("RULES", rules)) { n ->
                                 say(text + if (n == "1") "\nHighlighted in yellow." else "")
                                 BrowserBridge.finish(text)
                             }
                         }
-                    }, 900)
+                    }, 1200)
                 }
             }
         }
-        web.loadUrl("https://m.gsmarena.com/results.php3?sQuickSearch=yes&sName=" + java.net.URLEncoder.encode(query, "UTF-8"))
+        // if Google shows a consent or captcha page and never reaches results, use GSMArena search after 12 s
+        main.postDelayed({ if (my == gen && stage == 0) fallbackSearch() }, 12_000)
+        web.loadUrl("https://www.google.com/search?q=" + java.net.URLEncoder.encode("$query gsmarena", "UTF-8") + "&hl=en&gl=in")
     }
+
+    private val CLICK_GSMARENA = """(function(){var as=document.querySelectorAll('a[href]');for(var i=0;i<as.length;i++){var h=as[i].href||'';
+var m=h.match(/https?:\/\/(?:www\.|m\.)?gsmarena\.com\/[a-z0-9_]+-\d+\.php/);if(!m)continue;
+as[i].style.outline='4px solid #ffeb3b';as[i].click();return m[0];}return '';})()"""
 
     private val HIGHLIGHT_SPECS = """(function(){var rules=RULES,sec='',first=null;
 document.querySelectorAll('tr').forEach(function(tr){var th=tr.querySelector('th');if(th&&th.innerText.trim())sec=th.innerText.trim();

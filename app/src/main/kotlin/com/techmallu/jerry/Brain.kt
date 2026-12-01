@@ -60,7 +60,7 @@ object Brain {
     fun phoneHighlight(feature: String): String = module("phones").callAttr("highlight_json", feature).toString()
     fun shopBest(resultsJson: String): String = module("shop").callAttr("best_json", resultsJson).toString()
     fun phoneLink(html: String): String = module("phones").callAttr("first_link", html).toString()
-    fun phoneAnswer(html: String, feature: String): String = module("phones").callAttr("answer_json", html, feature).toString()
+    fun phoneAnswer(html: String, feature: String, query: String = ""): String = module("phones").callAttr("answer_json", html, feature, query).toString()
 
     fun exportCard(): String = try { mem().callAttr("export_card").toString() } catch (e: Throwable) { "" }
 

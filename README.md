@@ -187,3 +187,6 @@ Say "open facebook marketplace" (or "fb lite marketplace"): opens Facebook Lite,
 
 ## v1.10.1 - Jerry browser
 Phone specs and prices now run inside Jerry's own browser (the "Jerry browser" screen, with an address bar, Back and X). "Tell me about Redmi Note 13 Pro" or "battery of Galaxy M35": it searches GSMArena, opens the spec page, marks the requested rows in yellow and speaks the answer (only the feature you asked for). "Best price for X": it visits each shop, reads the prices, returns to the cheapest shop and marks that price. Sign-ins and cookies are kept. It does not log in or apply to jobs by itself.
+
+## v1.10.3 - verify, then search like a person
+Phone and price requests first say what Jerry heard ("I heard Redmi Note 12 Pro Plus. Show its battery? Say yes or no.") and only search after yes. A "+" is read as "Plus". In Jerry browser it opens Google, searches "<phone> gsmarena", clicks the first gsmarena.com link (outlined in yellow), reads the spec page and marks the rows. If Google shows no GSMArena link (or a consent/captcha page) it uses GSMArena's own search. If the page opened doesn't match the name you said, Jerry warns you.

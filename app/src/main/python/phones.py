@@ -157,19 +157,29 @@ def overview(sp):
     return " ".join(lines)
 
 
-def answer_html(page, feature):
+def mismatch(title, query):
+    """A warning when the page opened is not obviously the phone that was asked for."""
+    if not query:
+        return ""
+    low = re.sub(r"[^a-z0-9 ]", " ", title.lower())
+    miss = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if w not in low.split()]
+    return ("Heads up: you asked for %s but the page is for %s. " % (query, title)) if miss else ""
+
+
+def answer_html(page, feature, query=""):
     sp = parse_specs(page)
     if not sp["rows"]:
         return "I couldn't read that spec page."
     _last.update(name=sp["title"], specs=sp)
+    warn = mismatch(sp["title"], query)
     if feature and feature in FEATURES:
-        return "%s. %s" % (sp["title"], feature_text(sp, feature))
-    return overview(sp)
+        return "%s%s. %s" % (warn, sp["title"], feature_text(sp, feature))
+    return warn + overview(sp)
 
 
-def answer_json(page, feature=""):
+def answer_json(page, feature="", query=""):
     try:
-        return answer_html(page, feature or None)
+        return answer_html(page, feature or None, query)
     except Exception:
         return "I couldn't read that spec page."
 
@@ -201,6 +211,7 @@ def parse(raw, t):
                   r"weight|price|5g|os|sim|nfc|usb|speakers?|charging|software|sensors?)\b", " ", raw)
     name = re.sub(r"[^\w\s+.-]", " ", name)
     name = re.sub(r"\s+", " ", name).strip()
+    name = " ".join(w[:1].upper() + w[1:] for w in name.split())
     if len(name) < 3:
         return None
     return {"say": "Opening GSMArena in Jerry browser for %s." % name, "ask": False,

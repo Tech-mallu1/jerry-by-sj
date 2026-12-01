@@ -34,17 +34,33 @@ class Phone(unittest.TestCase):
 
     def test_route(self):
         memory.reset_for_tests(); brain.reset_all(); brain._cfg["auto"] = False
-        a = h("what is the battery of samsung galaxy m35")["action"]
+        r = h("what is the battery of samsung galaxy m35")
+        self.assertEqual(r["type"], "confirm")                     # always checks what it heard first
+        self.assertIn("I heard Samsung Galaxy M35", r["say"])
+        a = r["action"]
         self.assertEqual((a["kind"], a["feature"]), ("phone_info", "battery"))
+        r = h("yes")
+        self.assertEqual(r["type"], "execute")
+        brain.reset()
         self.assertEqual(h("tell me about redmi note 13 pro")["action"]["feature"], "")
+        brain.reset()
+        r = h("tell me about redmi note 12 pro +")
+        self.assertIn("Redmi Note 12 Pro Plus", r["say"])
+        self.assertEqual(r["action"]["query"], "Redmi Note 12 Pro Plus")
+        self.assertIn("Heads up", phones.mismatch("Xiaomi Redmi Note 12 Pro", "Redmi Note 12 Pro Plus"))
+        self.assertEqual(phones.mismatch("Xiaomi Redmi Note 12 Pro Plus", "Redmi Note 12 Pro Plus"), "")
 
 
 class Shop(unittest.TestCase):
     def test_route(self):
         memory.reset_for_tests(); brain.reset_all(); brain._cfg["auto"] = False
-        a = h("best price for boat airdopes 141")["action"]
+        r = h("best price for boat airdopes 141")
+        self.assertEqual(r["type"], "confirm")
+        self.assertIn("I heard boat airdopes 141", r["say"])
+        a = r["action"]
         self.assertEqual(a["kind"], "shop")
         self.assertIn("amazon", a["sites"])
+        brain.reset()
         self.assertEqual(h("cheapest price of amul butter on instamart")["action"]["sites"], ["instamart"])
 
     def test_screen(self):
