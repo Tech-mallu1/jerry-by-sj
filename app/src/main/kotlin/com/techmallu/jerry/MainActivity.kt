@@ -275,27 +275,27 @@ class MainActivity : AppCompatActivity() {
         switch(cj, "Look for new PSC, forensic and cyber openings every 4 hours", "jobwatch_on", false) { JobWatchScheduler.apply(this) }
 
         // v1.10: resume editor
-        val cr = card(col, "Resume editor")
+        val resCard = card(col, "Resume editor")
         val rj = ResumeManager.load(this)
-        fun rl(t: String) = cr.addView(text(t, 12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
-        fun rf(hint: String, v: String, lines: Int = 1) = field(hint, v, lines).also { cr.addView(it, matchWrap()) }
-        fun arr(k: String, sep: String) = rj.optJSONArray(k)?.let { a -> (0 until a.length()).joinToString(sep) { a.getString(it) } } ?: ""
+        fun rl(t: String) = resCard.addView(text(t, 12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
+        fun rf(hint: String, v: String, lines: Int = 1) = field(hint, v, lines).also { resCard.addView(it, matchWrap()) }
+        fun rArr(k: String, sep: String) = rj.optJSONArray(k)?.let { a -> (0 until a.length()).joinToString(sep) { a.getString(it) } } ?: ""
         rl("Contact and headline")
         val rName = rf("Full name", rj.optString("name")); val rTitle = rf("Headline / target role", rj.optString("title"))
         val rMail = rf("Email", rj.optString("email")); val rPhone = rf("Phone", rj.optString("phone")); val rLoc = rf("Location", rj.optString("location"))
         rl("Summary (3 to 4 lines)"); val rSum = rf("Summary", rj.optString("summary"), 5)
-        rl("Skills, separated by commas"); val rSk = rf("Skills", arr("skills", ", "), 3)
-        rl("Experience, one line each"); val rEx = rf("Experience", arr("experience", "\n"), 5)
-        rl("Education, one line each"); val rEd = rf("Education", arr("education", "\n"), 4)
-        rl("Projects and certifications, one line each"); val rPr = rf("Projects", arr("projects", "\n"), 4)
+        rl("Skills, separated by commas"); val rSk = rf("Skills", rArr("skills", ", "), 3)
+        rl("Experience, one line each"); val rEx = rf("Experience", rArr("experience", "\n"), 5)
+        rl("Education, one line each"); val rEd = rf("Education", rArr("education", "\n"), 4)
+        rl("Projects and certifications, one line each"); val rPr = rf("Projects", rArr("projects", "\n"), 4)
         val rrow = LinearLayout(this).apply { setPadding(0, dp(8), 0, dp(4)) }
-        fun lines(e: EditText) = org.json.JSONArray(e.text.toString().split("\n").map { it.trim() }.filter { it.isNotEmpty() })
+        fun rLines(e: EditText) = org.json.JSONArray(e.text.toString().split("\n").map { it.trim() }.filter { it.isNotEmpty() })
         fun saveResume() {
             val j = ResumeManager.load(this)
             j.put("name", rName.text.toString().trim()); j.put("title", rTitle.text.toString().trim()); j.put("email", rMail.text.toString().trim())
             j.put("phone", rPhone.text.toString().trim()); j.put("location", rLoc.text.toString().trim()); j.put("summary", rSum.text.toString().trim())
             j.put("skills", org.json.JSONArray(rSk.text.toString().split(",").map { it.trim() }.filter { it.isNotEmpty() }))
-            j.put("experience", lines(rEx)); j.put("education", lines(rEd)); j.put("projects", lines(rPr))
+            j.put("experience", rLines(rEx)); j.put("education", rLines(rEd)); j.put("projects", rLines(rPr))
             ResumeManager.update(this, j)
         }
         rrow.addView(button("Save") { saveResume(); Toast.makeText(this, "Resume saved.", Toast.LENGTH_SHORT).show() })
@@ -304,7 +304,7 @@ class MainActivity : AppCompatActivity() {
             val r = ResumeManager.exportPdf(this)
             Toast.makeText(this, if (r != null) "PDF saved in Downloads." else "Could not make the PDF.", Toast.LENGTH_LONG).show()
         })
-        cr.addView(rrow, matchWrap())
+        resCard.addView(rrow, matchWrap())
 
         // v2.0: mother's morning bus
         val cb = card(col, "Mom's morning bus (Chalo)")
