@@ -26,3 +26,16 @@ Run the workflow. The step "Show which key signed the APK" prints the certificat
 
 ## One-time catch
 The first APK signed with your key will not install over the one you have now (different key). Use "export memory" in Jerry if you want your notes, uninstall the old Jerry, install the new one. After that, updates install over it, and the auto-update feature works.
+
+## Uploading the project without losing files
+GitHub's web "Add files via upload" handles only about 100 files at a time and drops the rest silently, which leaves a mix of old and new files. Use git instead (install once: winget install Git.Git):
+
+    cd C:\path\to\unzipped\Jerry
+    git init
+    git remote add origin https://github.com/Tech-mallu1/jerry-by-sj.git
+    git add -A
+    git commit -m "Jerry update"
+    git branch -M main
+    git push -f origin main
+
+`-f` makes the repo match your folder exactly (it also removes old files). Sign in when asked. Do not keep jerry.jks in that folder.
