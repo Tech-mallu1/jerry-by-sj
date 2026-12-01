@@ -53,8 +53,28 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      # Signing key stored as GitHub secrets (see SIGNING.md). Skipped when the secrets are missing.
+      - name: Restore signing key
+        env:
+          KS_B64: ${{ secrets.JERRY_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/jerry.jks"
+            echo "JERRY_KEYSTORE=$RUNNER_TEMP/jerry.jks" >> "$GITHUB_ENV"
+            echo "Signing with your key"
+          else
+            echo "No signing secrets: using the default debug key"
+          fi
+
       - name: Build debug APK
+        env:
+          JERRY_PASS: ${{ secrets.JERRY_PASS }}
+          JERRY_KEY_ALIAS: ${{ secrets.JERRY_KEY_ALIAS }}
         run: gradle assembleDebug --stacktrace
+
+      - name: Show which key signed the APK
+        run: |
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk | head -3 || true
 
       # Artifact storage can be full on free accounts, so also publish the APK as a Release
       # (Releases don't use artifact storage). Download it from the repo's "Releases" page.
