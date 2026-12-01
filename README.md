@@ -174,3 +174,7 @@ Say "open facebook marketplace" (or "fb lite marketplace"): opens Facebook Lite,
 
 ## v1.9.6 - course assignment coach
 "help with module 6 assignment" (modules 3 to 6), "log finding: ...", "write my report" (saves a report skeleton to Downloads).
+
+## v1.9.8 - best price and phone specs
+- "best price for boat airdopes 141" (optionally "on amazon and flipkart"): opens each shop's search page (Amazon, Flipkart, Croma, Reliance Digital by default; Myntra for clothes; Instamart/BigBasket for groceries), reads the prices off the screen, and tells you the lowest plus the others, also as a notification. Needs the Accessibility service. It reads the first matching result per page, so check model, seller and delivery.
+- "tell me about Redmi Note 13 Pro" gives key specs, pros and cons. "battery of Samsung Galaxy M35" gives only the battery. Specs are read live from GSMArena; pros/cons are judged from the listed specs.

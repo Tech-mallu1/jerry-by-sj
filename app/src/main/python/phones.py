@@ -1,0 +1,207 @@
+"""Phone spec answers. The phone fetches the GSMArena spec page; this module reads the table and answers from it.
+Nothing is made up: every number comes from the page. Ask for one feature and you get only that feature."""
+import html as _html
+import json
+import re
+
+BRANDS = ("samsung galaxy iphone apple xiaomi redmi poco realme oneplus vivo oppo motorola moto nothing pixel google iqoo infinix "
+          "tecno honor nokia lava itel narzo nord huawei sony asus rog fairphone cmf").split()
+# feature -> words the user may say, and which spec rows to read: (section regex, label regex)
+FEATURES = {
+    "display": (["display", "screen", "panel", "amoled", "refresh rate"], [("Display", "Type|Size|Resolution|Protection")]),
+    "chipset": (["processor", "chipset", "cpu", "soc", "snapdragon", "dimensity", "gpu"], [("Platform", "Chipset|CPU|GPU")]),
+    "memory": (["ram", "storage", "memory", "microsd", "sd card", "expandable"], [("Memory", "Card slot|Internal")]),
+    "camera": (["camera", "photo", "video recording", "megapixel", "mp"], [("Main Camera", ".*"), ("Selfie camera", ".*")]),
+    "selfie": (["selfie", "front camera"], [("Selfie camera", ".*")]),
+    "battery": (["battery", "charging", "charger", "mah", "fast charge"], [("Battery", "Type|Charging")]),
+    "os": (["os", "android version", "software", "update", "ui"], [("Platform", "OS")]),
+    "weight": (["weight", "heavy", "thickness", "dimensions", "size and weight"], [("Body", "Dimensions|Weight")]),
+    "network": (["5g", "network", "bands", "volte"], [("Network", "Technology|5G bands|4G bands")]),
+    "sim": (["sim", "dual sim", "esim"], [("Body", "SIM")]),
+    "connectivity": (["wifi", "wi-fi", "bluetooth", "nfc", "usb", "gps", "infrared"], [("Comms", ".*")]),
+    "audio": (["speaker", "speakers", "headphone jack", "3.5mm", "audio", "jack"], [("Sound", ".*")]),
+    "sensors": (["sensor", "sensors", "fingerprint", "gyro"], [("Features", "Sensors")]),
+    "price": (["price", "cost"], [("Misc", "Price")]),
+    "build": (["build", "water resistant", "waterproof", "ip rating", "dust"], [("Body", "Build")]),
+    "release": (["release", "launched", "announced", "launch date"], [("Launch", "Announced|Status")]),
+}
+NAMES = {"display": "Display", "chipset": "Processor", "memory": "RAM and storage", "camera": "Cameras", "selfie": "Selfie camera",
+         "battery": "Battery", "os": "Software", "weight": "Size and weight", "network": "Network", "sim": "SIM",
+         "connectivity": "Connectivity", "audio": "Audio", "sensors": "Sensors", "price": "Price", "build": "Build", "release": "Release"}
+OVERVIEW = ["display", "chipset", "memory", "camera", "battery", "os", "weight"]
+_last = {"name": "", "specs": None}
+
+
+def _clean(s):
+    return re.sub(r"\s+", " ", _html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
+
+
+def parse_specs(page):
+    """{'title': ..., 'rows': [(section, label, value)]} from a GSMArena spec page."""
+    title = ""
+    m = re.search(r'data-spec="modelname"[^>]*>(.*?)<', page, re.S) or re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)
+    if m:
+        title = _clean(m.group(1))
+    rows, section = [], ""
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
+        th = re.search(r"<th[^>]*>(.*?)</th>", tr, re.S)
+        if th and _clean(th.group(1)):
+            section = _clean(th.group(1))
+        ttl = re.search(r'<td[^>]*class="ttl"[^>]*>(.*?)</td>', tr, re.S)
+        nfo = re.search(r'<td[^>]*class="nfo"[^>]*>(.*?)</td>', tr, re.S)
+        if nfo:
+            label = _clean(ttl.group(1)) if ttl else ""
+            val = _clean(nfo.group(1))
+            if val:
+                rows.append((section, label, val))
+    return {"title": title, "rows": rows}
+
+
+def first_link(page):
+    m = re.search(r'<a href="([a-z0-9_]+-\d+\.php)"', page)
+    return m.group(1) if m else ""
+
+
+def get(sp, section_rx, label_rx):
+    out = []
+    for sec, lab, val in sp["rows"]:
+        if re.fullmatch(section_rx, sec, re.I) and (re.fullmatch(label_rx, lab, re.I) or label_rx == ".*" or re.search(label_rx, lab, re.I)):
+            out.append((lab, val))
+    return out
+
+
+def one(sp, section_rx, label_rx):
+    r = get(sp, section_rx, label_rx)
+    return r[0][1] if r else ""
+
+
+def feature_text(sp, feat):
+    parts = []
+    for sec, lab in FEATURES[feat][1]:
+        for l, v in get(sp, sec, lab):
+            parts.append(("%s: %s" % (l, v)) if l and l != "\xa0" else v)
+    return NAMES[feat] + ". " + ("; ".join(parts) if parts else "not listed on the spec page") + "."
+
+
+def _num(rx, s):
+    m = re.search(rx, s or "", re.I)
+    return float(m.group(1).replace(",", "")) if m else None
+
+
+def pros_cons(sp):
+    pros, cons = [], []
+    disp = one(sp, "Display", "Type")
+    bat = one(sp, "Battery", "Type")
+    chg = one(sp, "Battery", "Charging")
+    mem = one(sp, "Memory", "Internal")
+    card = one(sp, "Memory", "Card slot")
+    comms = " ".join(v for _, v in get(sp, "Comms", ".*"))
+    jack = one(sp, "Sound", "3.5mm jack")
+    build = one(sp, "Body", "Build")
+    net = one(sp, "Network", "Technology")
+    mah = _num(r"(\d{3,5})\s*mAh", bat)
+    watt = _num(r"(\d{2,3})\s*W\b", chg)
+    hz = _num(r"(\d{2,3})\s*Hz", disp)
+    if re.search(r"amoled|oled", disp, re.I):
+        pros.append("OLED-type display (%s)" % disp.split(",")[0])
+    elif re.search(r"\bips\b|lcd", disp, re.I):
+        cons.append("%s panel, not OLED" % ("IPS LCD" if re.search(r"ips", disp, re.I) else "LCD"))
+    if hz and hz >= 120:
+        pros.append("%d Hz refresh rate" % hz)
+    elif hz and hz <= 60:
+        cons.append("only %d Hz refresh rate" % hz)
+    if mah and mah >= 5000:
+        pros.append("large %d mAh battery" % mah)
+    elif mah and mah < 4300:
+        cons.append("modest %d mAh battery" % mah)
+    if watt and watt >= 65:
+        pros.append("%d W fast charging" % watt)
+    elif watt and watt <= 20:
+        cons.append("slow %d W charging" % watt)
+    if re.search(r"\b5G\b", net):
+        pros.append("5G supported")
+    elif net:
+        cons.append("no 5G")
+    if re.search(r"NFC", comms) and not re.search(r"NFC\s*(No|—)", comms):
+        pros.append("NFC")
+    elif comms:
+        cons.append("no NFC")
+    if re.search(r"microSD", card, re.I) and not re.search(r"\bNo\b", card):
+        pros.append("microSD slot")
+    elif card:
+        cons.append("no microSD slot")
+    if re.search(r"\byes\b", jack, re.I):
+        pros.append("3.5 mm headphone jack")
+    elif jack:
+        cons.append("no 3.5 mm headphone jack")
+    if re.search(r"IP6\d|IP5\d", build + " " + " ".join(v for _, v in get(sp, "Body", ".*")) , re.I):
+        pros.append("dust and water resistance rating")
+    else:
+        cons.append("no IP water-resistance rating listed")
+    if re.search(r"UFS", mem):
+        pros.append("UFS storage")
+    elif re.search(r"eMMC", mem):
+        cons.append("slow eMMC storage")
+    return pros, cons
+
+
+def overview(sp):
+    lines = ["%s." % sp["title"]]
+    for f in OVERVIEW:
+        t = feature_text(sp, f)
+        lines.append(t)
+    pros, cons = pros_cons(sp)
+    lines.append("Pros: " + ("; ".join(pros) if pros else "none stand out on paper") + ".")
+    lines.append("Cons: " + ("; ".join(cons) if cons else "none stand out on paper") + ".")
+    lines.append("Pros and cons are judged from the listed specs, not from testing.")
+    return " ".join(lines)
+
+
+def answer_html(page, feature):
+    sp = parse_specs(page)
+    if not sp["rows"]:
+        return "I couldn't read that spec page."
+    _last.update(name=sp["title"], specs=sp)
+    if feature and feature in FEATURES:
+        return "%s. %s" % (sp["title"], feature_text(sp, feature))
+    return overview(sp)
+
+
+def answer_json(page, feature=""):
+    try:
+        return answer_html(page, feature or None)
+    except Exception:
+        return "I couldn't read that spec page."
+
+
+def _feature_in(t):
+    for f, (words, _) in FEATURES.items():
+        for w in words:
+            if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", t):
+                return f
+    return None
+
+
+def parse(raw, t):
+    """Returns {'say','action'} for the phone to fetch, or None."""
+    has_brand = any(re.search(r"\b" + b + r"\b", t) for b in BRANDS) or re.search(r"\b(phone|mobile|smartphone)\b", t)
+    wants_overview = re.search(r"\b(specs?|specifications?|features?|pros and cons|review|tell me about|details of|about the)\b", t)
+    feat = _feature_in(t)
+    # follow-up about the phone we just discussed: "what about its camera"
+    if _last["name"] and re.search(r"\b(its|it's|the same phone)\b", t) and feat and not has_brand:
+        return {"say": feature_text(_last["specs"], feat), "ask": False}
+    if re.search(r"\b(my|mine|this|our)\b|\b(percent|percentage|level|left|remaining|charging now|call|open|turn)\b", t) and not re.search(r"\b(specs?|features?)\b", t):
+        return None            # about the phone in your hand, not a spec lookup
+    if not has_brand or not (wants_overview or feat or re.search(r"\b(is|how is|good)\b", t)):
+        return None
+    if re.search(r"\b(price|cost)\b", t) and re.search(r"\b(best|cheapest|buy|lowest|compare)\b", t):
+        return None            # shopping, handled by shop.py
+    name = re.sub(r"(?i)\b(what('?s| is| are)|tell me|give me|show me|about|the|of|for|in|on|specs?|specifications?|features?|pros and cons|"
+                  r"review|details|phone|mobile|smartphone|is|how|good|please|its|camera|battery|display|screen|processor|chipset|ram|storage|"
+                  r"weight|price|5g|os|sim|nfc|usb|speakers?|charging|software|sensors?)\b", " ", raw)
+    name = re.sub(r"[^\w\s+.-]", " ", name)
+    name = re.sub(r"\s+", " ", name).strip()
+    if len(name) < 3:
+        return None
+    return {"say": "Looking up %s." % name, "ask": False,
+            "action": {"kind": "phone_info", "query": name, "feature": feat if not wants_overview or feat else ""}}

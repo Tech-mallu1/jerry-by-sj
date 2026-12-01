@@ -173,6 +173,14 @@ object Actions {
                     } catch (_: Throwable) { false }
                     note = if (ok) "Saved to your Downloads folder." else "I couldn't save the file."; noteLang = "en"; done(ok)
                 }
+                "shop" -> {
+                    val sites = a.getJSONArray("sites").let { arr -> (0 until arr.length()).map { arr.getString(it) } }
+                    Shopping.priceCheck(ctx, a.getString("query"), sites, a.getJSONObject("urls")) { text -> note = text; noteLang = "en"; done(true) }
+                }
+                "phone_info" -> Thread {
+                    val r = Shopping.phoneInfo(a.getString("query"), a.optString("feature"))
+                    ui.post { note = r; noteLang = "en"; done(true) }
+                }.start()
                 "tg_call" -> tgCall(ctx, a, done)
                 "relay_call" -> {
                     val ok = CallRelay.schedule(ctx, a.getString("name"), a.getString("phone"), a.getInt("hour"), a.getInt("minute"),

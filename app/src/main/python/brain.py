@@ -19,6 +19,8 @@ import career
 import cyber_tutor
 import skills100
 import skills200
+import phones
+import shop
 import ops
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
@@ -1364,6 +1366,14 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- shopping: best price across shops, and phone specs (one feature only if you ask for one)
+    for mod in (shop, phones):
+        pr = mod.parse(raw, t)
+        if pr:
+            if "action" in pr:
+                return _simple_action(pr["action"], pr["say"], "en", fail=_txt(lang, "I couldn't do that.", "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+            return _out("say", pr["say"], "en")
+
     # --- Facebook Lite -> Marketplace: open the app, then tap its Marketplace tab (via the chain)
     if re.search(r"\b(fb|facebook)\b.*\bmarket ?place\b|\bmarket ?place\b.*\b(fb|facebook)\b", t):
         res = _simple_action({"kind": "open_app", "package": "com.facebook.lite", "label": "Facebook Lite",

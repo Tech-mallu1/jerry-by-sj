@@ -55,6 +55,11 @@ object Brain {
     /** New relevant job / vacancy items out of a JSON list [{"title","url","src"}]; remembers what it has seen. */
     fun freshJobs(json: String): String = try { mem(); module("skills100").callAttr("fresh_json", json).toString() } catch (e: Throwable) { "[]" }
 
+    fun shopScreen(linesJson: String, query: String, site: String): String = module("shop").callAttr("parse_screen_json", linesJson, query, site).toString()
+    fun shopSummary(resultsJson: String, query: String): String = module("shop").callAttr("summary_json", resultsJson, query).toString()
+    fun phoneLink(html: String): String = module("phones").callAttr("first_link", html).toString()
+    fun phoneAnswer(html: String, feature: String): String = module("phones").callAttr("answer_json", html, feature).toString()
+
     fun exportCard(): String = try { mem().callAttr("export_card").toString() } catch (e: Throwable) { "" }
 
     fun importCard(text: String): String = try { mem().callAttr("import_card", text).toString() } catch (e: Throwable) { "Could not load that file." }
