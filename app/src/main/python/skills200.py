@@ -586,3 +586,97 @@ def parse(raw, t):
         if r is not None:
             return _say("That is " + r + ".")
     return None
+
+
+# ------------------------------------------------------------------------------------------------ course assignment coach
+# Internshala "Cyber Security with AI" labs (modules 3 to 6). The coach gives the steps and the report skeleton;
+# you do the lab on your own machine and log what you really found, so the report holds your own results.
+MODULES = {
+    3: ("Reconnaissance and information gathering",
+        ["Pick a target you are allowed to look at, such as a site you own or a practice site.",
+         "Passive only: whois, nslookup or dig for DNS records, and crt.sh for certificate names.",
+         "Look up the site on Wayback Machine, Shodan and Google dorks such as site: and filetype:.",
+         "Note technologies with Wappalyzer or whatweb, plus emails and social pages found publicly.",
+         "Write what you found, where you found it, and why it matters to an attacker."]),
+    4: ("VAPT of testphp.vulnweb.com",
+        ["Say in the report that the site is a deliberately vulnerable demo, and name your lab setup.",
+         "nmap -sV testphp.vulnweb.com for ports and services. Save the output.",
+         "nikto -h http://testphp.vulnweb.com for the automated scan. Save the output.",
+         "Burp Suite: proxy the browser, then test the search, login and cart pages for SQL injection, XSS and CSRF.",
+         "Map each finding to an OWASP Top 10 category, a CWE number and a CVE if one applies.",
+         "Write the report: executive summary, method, findings, risk rating, and fixes in order of severity."]),
+    5: ("SQL injection on DVWA",
+        ["Run DVWA in a local lab, for example in Docker, and set security to low first.",
+         "Test the SQL Injection page by hand and write down what you tried and what came back.",
+         "Cover the types: error based, union based, blind boolean, and time based blind.",
+         "Run sqlmap against your own DVWA with your session cookie, and save the commands and output.",
+         "Show the login bypass idea and GET versus POST parameter tampering.",
+         "Report the impact, then the fix: parameterised queries, least privilege, validation."]),
+    6: ("Client side attacks on DVWA",
+        ["Use DVWA at low, then medium and high, to see how each defence changes the result.",
+         "XSS: test reflected, stored and DOM based pages. Describe each with a harmless proof such as an alert box.",
+         "CSRF: show how a forged request changes the password page, and why anti-CSRF tokens stop it.",
+         "Headers: check the response in Burp or browser tools for Content-Security-Policy, X-Content-Type-Options, X-Frame-Options.",
+         "Brute force: use the DVWA brute force page with a small wordlist, and note how lockout or rate limiting would stop it.",
+         "PII: list any personal data exposed and the legal duty to protect it, for example the DPDP Act 2023 in India.",
+         "Add remediation, a short awareness handout, and responsible disclosure steps. Then build the slides."]),
+}
+FINDINGS_KEY = "assign"
+
+
+def _assign():
+    return _s().setdefault(FINDINGS_KEY, {"module": 6, "findings": []})
+
+
+def _module_from(t):
+    m = re.search(r"\bmodule\s*(\d)\b", t)
+    return int(m.group(1)) if m and int(m.group(1)) in MODULES else None
+
+
+def assign_report(a):
+    title = MODULES.get(a["module"], ("Assignment",))[0]
+    lines = ["# %s" % title, "", "Author: Sai Jyothish M S", "Date: %s" % datetime.date.today().strftime("%d %B %Y"), "",
+             "## 1. Executive summary", "Write 3 to 5 sentences: what you tested, the main risks, and the top fix.", "",
+             "## 2. Scope and lab setup", "Target, tools and versions, and a line that testing was done only in an authorised lab.", "",
+             "## 3. Method", "\n".join("- " + x for x in MODULES.get(a["module"], ("", []))[1]), "", "## 4. Findings", ""]
+    if not a["findings"]:
+        lines.append("(No findings logged yet. Say: log finding, then describe it.)")
+    for i, f in enumerate(a["findings"], 1):
+        lines += ["### Finding %d: %s" % (i, f["title"]), "- Evidence: add your screenshot or command output here.",
+                  "- Impact: what an attacker could do.", "- Fix: %s" % (f.get("fix") or "add a recommendation."), ""]
+    lines += ["## 5. Recommendations in priority order", "List fixes from highest to lowest severity.", "",
+              "## 6. Conclusion and responsible disclosure", "Summarise, and state how you would report this to the owner.", ""]
+    return "\n".join(lines)
+
+
+def assign_parse(raw, t):
+    a = _assign()
+    m = _module_from(t)
+    if m and re.search(r"\b(assignment|lab|project|help|steps|guide)\b", t):
+        a["module"] = m
+        _save()
+        title, steps = MODULES[m]
+        return _say("Module %d, %s. " % (m, title) + " ".join("Step %d. %s" % (i + 1, s) for i, s in enumerate(steps)) +
+                    " Do the lab yourself, then say log finding for each real result, and finally write my report.")
+    mm = re.search(r"\blog (?:a )?finding\b\s*:?\s*(.+)$", raw, re.I)
+    if mm:
+        txt = mm.group(1).strip(" .")
+        fix = next((v for k, v in REMEDIATION.items() if k in txt.lower()), "")
+        a["findings"].append({"title": txt[:120], "fix": fix})
+        _save()
+        return _say("Logged finding %d: %s.%s" % (len(a["findings"]), txt[:80], (" Fix noted: " + fix) if fix else ""))
+    if re.search(r"\b(clear|reset) (my )?findings\b", t):
+        a["findings"] = []
+        _save()
+        return _say("Findings cleared.")
+    if re.search(r"\b(write|make|save|build)\b.*\b(assignment|lab) report\b|\bwrite my report\b", t):
+        return {"say": "Report skeleton saved to Downloads. Add your screenshots and output, and put it in your own words.", "ask": False,
+                "action": {"kind": "save_note", "name": "module_%d_report.md" % a["module"], "text": assign_report(a)}}
+    return None
+
+
+_old_parse = parse
+
+
+def parse(raw, t):
+    return assign_parse(raw, t) or _old_parse(raw, t)

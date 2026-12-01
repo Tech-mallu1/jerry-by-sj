@@ -12,8 +12,8 @@ android {
         applicationId = "com.techmallu.jerry"
         minSdk = 24
         targetSdk = 34
-        versionCode = 24
-        versionName = "1.9.4"
+        versionCode = 27
+        versionName = "1.9.7"
 
         ndk {
             // Chaquopy 17 + Python 3.12 only ships 64-bit ABIs (no armeabi-v7a).
@@ -21,9 +21,26 @@ android {
         }
     }
 
+    // Signing: the same key on every build, so updates install over the old app. The key comes from GitHub secrets
+    // (see SIGNING.md). Without them (local or pull-request builds) Gradle falls back to its own debug key.
+    val ksPath = System.getenv("JERRY_KEYSTORE")
+    if (ksPath != null && file(ksPath).exists()) {
+        signingConfigs {
+            create("jerry") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("JERRY_PASS")
+                keyAlias = System.getenv("JERRY_KEY_ALIAS") ?: "jerry"
+                keyPassword = System.getenv("JERRY_PASS")
+            }
+        }
+    }
     buildTypes {
+        debug {
+            signingConfigs.findByName("jerry")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
+            signingConfigs.findByName("jerry")?.let { signingConfig = it }
         }
     }
 

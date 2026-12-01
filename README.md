@@ -168,3 +168,9 @@ New `skills200.py` (offline, English). Examples: "quiz me on it act / kerala gk 
 
 ## v1.9.4 - bus skill tuned to Chalo
 Reads "Boarding stop", the stop name, bus number and "In N min" from Chalo's route screen (ignores ride time like 1hr 10min). Default taps: ?Close, ?Cancel (optional, only if present), Vithura Jersey Farm (home chip), View details. A "?" before a tap name makes it optional. If the boarding stop is scrolled away it reports the first "In N min" with its stop name.
+
+## v1.9.5
+Say "open facebook marketplace" (or "fb lite marketplace"): opens Facebook Lite, then taps its Marketplace tab.
+
+## v1.9.6 - course assignment coach
+"help with module 6 assignment" (modules 3 to 6), "log finding: ...", "write my report" (saves a report skeleton to Downloads).

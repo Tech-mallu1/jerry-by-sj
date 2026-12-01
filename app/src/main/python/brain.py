@@ -1364,6 +1364,16 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- Facebook Lite -> Marketplace: open the app, then tap its Marketplace tab (via the chain)
+    if re.search(r"\b(fb|facebook)\b.*\bmarket ?place\b|\bmarket ?place\b.*\b(fb|facebook)\b", t):
+        res = _simple_action({"kind": "open_app", "package": "com.facebook.lite", "label": "Facebook Lite",
+                              "ok_say": "Opening Facebook Lite, then Marketplace.", "fail_say": "I couldn't open Facebook Lite."},
+                             "Opening Facebook Lite, then Marketplace.", "en",
+                             fail=_txt(lang, "I couldn't open Facebook Lite.", "ഫേസ്ബുക്ക് ലൈറ്റ് തുറക്കാൻ കഴിഞ്ഞില്ല."))
+        d = json.loads(res)
+        d["chain"] = ["click marketplace"]
+        return json.dumps(d, ensure_ascii=False)
+
     # --- skills pack 1: drills, lookups, security tools, job pipeline (skills100.py)
     sk = skills200.parse(raw, t) or skills100.parse(raw, t)
     if sk:

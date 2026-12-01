@@ -55,3 +55,21 @@ class Pack2(unittest.TestCase):
         r = h("quiz me on it act")
         self.assertIn("identity theft", r["say"])
         self.assertEqual(h("66c")["say"].split()[0] != "", True)
+
+
+class Market(unittest.TestCase):
+    def test_marketplace(self):
+        memory.reset_for_tests(); brain.reset_all(); brain._cfg["auto"] = False
+        r = json.loads(brain.handle("open facebook marketplace"))
+        self.assertEqual(r["action"]["package"], "com.facebook.lite")
+        self.assertEqual(r["chain"], ["click marketplace"])
+
+
+class Assign(unittest.TestCase):
+    def test_flow(self):
+        memory.reset_for_tests(); brain.reset_all(); brain._cfg["auto"] = False
+        self.assertIn("DVWA", json.loads(brain.handle("help with module 6 assignment"))["say"])
+        self.assertIn("Fix noted", json.loads(brain.handle("log finding: reflected XSS on search page"))["say"])
+        r = json.loads(brain.handle("write my report"))
+        self.assertEqual(r["action"]["kind"], "save_note")
+        self.assertIn("reflected XSS", r["action"]["text"])
