@@ -12,8 +12,8 @@ android {
         applicationId = "com.techmallu.jerry"
         minSdk = 24
         targetSdk = 34
-        versionCode = 41
-        versionName = "1.12.0"
+        versionCode = 45
+        versionName = "1.16.0"
 
         ndk {
             // Chaquopy 17 + Python 3.12 only ships 64-bit ABIs (no armeabi-v7a).
@@ -73,4 +73,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.3.4")
     implementation("androidx.lifecycle:lifecycle-service:2.8.4")
     implementation("com.google.mediapipe:tasks-vision:0.10.14")
+
+    // "Hey Jerry": small offline speech model that only listens for that phrase (the model itself is downloaded on first use)
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
+    implementation("com.alphacephei:vosk-android:0.3.47")
 }

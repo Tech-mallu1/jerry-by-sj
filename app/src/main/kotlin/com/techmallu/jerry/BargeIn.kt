@@ -19,9 +19,14 @@ import kotlin.math.max
 object BargeIn {
     @Volatile private var running = false
     private var thread: Thread? = null
+    @Volatile private var pre: ByteArray? = null
+
+    /** The last second or so of sound before the trigger (16 kHz, 16-bit, little endian), so the first words you said aren't lost. */
+    fun takePreRoll(): ByteArray? { val p = pre; pre = null; return p }
 
     fun start(ctx: Context, onTrigger: () -> Unit) {
         if (running) return
+        pre = null
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         running = true
         thread = Thread {
@@ -39,6 +44,9 @@ object BargeIn {
                 }
                 ar.startRecording()
                 val buf = ShortArray(rate / 25)                 // 40 ms
+                val ringFrames = 30                             // 1.2 s of pre-roll
+                val ring = Array(ringFrames) { ShortArray(buf.size) }
+                var ringPos = 0
                 var baseline = 0.0
                 var frames = 0
                 var loud = 0
@@ -48,10 +56,17 @@ object BargeIn {
                     var sum = 0.0
                     for (i in 0 until n) sum += abs(buf[i].toInt())
                     val level = sum / n
+                    System.arraycopy(buf, 0, ring[ringPos], 0, n); ringPos = (ringPos + 1) % ringFrames
                     frames++
                     if (frames <= 15) { baseline = max(baseline, level); continue }      // first 0.6 s: Jerry's own voice
-                    if (level > max(baseline * 2.5, 1800.0)) loud++ else loud = max(0, loud - 1)
-                    if (loud >= 6) { running = false; onTrigger(); break }                 // ~240 ms of clearly louder sound
+                    val trig = max(baseline * 2.5, 1800.0)
+                    if (level > trig) loud++ else { loud = max(0, loud - 1); baseline = max(baseline * 0.995, level) }   // follows Jerry's own volume
+                    if (loud >= 6) {                                                        // ~240 ms of clearly louder sound
+                        val bytes = java.nio.ByteBuffer.allocate(ringFrames * buf.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                        for (k in 0 until ringFrames) for (v in ring[(ringPos + k) % ringFrames]) bytes.putShort(v)
+                        pre = bytes.array()
+                        running = false; onTrigger(); break
+                    }
                 }
             } catch (_: Throwable) {
             } finally {

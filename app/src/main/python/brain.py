@@ -25,6 +25,10 @@ import teach
 import people
 import shopapp
 import shop
+import gemini
+import echo
+import claude
+import ghpush
 import ops
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
@@ -51,6 +55,11 @@ def reset_all():
     reset()
     _S["typing"] = False
     _S["autoscroll"] = None
+    try:
+        gemini.reset()
+        echo.reset()
+    except NameError:
+        pass
     return "ok"
 
 
@@ -1371,6 +1380,19 @@ def handle(text):
     return _route(raw, t, lang)
 
 
+def _ask_ai(question, lang):
+    """The question goes to Gemini (Gemini.kt makes the call); anything secret-looking stays on the phone."""
+    if not _cfg.get("ai"):
+        return _out("say", _txt(lang, "Gemini isn't set up. Add your key in Jerry's settings.",
+                                "ജെമിനി സജ്ജമാക്കിയിട്ടില്ല. ക്രമീകരണത്തിൽ കീ ചേർക്കൂ."), lang)
+    if gemini.is_private(question):
+        return _out("say", _txt(lang, "That looks private, so I won't send it to Gemini.",
+                                "അത് സ്വകാര്യമായി തോന്നുന്നു, അതിനാൽ ജെമിനിക്ക് അയക്കുന്നില്ല."), lang)
+    act = {"kind": "ask_ai", "question": question, "model": _cfg.get("ai_model") or gemini.DEFAULT_MODEL,
+           "fail_say": "I couldn't reach Gemini."}
+    return _simple_action(act, _txt(lang, "One moment.", "ഒരു നിമിഷം."), lang, fail="I couldn't reach Gemini.")
+
+
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
     # --- the answer to "which colour / storage?" while a shopping app is open
@@ -1381,10 +1403,24 @@ def _route(raw, t, lang):
                 return _simple_action(sc["action"], sc["say"], "en", fail=sc["action"]["fail_say"])
             return _out("say", sc["say"], "en")
 
+    # --- "dump screen": copies what Jerry sees on the screen, to paste to the developer when a button can't be found
+    if shopapp.dump_parse(raw):
+        return _simple_action({"kind": "dump_screen"}, " ", "en", fail="I couldn't read the screen.")
+
     # --- "checkout realme p4x 5g in flipkart": opens the shopping app and looks at the product there
     sa = shopapp.parse(raw, t)
     if sa:
         return _simple_action(sa["action"], sa["say"], "en", fail=sa["action"]["fail_say"])
+
+    # --- the Claude app / GitHub loop: "type in claude ...", "push the zip to github", "update jerry from claude"
+    cl = claude.parse(raw, t)
+    if cl:
+        return _simple_action(cl["action"], cl["say"], "en", fail=cl["action"]["fail_say"])
+
+    # --- "ask gemini what is a firewall": straight to Gemini
+    gq = gemini.explicit(raw)
+    if gq:
+        return _ask_ai(gq, lang)
 
     # --- mark commands first: a taught name (or "click <name>") beats every other command
     if not teach.mark_pending():
@@ -1845,6 +1881,10 @@ def _route(raw, t, lang):
         ds = persona.dataset_reply(t)
         if ds:
             return _out("say", ds, lang)
+
+    # --- nothing matched: with a Gemini key set, an open question goes to Gemini
+    if _cfg.get("ai") and not _S.get("_depth") and gemini.worth_asking(raw):
+        return _ask_ai(rawc or raw, lang)
 
     _S["misses"] += 1
     if _S["misses"] == 1 and 2 <= len(t.split()) <= 8 and not _S.get("_depth"):
@@ -2394,3 +2434,50 @@ def describe_screen(nodes, app_label, lang):
             s += "You can tap: " + ", ".join(buttons) + "."
     reset()
     return _out("say", s.strip(), lang)
+
+
+# ---- Gemini bridge (called from Gemini.kt) and the echo filter (called from JerryService.kt)
+def ai_request(question, model=""):
+    return gemini.request_json(question, model or _cfg.get("ai_model") or gemini.DEFAULT_MODEL)
+
+
+def ai_response(raw, question=""):
+    return gemini.parse_response(raw, question)
+
+
+def ai_http_error(code, body=""):
+    return gemini.http_error_text(int(code), body)
+
+
+def echo_said(text):
+    echo.said(text)
+    return "ok"
+
+
+def echo_strip(heard):
+    return echo.strip_echo(heard)
+
+
+# ---- GitHub / Claude bridges (called from GitHubSync.kt and ClaudeApp.kt)
+def gh_push(zip_path, repo, branch, token):
+    return ghpush.push(zip_path, repo, branch, token)
+
+
+def gh_run(repo, token, sha):
+    return ghpush.run_for(repo, token, sha)
+
+
+def gh_failure(repo, token, run_id, number=""):
+    return ghpush.failure(repo, token, str(run_id), str(number))
+
+
+def gh_update_json(repo, branch, token):
+    return ghpush.update_json(repo, branch, token)
+
+
+def claude_limit_seconds(nodes_json, secs_of_day=0):
+    return int(claude.limit_seconds(nodes_json, int(secs_of_day)))
+
+
+def claude_send_bounds(nodes_json):
+    return claude.send_bounds(nodes_json)

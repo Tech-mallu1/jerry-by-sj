@@ -172,12 +172,13 @@ class JerryService : Service(), JerryListener.Callback {
         }.also { it.show() }
         MediaGuard.start(this)
         main.postDelayed(mediaWatch, 4_000)
-        Speaker.onBargeIn = { main.post { if (active) listen() } }      // you talked over Jerry: stop and listen
+        Speaker.onBargeIn = { main.post { if (active) { listener.preRoll = BargeIn.takePreRoll(); listen() } } }      // you talked over Jerry: stop and listen
         brainExec.execute {
             try {
                 Brain.reset()
                 Brain.configure(Prefs.flag(this, Prefs.NO_CONFIRM, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" },
-                    java.io.File(filesDir, "brain_memory.json").absolutePath, Prefs.flag(this, Prefs.PRO_MAIL, true), Prefs.flag(this, Prefs.HUMAN_TALK, true))
+                    java.io.File(filesDir, "brain_memory.json").absolutePath, Prefs.flag(this, Prefs.PRO_MAIL, true), Prefs.flag(this, Prefs.HUMAN_TALK, true),
+                    Gemini.enabled(this), Gemini.model(this))
                 Brain.setContext(Contacts.json(this), Apps.json(this))
             } catch (_: Throwable) {}
             main.post {
@@ -303,6 +304,18 @@ class JerryService : Service(), JerryListener.Callback {
     /** While a video or song plays, Jerry ignores everything until it hears "hey Jerry". */
     override fun onFinal(text: String) {
         if (!active) return
+        // what was heard may be partly Jerry's own voice: take Jerry's words out, then carry on with what is left
+        brainExec.execute {
+            val left = Brain.echoStrip(text).trim()
+            main.post {
+                if (!active) return@post
+                if (left.isEmpty()) { JerryBus.heard("(that was my own voice)"); listen() } else heard(left)
+            }
+        }
+    }
+
+    private fun heard(text: String) {
+        if (!active) return
         val now = SystemClock.uptimeMillis()
         if (Prefs.flag(this, Prefs.MEDIA_WAKE, true) && MediaGuard.mediaActive(this) && now > awakeUntil) {
             val woke = Regex("(?i)\\bjerry\\b|ജെറി").containsMatchIn(text)
@@ -373,11 +386,11 @@ class JerryService : Service(), JerryListener.Callback {
         val needsScreenAccess = JerryAccessibilityService.instance == null && (
             kind in setOf("ui_click", "scroll", "back", "home", "double_tap", "global", "type", "ime_enter",
                 "clear_text", "install", "click_any", "tap_rect", "autoscroll", "colors", "wa_call", "send_typed",
-                "plan", "micam", "tap_at", "click_color", "mark", "shop_app") ||
+                "plan", "micam", "tap_at", "click_color", "mark", "shop_app", "dump_screen", "claude_type", "claude_limit") ||
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()
-        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "alarm_list", "shop_app")
+        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "alarm_list", "shop_app", "ask_ai", "dump_screen", "gh_sync", "claude_type", "claude_limit")
         val useNote = note.isNotBlank() && (ok || kind in noteKinds)
         val msgLang = if (useNote && noteLang.isNotEmpty()) noteLang else lang
         val msg = when {

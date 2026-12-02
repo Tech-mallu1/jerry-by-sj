@@ -109,6 +109,42 @@ object Actions {
                 "timer" -> done(JerryAlarms.addTimer(ctx, a.getInt("seconds")))
                 "alarm_list" -> alarmList(ctx, a.optString("lang", "en"), done)
                 "shop_app" -> ShopApp.run(ctx, a, done)
+                "dump_screen" -> a11y(done) { svc ->
+                    val snap = try { svc.snapshot() } catch (_: Throwable) { null }
+                    if (snap == null) done(false) else {
+                        // only nodes that say or do something, compact: enough to see where a button is and what it is called
+                        val out = StringBuilder("app=${snap.pkg}\n")
+                        try {
+                            val arr = org.json.JSONArray(snap.json)
+                            for (i in 0 until arr.length()) {
+                                val o = arr.getJSONObject(i)
+                                if (o.optString("t").isEmpty() && o.optString("d").isEmpty() && o.optString("r").isEmpty() && !o.optBoolean("c") && !o.optBoolean("e")) continue
+                                out.append(o.toString()).append('\n')
+                            }
+                        } catch (_: Throwable) { out.append(snap.json) }
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Jerry screen", out.toString().take(400_000)))
+                        note = "I copied what I can see on the screen. Paste it to your developer."; noteLang = "en"
+                        done(true)
+                    }
+                }
+                "gh_sync" -> GitHubSync.start(ctx, a.optString("mode", "push")) { m -> note = m; noteLang = "en"; ui.post { done(true) } }
+                "claude_type" -> ui.post {
+                    ClaudeApp.type(ctx, a.optString("text"), true) { err -> if (err != null) { note = err; noteLang = "en" }; done(err == null) }
+                }
+                "claude_limit" -> {
+                    if (!ClaudeApp.open(ctx)) { note = "I couldn't open the Claude app."; noteLang = "en"; done(false) }
+                    else ui.postDelayed({
+                        val s = ClaudeApp.checkLimit(ctx, false)
+                        note = if (s > 0) "Claude's limit is reached. I'll type continue in ${ClaudeApp.human(s)}." else "I don't see a limit message on Claude's screen."
+                        noteLang = "en"; done(true)
+                    }, 2500)
+                }
+                "ask_ai" -> Thread {
+                    val ans = Gemini.ask(ctx, a.optString("question"), a.optString("model"))
+                    note = ans; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(ans)) "ml" else "en"
+                    ui.post { done(true) }
+                }.also { it.isDaemon = true }.start()
                 "mark" -> a11y(done) { svc ->
                     when (a.optString("op")) {
                         "start" -> MarkOverlay.start(svc)

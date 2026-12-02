@@ -52,6 +52,8 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     private var feedThread: Thread? = null
     @Volatile private var feedRun = false
     private var feedFails = 0
+    /** Sound captured just before a talk-over (see BargeIn); fed to the recognizer first so your first words are heard. */
+    @Volatile var preRoll: ByteArray? = null
 
     // With the own microphone the recognizer can keep waiting for more audio, so a finished sentence is
     // also submitted by Jerry itself after a short silence.
@@ -92,6 +94,8 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
             feedThread = Thread {
                 val buf = ByteArray(min)
                 try {
+                    val first = preRoll; preRoll = null
+                    if (first != null) out.write(first)
                     while (feedRun) {
                         val n = ar.read(buf, 0, buf.size)
                         if (n > 0) out.write(buf, 0, n) else if (n < 0) break
@@ -141,8 +145,8 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     fun warm() {
         if (rec != null) return
         try {
-            if (!SpeechRecognizer.isRecognitionAvailable(ctx)) return
-            rec = SpeechRecognizer.createSpeechRecognizer(ctx).also { it.setRecognitionListener(listener) }
+            if (!Recog.available(ctx)) return
+            rec = Recog.create(ctx).also { it.setRecognitionListener(listener) }
         } catch (_: Exception) { rec = null }
     }
 
@@ -158,12 +162,12 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
         main.postDelayed({
             if (!want) return@postDelayed
             MediaGuard.note()
-            if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
+            if (!Recog.available(ctx)) {
                 cb.onFatal("Speech recognition isn't available. Please install or enable the Google app.")
                 return@postDelayed
             }
             try {
-                val r = rec ?: SpeechRecognizer.createSpeechRecognizer(ctx).also {
+                val r = rec ?: Recog.create(ctx).also {
                     it.setRecognitionListener(listener)
                     rec = it
                 }

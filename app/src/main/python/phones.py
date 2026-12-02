@@ -14,7 +14,7 @@ BRAND_RE = re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(b) for b in sorte
                       r"|mi\s?\d+[a-z]*|mi\s?(?:note|max|mix|a\d)|(?:phone|poco|moto|narzo|vivo)\s?[a-z]?\d+[a-z]*)(?![a-z0-9])")
 # feature -> words the user may say, and which spec rows to read: (section regex, label regex)
 FEATURES = {
-    "display": (["display", "screen", "panel", "amoled", "refresh rate"], [("Display", "Type|Size|Resolution|Protection")]),
+    "display": (["display", "screen", "panel", "amoled", "refresh rate"], [("Display", "Type|Size|Resolution|Protection|Refresh rate")]),
     "chipset": (["processor", "chipset", "cpu", "soc", "snapdragon", "dimensity", "gpu"], [("Platform", "Chipset|CPU|GPU")]),
     "memory": (["ram", "storage", "memory", "microsd", "sd card", "expandable"], [("Memory", "Card slot|Internal")]),
     "camera": (["camera", "photo", "video recording", "megapixel", "mp"], [("Main Camera", ".*"), ("Selfie camera", ".*")]),
@@ -147,7 +147,7 @@ def pros_cons(sp):
         cons.append("no 3.5 mm headphone jack")
     if re.search(r"IP6\d|IP5\d", build + " " + " ".join(v for _, v in get(sp, "Body", ".*")) , re.I):
         pros.append("dust and water resistance rating")
-    else:
+    elif sp.get("full", True):
         cons.append("no IP water-resistance rating listed")
     if re.search(r"UFS", mem):
         pros.append("UFS storage")
@@ -249,3 +249,110 @@ def highlight_json(feature=""):
         for sec, lab in FEATURES[f][1]:
             rules.append([sec, lab])
     return json.dumps(rules)
+
+
+# ---------------------------------------------------------------- other spec sites (Smartprix, 91mobiles, Beebom) from page text
+# (page label regex, section, canonical label). The page text is read as a flat list of cells: a label cell, then its value cell.
+_TEXT_LABELS = [
+    (r"screen size|display size|size \(inches?\)|screen size \(inches?\)", "Display", "Size"),
+    (r"display type|screen type|panel type|display technology|type of display", "Display", "Type"),
+    (r"resolution|screen resolution|display resolution", "Display", "Resolution"),
+    (r"refresh rate|screen refresh rate|display refresh rate", "Display", "Refresh rate"),
+    (r"screen protection|display protection|protection|screen guard", "Display", "Protection"),
+    (r"chipset|processor|processor name|soc|processor type|chipset name", "Platform", "Chipset"),
+    (r"cpu|processor cores?|cpu cores?|core|clock speed", "Platform", "CPU"),
+    (r"gpu|graphics|graphics processor", "Platform", "GPU"),
+    (r"operating system|os|os version|android version|os version name", "Platform", "OS"),
+    (r"ram|ram size|memory \(ram\)", "_ram", ""),
+    (r"internal storage|storage|rom|internal memory|storage capacity|inbuilt storage", "_rom", ""),
+    (r"expandable memory|memory card|memory card slot|card slot|expandable storage|microsd|external memory", "Memory", "Card slot"),
+    (r"rear camera|primary camera|main camera|back camera|rear camera setup|primary camera setup", "Main Camera", "Camera"),
+    (r"front camera|selfie camera|secondary camera|front camera setup|selfie camera setup", "Selfie camera", "Camera"),
+    (r"battery capacity|battery|battery size|capacity", "Battery", "Type"),
+    (r"charging|fast charging|charger|quick charging|charging speed|fast charge", "Battery", "Charging"),
+    (r"dimensions|dimension|size & weight", "Body", "Dimensions"),
+    (r"weight|weight \(g\)|phone weight", "Body", "Weight"),
+    (r"build material|build|body material|water resistant|ip rating|dust resistant|water & dust resistance", "Body", "Build"),
+    (r"sim|sim slots?|sim type|sim card|sim configuration", "Body", "SIM"),
+    (r"network|network type|network support|supported networks|technology", "Network", "Technology"),
+    (r"5g bands?|5g band|5g network|5g bands supported", "Network", "5G bands"),
+    (r"wi-?fi|wlan|wi-?fi version", "Comms", "WLAN"),
+    (r"bluetooth|bluetooth version", "Comms", "Bluetooth"),
+    (r"nfc", "Comms", "NFC"),
+    (r"usb|usb connectivity|usb type|usb port", "Comms", "USB"),
+    (r"gps|navigation|positioning", "Comms", "Positioning"),
+    (r"3\.5mm headphone jack|headphone jack|audio jack|3\.5 mm jack", "Sound", "3.5mm jack"),
+    (r"loudspeaker|speakers?|stereo speakers?", "Sound", "Loudspeaker"),
+    (r"sensors?|sensor", "Features", "Sensors"),
+    (r"price|starting price|price in india", "Misc", "Price"),
+    (r"launch date|launched|announced|release date|launch|availability", "Launch", "Announced"),
+]
+_TEXT_RX = [(re.compile(r"(?:%s)" % p, re.I), sec, lab) for p, sec, lab in _TEXT_LABELS]
+
+
+def _label_of(cell):
+    low = re.sub(r"\s+", " ", cell.strip().lower().rstrip(":")).strip()
+    if not low or len(low) > 40:
+        return None
+    for rx, sec, lab in _TEXT_RX:
+        if rx.fullmatch(low):
+            return sec, lab
+    return None
+
+
+def parse_text(text):
+    """{'title', 'rows', 'full': False} from a page's visible text: the first line is the page title, the rest is read as label/value cells."""
+    lines = [re.sub(r"\s+", " ", x).strip() for x in (text or "").replace("\r", "").split("\n")]
+    lines = [x for x in lines if x]
+    title = lines[0] if lines else ""
+    title = re.split(r"\s+[-|\u2013\u2014]\s+|\s*\|\s*", title)[0]
+    title = re.sub(r"(?i)\b(full )?(specifications?|specs|price in india|price|features)\b.*$", "", title).strip(" :-")
+    cells = []
+    for ln in lines[1:]:
+        for c in ln.split("\t"):
+            c = c.strip()
+            if not c:
+                continue
+            m = re.match(r"^([A-Za-z0-9 &./()+-]{2,34}):\s+(.+)$", c)      # "Label: value" in one cell
+            if m and _label_of(m.group(1)):
+                cells.extend([m.group(1), m.group(2)])
+            else:
+                cells.append(c)
+    found, ram, rom = {}, [], []
+    for i, c in enumerate(cells[:-1]):
+        key = _label_of(c)
+        if not key:
+            continue
+        val = cells[i + 1]
+        if _label_of(val) or len(val) > 160 or val.lower() in ("yes", "no", "-") and key[0] not in ("Comms", "Sound"):
+            continue
+        sec, lab = key
+        if sec == "_ram":
+            if len(ram) < 2 and val not in ram:
+                ram.append(val)
+        elif sec == "_rom":
+            if len(rom) < 2 and val not in rom:
+                rom.append(val)
+        elif (sec, lab) not in found:
+            found[(sec, lab)] = val
+    rows = [(sec, lab, v) for (sec, lab), v in found.items()]
+    if ram or rom:
+        rows.append(("Memory", "Internal", ", ".join(x for x in (" / ".join(rom), (" / ".join(ram) + " RAM") if ram else "") if x)))
+    return {"title": title, "rows": rows, "full": False}
+
+
+def answer_text(text, feature="", query=""):
+    """Same answer as answer_json, from another site's page text (see parse_text)."""
+    try:
+        sp = parse_text(text)
+        if len(sp["rows"]) < 3:
+            return "I couldn't read that page."
+        if not sp["title"]:
+            sp["title"] = query
+        _last.update(name=sp["title"], specs=sp)
+        warn = mismatch(sp["title"], query)
+        if feature and feature in FEATURES:
+            return "%s%s. %s" % (warn, sp["title"], feature_text(sp, feature))
+        return warn + overview(sp)
+    except Exception:
+        return "I couldn't read that page."

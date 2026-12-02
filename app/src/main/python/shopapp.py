@@ -56,12 +56,40 @@ def pick_pkg(site, installed):
     return ""
 
 
+_SITE_END = re.compile(r"\b(?:in|on|at|from|using|inside)\s+(?:the\s+)?(?P<site>" + SITE_RX + r")(?:\s+app)?\s*$")
+_PRICE_JUNK = re.compile(r"\b(?:check|what(?:'?s| is| are)|tell me|show me|find|look\s*up|lookup|search(?:\s+for)?|how much(?:\s+(?:is|does|for))?|"
+                         r"the|price|prices|cost|costs|of|for|rate|cheapest|cheap|compare|best deal|in rupees|please|me|a|an)\b")
+
+
+def _parse_price(low):
+    """'price of realme 14 pro on amazon' -> a price check inside that one shopping app (None when no app is named)."""
+    if re.search(r"\b(?:cheapest|best price|best deal|lowest|compare|comparison|deals?)\b", low):
+        return None                                      # shopping around: shop.py compares on the web
+    m = _SITE_END.search(low)
+    if not m or len(re.findall(SITE_RX, low)) != 1:      # no app named, or several shops: shop.py compares on the web
+        return None
+    site = site_key(m.group("site"))
+    q = re.sub(r"\s+", " ", _PRICE_JUNK.sub(" ", low[:m.start()])).strip()
+    if not site or len(q) < 2:
+        return None
+    app = APPS[site]
+    return {"say": "Checking the price of %s in %s." % (q, app["name"]),
+            "action": {"kind": "shop_app", "op": "start", "mode": "price", "site": site, "name": app["name"], "pkgs": app["pkgs"],
+                       "search": app["search"], "query": q, "fail_say": "I couldn't finish that in %s." % app["name"]}}
+
+
+def dump_parse(raw):
+    """'dump screen' -> True: copy what Jerry sees on the screen so it can be pasted to the developer."""
+    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower()).strip()
+    return bool(re.fullmatch(r"(?:please )?(?:dump|copy|save|export)\s+(?:the\s+)?screen(?:\s+(?:details|info|nodes|data|dump))?|screen dump", low))
+
+
 def parse(raw, t):
     """'checkout realme p4x 5g in flipkart' -> {'say', 'action'} or None."""
     low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
     low = re.sub(r"\s+", " ", low).strip()
     if _PRICE_WORDS.search(low):
-        return None
+        return _parse_price(low)
     m = _CMD.match(low)
     if not m:
         return None
@@ -111,6 +139,93 @@ def result_bounds(nodes_json, query):
             loose = b
     pick = best or loose
     return json.dumps(pick) if pick else ""
+
+
+def search_bounds(nodes_json):
+    """Where the search box is, from its shape, when it has no readable label (Flipkart's shows a rotating hint such as "mobiles"):
+    a wide, short box in the upper part of the screen. Prefers one that says 'search', is editable or clickable. '' if none."""
+    nodes = _nodes(nodes_json)
+    sw, sh = _screen(nodes)
+    best, score_best = None, 0
+    for n in nodes:
+        b = n.get("b")
+        if not b:
+            continue
+        w, h = b[2] - b[0], b[3] - b[1]
+        if w < sw * 0.45 or h < sh * 0.03 or h > sh * 0.11 or b[1] < sh * 0.04 or b[1] > sh * 0.32:
+            continue
+        label = ((n.get("t") or "") + " " + (n.get("d") or "") + " " + (n.get("r") or "")).lower()
+        sc = 1
+        if "search" in label:
+            sc += 6
+        if n.get("e"):
+            sc += 5
+        if n.get("c"):
+            sc += 2
+        if w >= sw * 0.7:
+            sc += 1
+        if sc > score_best or (sc == score_best and best and w * h > (best[2] - best[0]) * (best[3] - best[1])):
+            best, score_best = b, sc
+    return json.dumps(best) if best and score_best >= 2 else ""
+
+
+_PRICE_RX = re.compile(r"(?:₹|rs\.?\s?|inr\s?)\s?([\d,]{3,9}(?:\.\d+)?)", re.I)
+_NOT_PRICE = re.compile(r"(?i)emi|/\s?mo|per month|month|off\b|cashback|save|discount|bank|exchange|coupon|cart|delivery")
+
+
+def _title_node(nodes, query):
+    sw, sh = _screen(nodes)
+    best = None
+    for n in nodes:
+        b = n.get("b")
+        title = (n.get("t") or n.get("d") or "").strip()
+        if not b or len(title) < 6 or b[1] < sh * 0.12 or b[3] > sh * 0.97:
+            continue
+        low = title.lower()
+        if "sponsored" in low or low in ("ad", "sponsored"):
+            continue
+        if shop.title_matches(title, query) and (best is None or b[1] < best["b"][1]):
+            best = n
+    return best
+
+
+def price_of(nodes_json, query):
+    """The price shown with the first search result that is the asked phone: {'title','price','num'} as JSON, or ''."""
+    nodes = _nodes(nodes_json)
+    tn = _title_node(nodes, query)
+    if not tn:
+        return ""
+    tb = tn["b"]
+    cands = []
+    for n in nodes:
+        b = n.get("b")
+        txt = " ".join(x for x in ((n.get("t") or ""), (n.get("d") or "")) if x)
+        if not b or n is tn or not txt or _NOT_PRICE.search(txt):
+            continue
+        m = _PRICE_RX.search(txt)
+        if not m or b[1] < tb[1] - 40 or b[1] > tb[3] + 460:
+            continue
+        try:
+            num = float(m.group(1).replace(",", ""))
+        except ValueError:
+            continue
+        if num < 2000:
+            continue
+        cands.append((abs(b[1] - tb[3]), num, m.group(1)))
+    if not cands:
+        return ""
+    cands.sort()
+    _d, num, shown = cands[0]
+    return json.dumps({"title": (tn.get("t") or tn.get("d") or "").strip(), "price": "₹" + shown, "num": num}, ensure_ascii=False)
+
+
+def price_say(nodes_json, query, name):
+    p = price_of(nodes_json, query)
+    if not p:
+        return ""
+    d = json.loads(p)
+    title = re.sub(r"\s+", " ", d["title"])[:70]
+    return "On %s, %s is %s rupees." % (name, title, d["price"].lstrip("₹"))
 
 
 def variants(texts):

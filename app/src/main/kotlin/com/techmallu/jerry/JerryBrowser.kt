@@ -124,14 +124,17 @@ class JerryBrowser : Activity() {
             web.loadUrl("https://m.gsmarena.com/results.php3?sQuickSearch=yes&sName=" + java.net.URLEncoder.encode(query, "UTF-8"))
         }
         var polling = false
+        var tryAlt: (Int) -> Unit = {}                   // other spec sites, set up below
         fun readSpecs() {
             stage = 3
             main.postDelayed({
                 if (my != gen) return@postDelayed
                 js("(function(){return document.documentElement.outerHTML})()") { html ->
                     val text = try { Brain.phoneAnswer(html, feature, query) } catch (_: Throwable) { "I couldn't read the spec page." }
+                    if (text.startsWith("I couldn't read")) { tryAlt(0); return@js }        // GSMArena gave a page without specs
                     val rules = try { Brain.phoneHighlight(feature) } catch (_: Throwable) { "[]" }
                     js(HIGHLIGHT_SPECS.replace("RULES", rules)) { n ->
+                        stage = 8                                                    // done: the 45 s fallback timer must not fire now
                         say(text + if (n == "1") "\nHighlighted in yellow." else "")
                         BrowserBridge.finish(text)
                     }
@@ -147,14 +150,61 @@ class JerryBrowser : Activity() {
                 when {
                     st == "challenge" -> {
                         if (tries == 2) say("GSMArena is verifying the browser. Waiting for it to finish... tap the checkbox if one shows.")
-                        if (tries > 60) { polling = false; say("GSMArena's verification didn't finish."); BrowserBridge.finish("GSMArena's verification didn't finish, so I couldn't read the specs. Try again in a moment.") }
+                        if (tries > 16) { polling = false; tryAlt(0) }                  // ~25 s: use another site instead of waiting longer
                         else main.postDelayed({ gsmCheck(tries + 1) }, 1500)
                     }
                     st == "phone" -> { polling = false; readSpecs() }
                     st.startsWith("list:") -> { polling = false; stage = 2; say("Opening the product page..."); web.loadUrl(st.removePrefix("list:")) }
                     tries < 3 -> main.postDelayed({ gsmCheck(tries + 1) }, 1200)
                     !fellBack -> { polling = false; fallbackSearch() }
-                    else -> { polling = false; say("I couldn't find a phone called $query."); BrowserBridge.finish("I couldn't find a phone called $query. Try the full model name.") }
+                    else -> { polling = false; tryAlt(0) }
+                }
+            }
+        }
+        // GSMArena blocked, blank or without the phone: try Smartprix, then 91mobiles, then Beebom Gadgets, each found through Google
+        tryAlt = { i ->
+            if (my == gen) {
+                if (i >= ALTS.size) {
+                    stage = 9; polling = false
+                    val m = "I couldn't get the specs for $query from GSMArena or the other sites. Try again in a moment."
+                    say(m); BrowserBridge.finish(m)
+                } else {
+                    val alt = ALTS[i]
+                    stage = 7; polling = false
+                    say((if (i == 0) "GSMArena didn't work." else "That didn't work either.") + " Trying ${alt.name}...")
+                    var step = 0
+                    val giveUp = { if (my == gen && step < 3) { step = 3; tryAlt(i + 1) } }
+                    main.postDelayed({ giveUp() }, 30_000)
+                    pageDone = { url ->
+                        if (my == gen) when {
+                            step == 0 && url.contains("google.") && url.contains("/search") -> {
+                                step = 1
+                                main.postDelayed({
+                                    if (my != gen || step != 1) return@postDelayed
+                                    js(CLICK_SITE.replace("RX", JSONObject.quote(alt.rx))) { r ->
+                                        val link = r.trim().trim('"')
+                                        if (link.isBlank() || link == "null") giveUp()
+                                        else { step = 2; say("Opening ${alt.name}..."); web.loadUrl(alt.open(link)) }
+                                    }
+                                }, 1800)
+                            }
+                            step == 2 && url.contains(alt.domain) -> {
+                                step = 4
+                                main.postDelayed({
+                                    if (my != gen) return@postDelayed
+                                    js("(function(){window.scrollBy(0,500);return document.title+'\\n'+document.body.innerText})()") { page ->
+                                        val text = try { Brain.phoneAnswerText(page, feature, query) } catch (_: Throwable) { "I couldn't read that page." }
+                                        if (text.startsWith("I couldn't")) { step = 3; tryAlt(i + 1) }
+                                        else {
+                                            val msg = "GSMArena didn't load, so this is from ${alt.name}. $text"
+                                            say(msg); BrowserBridge.finish(msg)
+                                        }
+                                    }
+                                }, 3_500)
+                            }
+                        }
+                    }
+                    web.loadUrl("https://www.google.com/search?q=" + java.net.URLEncoder.encode("$query specifications site:${alt.domain}", "UTF-8") + "&hl=en&gl=in")
                 }
             }
         }
@@ -179,8 +229,20 @@ class JerryBrowser : Activity() {
         }
         // if Google shows a consent or captcha page and never reaches results, use GSMArena search after 12 s
         main.postDelayed({ if (my == gen && stage == 0) fallbackSearch() }, 12_000)
+        main.postDelayed({ if (my == gen && stage in 0..5) tryAlt(0) }, 45_000)          // nothing readable after 45 s: other sites
         web.loadUrl("https://www.google.com/search?q=" + java.net.URLEncoder.encode("features of $query", "UTF-8") + "&hl=en&gl=in")
     }
+
+    private class Alt(val name: String, val domain: String, val rx: String, val suffix: String) {
+        fun open(link: String) = link.substringBefore('?').substringBefore('#') + suffix
+    }
+    private val ALTS = listOf(
+        Alt("Smartprix", "smartprix.com", """^https?://(www\.)?smartprix\.com/mobiles/[a-z0-9-]+-ppd[a-z0-9]+/?(\?.*)?$""", ""),
+        Alt("91mobiles", "91mobiles.com", """^https?://(www\.)?91mobiles\.com/[a-z0-9-]+-price-in-india/?(\?.*)?$""", "?ty=specs"),
+        Alt("Beebom Gadgets", "gadgets.beebom.com", """^https?://gadgets\.beebom\.com/mobile/[a-z0-9-]+/?(\?.*)?$""", "?view=specs"))
+
+    // the first link on the Google results page that matches a site's phone page address (RX is replaced by the pattern)
+    private val CLICK_SITE = """(function(rx){var re=new RegExp(rx),as=document.querySelectorAll('a[href]');for(var i=0;i<as.length;i++){var h=as[i].href||'';if(re.test(h))return h;}return '';})(RX)"""
 
     // the link that starts with https://m.gsmarena.com comes first; any other GSMArena phone page is the fallback
     private val CLICK_GSMARENA = """(function(){var as=document.querySelectorAll('a[href]'),any='';for(var i=0;i<as.length;i++){var h=as[i].href||'';

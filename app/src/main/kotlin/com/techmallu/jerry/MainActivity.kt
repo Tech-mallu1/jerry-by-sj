@@ -164,7 +164,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show()
         }
         switch(cv, "Natural pauses and tone when speaking", Prefs.HUMAN_VOICE, true)
-        switch(cv, "Let me interrupt Jerry by talking (best with earphones)", Prefs.BARGE_IN, false)
+        switch(cv, "Talk over Jerry: it stops, hears you and answers (earphones work best)", Prefs.BARGE_IN, true)
         for ((code, label) in listOf("en" to "English voice", "ml" to "Malayalam voice")) {
             val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
             val btn = text("", 13f, color = C_PRIMARY).apply {
@@ -218,6 +218,110 @@ class MainActivity : AppCompatActivity() {
             line.addView(val_)
             cr.addView(line, matchWrap())
         }
+
+        // "Hey Jerry" wake word
+        val cw = card(col, "Hey Jerry")
+        cw.addView(text("Say \"Hey Jerry\" to wake Jerry, even with the screen off. A small offline model (about 40 MB, downloaded once) " +
+            "listens only for that phrase; nothing leaves the phone. It uses some battery, so there is a charging-only option.",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        val wakeStatus = text("", 12f, color = C_PRIMARY)
+        switch(cw, "Wake Jerry with \"Hey Jerry\"", Prefs.WAKE_WORD, false) {
+            if (!WakeWord.enabled(this)) { WakeWord.apply(this); wakeStatus.text = "Off" }
+            else if (WakeWord.ready(this)) { WakeWord.apply(this); wakeStatus.text = "On" }
+            else if (!has(Manifest.permission.RECORD_AUDIO)) { Toast.makeText(this, "Allow the microphone first.", Toast.LENGTH_SHORT).show() }
+            else {
+                wakeStatus.text = "Downloading the model..."
+                WakeWord.download(this, { s -> runOnUiThread { wakeStatus.text = s } }) { ok ->
+                    runOnUiThread {
+                        wakeStatus.text = if (ok) "On" else "The download failed. Check the internet and switch it off and on."
+                        if (ok) WakeWord.apply(this)
+                    }
+                }
+            }
+        }
+        switch(cw, "Only while charging", Prefs.WAKE_CHARGING, false)
+        wakeStatus.text = if (WakeWord.enabled(this) && WakeWord.ready(this)) "On" else "Off"
+        cw.addView(wakeStatus, matchWrap())
+
+        // Default assistant: power button / assistant gesture starts Jerry instead of Google
+        val ca = card(col, "Jerry as the phone's assistant")
+        val roleView = text("", 13f, color = C_PRIMARY).apply { setPadding(0, 0, 0, dp(6)) }
+        ca.addView(roleView, matchWrap())
+        ca.addView(text("Makes Jerry answer the assistant button instead of Google. Then set the power button: Settings > Additional settings > " +
+            "Button shortcuts > Long press power button > Voice assistant (the name differs a little on HyperOS). Xiaomi controls that setting, " +
+            "so test it once.", 12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(8)) }, matchWrap())
+        fun showRole() { roleView.text = if (AssistantRole.isDefault(this)) "✓ Jerry is the default assistant" else "Jerry is not the default assistant yet" }
+        showRole(); checks.add { showRole() }
+        val roleBtn = text("Make Jerry the default assistant", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        roleBtn.setOnClickListener {
+            try { startActivity(AssistantRole.requestIntent(this)) }
+            catch (_: Throwable) { try { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) } catch (_: Throwable) { Toast.makeText(this, "Open Settings > Apps > Default apps > Digital assistant app.", Toast.LENGTH_LONG).show() } }
+        }
+        ca.addView(roleBtn, matchWrap())
+        val rootBtn = text("Set it with root (and the power button)", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        rootBtn.setOnClickListener {
+            Thread { val r = AssistantRole.rootSet(this); runOnUiThread { Toast.makeText(this, r, Toast.LENGTH_LONG).show(); showRole() } }.also { it.isDaemon = true }.start()
+        }
+        ca.addView(rootBtn, matchWrap().apply { topMargin = dp(8) })
+
+        // Gemini: answers for open questions
+        val cg = card(col, "Gemini (answers open questions)")
+        cg.addView(text("Anything Jerry has no command for is asked to Gemini, and the answer is read out. Also say \"ask Gemini ...\". " +
+            "Get a free key at aistudio.google.com (your Google AI Pro plan does not cover the API). The key stays on this phone. " +
+            "Free-tier questions may be used by Google to improve its products, so Jerry never sends passwords, OTPs or card numbers.", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        switch(cg, "Use Gemini for questions", Prefs.AI_ON, true) { Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show() }
+        fun box(hint: String, key: String, secret: Boolean) = EditText(this).apply {
+            this.hint = hint
+            setText(Prefs.str(this@MainActivity, key, ""))
+            setTextColor(C_PRIMARY); setHintTextColor(C_SECONDARY); textSize = 14f; isSingleLine = true
+            if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            addTextChangedListener(object : TextWatcher {
+                override fun afterTextChanged(e: Editable?) { Prefs.setStr(this@MainActivity, key, e?.toString()?.trim().orEmpty()) }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+        }
+        cg.addView(box("Paste your Gemini API key", Prefs.AI_KEY, true), matchWrap())
+        cg.addView(box("Model (blank = gemini-2.5-flash)", Prefs.AI_MODEL, false), matchWrap())
+        val testBtn = text("Test Gemini", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        testBtn.setOnClickListener {
+            if (Prefs.str(this, Prefs.AI_KEY, "").isBlank()) { Toast.makeText(this, "Paste the key first.", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            testBtn.text = "Asking..."
+            Thread {
+                val ans = Gemini.ask(this, "Say hello in one short sentence.", Gemini.model(this))
+                runOnUiThread { testBtn.text = "Test Gemini"; AlertDialog.Builder(this).setMessage(ans).setPositiveButton("OK", null).show() }
+            }.also { it.isDaemon = true }.start()
+        }
+        cg.addView(testBtn, matchWrap())
+
+        // GitHub + Claude loop
+        val cgh = card(col, "Claude and GitHub (build and update loop)")
+        cgh.addView(text("Say \"type in Claude ...\" to write in the Claude app. Say \"push the zip to GitHub\" (or \"update Jerry from Claude\") and Jerry uploads the newest zip " +
+            "from Downloads, watches the build, then updates itself. If the build fails he sends the error to Claude. If Claude's limit is reached he types continue when it is back. " +
+            "Make a token at github.com/settings/tokens (repo: Contents write, Actions read). It stays only on this phone. Reading Downloads needs root; without root use the picker below.", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        cgh.addView(box("GitHub token", Prefs.GH_TOKEN, true), matchWrap())
+        cgh.addView(box("Repository (blank = Tech-mallu1/jerry-by-sj)", Prefs.GH_REPO, false), matchWrap())
+        cgh.addView(box("Branch (blank = main)", Prefs.GH_BRANCH, false), matchWrap())
+        val pushBtn = text("Push newest zip in Downloads now", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        pushBtn.setOnClickListener {
+            GitHubSync.start(this, "push") { m -> runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show() } }
+        }
+        cgh.addView(pushBtn, matchWrap().apply { topMargin = dp(6) })
+        val pickBtn = text("Pick a zip and push", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        pickBtn.setOnClickListener { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+        cgh.addView(pickBtn, matchWrap().apply { topMargin = dp(6) })
 
         // learned skills + card file
         val cl = card(col, "Learned")
@@ -410,6 +514,15 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------ Learned section
     private var learnedBox: LinearLayout? = null
 
+    private val zipPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ok = try {
+            contentResolver.openInputStream(uri)?.use { i -> GitHubSync.pickedZip(this).outputStream().use { o -> i.copyTo(o) } }; true
+        } catch (_: Exception) { false }
+        if (!ok) { Toast.makeText(this, "Could not read that file.", Toast.LENGTH_LONG).show(); return@registerForActivityResult }
+        Toast.makeText(this, "Pushing to GitHub...", Toast.LENGTH_SHORT).show()
+        GitHubSync.start(this, "picked") { m -> runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show() } }
+    }
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@registerForActivityResult
         try {

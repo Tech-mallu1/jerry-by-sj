@@ -135,9 +135,10 @@ object Speaker {
         if (t == null || clean.isEmpty()) { done?.invoke(); return }
         t.setLanguage(if (lang == "ml") Locale("ml", "IN") else Locale("en", "IN"))
         applyVoice(t, lang)
+        if (onBargeIn != null) { val said = clean; Thread { Brain.echoSaid(said) }.also { it.isDaemon = true }.start() }   // so its own words can be told from yours
         if (pending == 0) {
             val trigger = onBargeIn
-            if (trigger != null && Prefs.flag(appCtx ?: return, Prefs.BARGE_IN, false)) {
+            if (trigger != null && !inCall && Prefs.flag(appCtx ?: return, Prefs.BARGE_IN, true)) {
                 BargeIn.start(appCtx ?: return) { main.post { stop(); trigger() } }
             }
         }

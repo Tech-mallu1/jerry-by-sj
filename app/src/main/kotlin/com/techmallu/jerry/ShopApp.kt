@@ -17,6 +17,8 @@ object ShopApp {
     private val ui = Handler(Looper.getMainLooper())
     @Volatile private var gen = 0
     private var site = ""; private var pkg = ""; private var name = ""; private var query = ""
+    private var mode = ""            // "" = look at the product, "price" = just read the price from the results
+    private var listed = ""          // price seen next to the result in the list (JSON from shopapp.price_of)
 
     private val POPUP = setOf("close", "skip", "not now", "maybe later", "no thanks", "no, thanks", "dismiss", "later", "got it",
         "i'll do it later", "skip for now", "not now.", "cancel", "x", "✕")
@@ -79,6 +81,7 @@ object ShopApp {
 
     private fun start(ctx: Context, svc: JerryAccessibilityService, a: JSONObject, g: Int, done: (Boolean) -> Unit) {
         site = a.optString("site"); name = a.optString("name"); query = a.optString("query")
+        mode = a.optString("mode"); listed = ""
         val pk = a.getJSONArray("pkgs")
         pkg = ""
         for (i in 0 until pk.length()) if (Apps.installed(ctx, pk.getString(i))) { pkg = pk.getString(i); break }
@@ -86,22 +89,43 @@ object ShopApp {
         if (!Actions.openApp(ctx, pkg)) { fail("I couldn't open $name.", done); return }
         val sl = a.getJSONArray("search"); val labels = ArrayList<String>()
         for (i in 0 until sl.length()) labels.add(sl.getString(i))
-        later(g, 3_500) {
-            dismiss(svc, g, 4) {
-                svc.waitAndClick(labels, setOf(pkg), false, 8_000, 0) { ok ->
-                    if (g != gen) return@waitAndClick
-                    if (!ok) { fail("I couldn't find the search box in $name.", done); return@waitAndClick }
-                    svc.awaitEditable(8_000) { has ->
-                        if (g != gen) return@awaitEditable
-                        if (!has) { fail("The search box in $name didn't open.", done); return@awaitEditable }
-                        svc.typeText(query, true)
-                        later(g, 700) {
-                            svc.imeEnter()
-                            later(g, 4_500) { dismiss(svc, g, 2) { openResult(ctx, svc, g, 0, done) } }
-                        }
-                    }
-                }
+        later(g, 3_500) { dismiss(svc, g, 4) { findSearch(ctx, svc, labels, g, 0, done) } }
+    }
+
+    /**
+     * Opens the search box. Three ways, in order: a label (Search ...), the shape of the box (a wide box near the top; Flipkart's
+     * shows a changing hint like "mobiles" instead of the word Search) and finally a tap where the box usually sits.
+     * After each, it checks that a text field really opened before trying the next.
+     */
+    private fun findSearch(ctx: Context, svc: JerryAccessibilityService, labels: List<String>, g: Int, n: Int, done: (Boolean) -> Unit) {
+        if (g != gen) return
+        if (n >= 3) { fail("I couldn't find the search box in $name. Say dump screen and paste it to your developer.", done); return }
+        fun opened() {
+            svc.awaitEditable(3_500) { has ->
+                if (g != gen) return@awaitEditable
+                if (has) typeQuery(ctx, svc, g, done) else later(g, 400) { findSearch(ctx, svc, labels, g, n + 1, done) }
             }
+        }
+        when (n) {
+            0 -> svc.waitAndClick(labels, setOf(pkg), false, 5_000, 0) { ok ->
+                if (g != gen) return@waitAndClick
+                if (ok) opened() else findSearch(ctx, svc, labels, g, 1, done)
+            }
+            1 -> {
+                val snap = try { svc.snapshot() } catch (_: Throwable) { null }
+                val b = if (snap != null) Brain.shopAppSearch(snap.json) else ""
+                if (b.isEmpty()) findSearch(ctx, svc, labels, g, 2, done)
+                else { val r = JSONArray(b); svc.tapRect(intArrayOf(r.getInt(0), r.getInt(1), r.getInt(2), r.getInt(3))); opened() }
+            }
+            else -> { svc.tapNorm(0.45f, 0.2f); opened() }
+        }
+    }
+
+    private fun typeQuery(ctx: Context, svc: JerryAccessibilityService, g: Int, done: (Boolean) -> Unit) {
+        svc.typeText(query, true)
+        later(g, 700) {
+            svc.imeEnter()
+            later(g, 4_500) { dismiss(svc, g, 2) { openResult(ctx, svc, g, 0, done) } }
         }
     }
 
@@ -109,12 +133,19 @@ object ShopApp {
         if (g != gen) return
         val snap = try { svc.snapshot() } catch (_: Throwable) { null }
         val b = if (snap != null) Brain.shopAppResult(snap.json, query) else ""
-        if (b.isEmpty()) {
-            if (tries >= 3) { fail("I couldn't find $query in $name.", done); return }
+        val say = if (snap != null && b.isNotEmpty()) Brain.shopAppPrice(snap.json, query, name) else ""
+        if (b.isEmpty() || (mode == "price" && say.isEmpty())) {
+            if (tries >= 3) {
+                if (b.isNotEmpty() && mode == "price") fail("I found $query in $name but couldn't read its price.", done)
+                else fail("I couldn't find $query in $name.", done)
+                return
+            }
             if (tries >= 1) svc.swipe("down")
             later(g, 1_500) { openResult(ctx, svc, g, tries + 1, done) }
             return
         }
+        if (mode == "price") { Actions.setNote(say); done(true); return }      // just the price: nothing is opened
+        listed = if (snap != null) Brain.shopAppListed(snap.json, query) else ""
         val r = JSONArray(b)
         svc.tapRect(intArrayOf(r.getInt(0), r.getInt(1), r.getInt(2), r.getInt(3)))
         later(g, 4_500) { dismiss(svc, g, 2) { variants(ctx, svc, g, 0, done) } }
@@ -161,14 +192,26 @@ object ShopApp {
         }
     }
 
-    /** Find and open the specifications, scroll through them, then read the main ones out. */
+    /**
+     * Find and open the specifications. On Flipkart they sit behind a "Specifications" chip under "All details", far down the page,
+     * so Jerry scrolls until the chip shows, taps it (exact name first), opens "Show More" if there is one, then reads.
+     */
     private fun specs(ctx: Context, svc: JerryAccessibilityService, g: Int, round: Int, done: (Boolean) -> Unit) {
         if (g != gen) return
-        svc.waitAndClick(SPEC_LABELS, setOf(pkg), false, 1_200, 0) { ok ->
+        fun opened() = later(g, 2_000) {
+            svc.waitAndClick(listOf("Show More", "View More", "View all specifications", "See all specifications", "See More"), setOf(pkg), false, 1_500, 0) { _ ->
+                later(g, 1_500) { collect(ctx, svc, g, done) }
+            }
+        }
+        svc.waitAndClick(listOf("Specifications"), setOf(pkg), true, 900, 0) { ok0 ->
             if (g != gen) return@waitAndClick
-            if (ok) later(g, 2_200) { collect(ctx, svc, g, done) }
-            else if (round < 6) { svc.swipe("down"); later(g, 700) { specs(ctx, svc, g, round + 1, done) } }
-            else collect(ctx, svc, g, done)
+            if (ok0) { opened(); return@waitAndClick }
+            svc.waitAndClick(SPEC_LABELS, setOf(pkg), false, 700, 0) { ok ->
+                if (g != gen) return@waitAndClick
+                if (ok) opened()
+                else if (round < 12) { svc.swipe("down"); later(g, 700) { specs(ctx, svc, g, round + 1, done) } }
+                else collect(ctx, svc, g, done)
+            }
         }
     }
 
@@ -179,7 +222,9 @@ object ShopApp {
             val snap = try { svc.snapshot() } catch (_: Throwable) { null }
             if (snap != null) { val t = texts(snap.json); for (i in 0 until t.length()) acc.add(t.getString(i)) }
             if (n >= 4) {
-                val say = Brain.shopAppSpecs(JSONArray(acc.toList()).toString(), query.split(" ").joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } })
+                var say = Brain.shopAppSpecs(JSONArray(acc.toList()).toString(), query.split(" ").joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } })
+                val price = try { JSONObject(listed).optString("price").removePrefix("₹") } catch (_: Throwable) { "" }
+                if (price.isNotEmpty()) say += " Listed price on $name: $price rupees."
                 Actions.setNote(say); done(true)
                 return
             }
