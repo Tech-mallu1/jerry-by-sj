@@ -272,6 +272,7 @@ class JerryService : Service(), JerryListener.Callback {
     private fun speakThen(text: String, lang: String, then: () -> Unit) {
         if (!active) return
         listener.pause()
+        listener.warm()
         JerryBus.reply(text)
         JerryBus.changeState(JState.SPEAKING)
         Speaker.speak(this, text, lang) {
@@ -287,6 +288,7 @@ class JerryService : Service(), JerryListener.Callback {
             return
         }
         listener.pause()
+        listener.warm()
         busy = true
         Speaker.speak(this, text, lang) { if (active) listen() }
     }

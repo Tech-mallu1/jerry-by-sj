@@ -220,3 +220,15 @@ Phone and price requests first say what Jerry heard ("I heard Redmi Note 12 Pro 
 - **Taught buttons and marked spots** section in the app's Learned card: every mark, taught button, workflow and spoken shortcut, with Rename, Re-mark (opens the app, you tap the new spot) and Delete. Voice: "rename capture to shutter".
 - Fix: Jerry's own question ("what should I call it") was picked up by the mic and read as a call command. The prompt is now just "Name?", and any echo of it is ignored.
 - Fix: "click capture" said "I can't see the screen" when Jerry's own screen was in front. Marked spots are points, so they no longer need to read the screen.
+
+## v1.11.4
+- **Marked names come first** (on by default): saying a taught name, or "click <name>", taps it before any other command is considered, so "click capture" no longer becomes the camera's own capture command. Switch in the Learned card, or say "turn off mark commands first" / "turn on mark commands first".
+- "Mark mod", "mark mood" and similar mis-hearings start mark mode too.
+- A spot marked in another app is still tapped when nothing better exists on the current screen.
+- **Show** button on each marked spot: opens its app and draws the spot so you can check the coordinates.
+
+## v1.11.5
+- **Playing videos**: after searching, Jerry used to wait for a card labelled "play video" and gave up silently when the app (Meow Ultimate, newer YouTube) didn't label cards that way. Now, after 4.5 s he opens the first large tappable result under the search box, and as a last resort taps the upper-middle of the list.
+
+## v1.11.6 faster listening
+- The speech recognizer is now kept alive between turns and prepared while Jerry is still talking, instead of being destroyed and rebuilt after every reply, and listening starts with no extra delay. Text-to-speech no longer resets its audio settings on every sentence (added in 1.10.4).

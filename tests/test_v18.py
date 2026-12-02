@@ -182,3 +182,26 @@ def test_manage_screen_ops():
     assert [(m["x"], m["y"]) for m in teach.marks()] == [(300, 400)]
     assert teach.delete_item("item", "bell") == "1" and teach.delete_item("item", "bell") == "0"
     assert say("rename capture to shutter button")["say"].startswith("Renamed")
+
+
+def test_override_beats_camera_command():
+    teach.mark_tap("com.android.camera", 540, 2090, 1080, 2400)
+    say("capture")                                   # names the spot (not a click, the mark is pending)
+    for phrase in ["click capture", "capture", "hey jerry tap the capture"]:
+        out = say(phrase)
+        assert out["type"] == "screen" and out["target"] == "capture", phrase
+    assert "after other commands" in say("turn off mark commands first")["say"]
+    assert not teach.override_on()
+    assert teach.override_target("capture") == ""
+    assert say("capture").get("type") != "screen"              # a bare word is no longer a click
+    assert "before other commands" in say("turn on mark commands first")["say"]
+    assert teach.override_json() == "1"
+
+
+def test_mark_mod_spelling_and_other_app():
+    assert say("mark mod")["action"]["op"] == "start"
+    teach.mark_tap("com.android.camera", 540, 2090, 1080, 2400)
+    say("capture")
+    nodes = [{"i": 0, "t": "Home", "d": "", "r": "h", "c": True, "cl": "TextView", "b": [0, 0, 200, 100]}]
+    out = json.loads(brain.handle_screen("click", "capture", json.dumps(nodes), "Launcher", "", "com.miui.home"))
+    assert out["action"]["kind"] == "tap_rect"

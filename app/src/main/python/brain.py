@@ -1372,6 +1372,12 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- mark commands first: a taught name (or "click <name>") beats every other command
+    if not teach.mark_pending():
+        ov = teach.override_target(raw)
+        if ov:
+            return _out("screen", "", lang, op="click", target=ov)
+
     # --- a phrase taught as "when I say X, click Y"
     al = teach.resolve_alias(raw)
     if al:

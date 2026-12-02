@@ -493,6 +493,14 @@ class MainActivity : AppCompatActivity() {
             .apply { setPadding(0, dp(14), 0, dp(4)) })
         box.addView(text("Made with \"mark mode\" and \"let's learn\". Rename, delete, or re-mark a spot that moved.", 12f, color = C_SECONDARY)
             .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        val ov = SwitchCompat(this).apply {
+            text = "Marked names come before other commands"; textSize = 14f; setTextColor(C_PRIMARY)
+            isChecked = Brain.teachOverride()
+            setOnCheckedChangeListener { _, v -> Brain.teachOverride(if (v) "1" else "0") }
+        }
+        box.addView(ov, matchWrap())
+        box.addView(text("On: saying a taught name, or \"click <name>\", always taps it, even if another command uses the same word (like capture).", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
         val rows = try { JSONArray(Brain.teachList()) } catch (_: Exception) { JSONArray() }
         if (rows.length() == 0) box.addView(text("Nothing taught yet. Say \"mark mode\" or \"let's learn\".", 14f, color = C_SECONDARY), matchWrap())
         for (i in 0 until rows.length()) {
@@ -509,7 +517,10 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Save") { _, _ -> if (!Brain.teachRename(kind, label, f.text.toString().trim())) toast("Couldn't rename that."); showLearned() }
                     .setNegativeButton("Cancel", null).show()
             })
-            if (r.optBoolean("remark")) br.addView(button("Re-mark", false) { remark(label) })
+            if (r.optBoolean("remark")) {
+                br.addView(button("Show", false) { showMark(label, pkg) })
+                br.addView(button("Re-mark", false) { remark(label) })
+            }
             br.addView(button("Delete", false) {
                 AlertDialog.Builder(this).setMessage("Delete \"$label\"?")
                     .setPositiveButton("Delete") { _, _ -> Brain.teachDelete(kind, label); showLearned() }
@@ -518,6 +529,16 @@ class MainActivity : AppCompatActivity() {
             item.addView(br)
             box.addView(item, matchWrap())
         }
+    }
+
+    /** Open the app the spot belongs to and draw where the spot is, so you can check it. */
+    private fun showMark(label: String, pkg: String) {
+        val svc = JerryAccessibilityService.instance
+        if (svc == null) { toast("Turn on Jerry's screen access first."); return }
+        if (pkg.isNotBlank() && pkg != "-") packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        android.os.Handler(mainLooper).postDelayed({
+            JerryAccessibilityService.instance?.let { MarkOverlay.show(it, JSONArray(Brain.teachMarks(label))) }
+        }, 1800)
     }
 
     /** Open the app the spot belongs to, then show the mark layer: your next tap replaces the saved spot. */

@@ -60,6 +60,7 @@ object Speaker {
 
     /** True while Jerry talks into a live phone call: speak on the call stream, loud, so the speakerphone mic carries it to the other person. */
     @Volatile var inCall = false
+    private var lastInCall = false
 
     fun init(ctx: Context) {
         if (tts != null) return
@@ -158,10 +159,12 @@ object Speaker {
                 putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, android.media.AudioManager.STREAM_VOICE_CALL)
                 putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
             } else null
-            if (inCall) t.setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            else t.setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            if (inCall != lastInCall) {                      // only when it changes: re-setting it every time slows the engine
+                lastInCall = inCall
+                t.setAudioAttributes(AudioAttributes.Builder()
+                    .setUsage(if (inCall) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            }
             val r = t.speak(pc.first, TextToSpeech.QUEUE_ADD, params, id)
             if (r != TextToSpeech.SUCCESS) { finish(id); continue }
             if (!isLast && pc.second > 0) {

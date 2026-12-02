@@ -107,6 +107,8 @@ object Brain {
     fun teachDelete(kind: String, label: String): Boolean = try { mem(); module("teach").callAttr("delete_item", kind, label).toString() == "1" } catch (_: Throwable) { false }
     fun teachRename(kind: String, label: String, new: String): Boolean = try { mem(); module("teach").callAttr("rename_item", kind, label, new).toString() == "1" } catch (_: Throwable) { false }
     fun teachRemark(label: String): String = try { mem(); module("teach").callAttr("start_remark", label).toString() } catch (_: Throwable) { "" }
+    fun teachOverride(set: String = ""): Boolean = try { mem(); module("teach").callAttr("override_json", set).toString() == "1" } catch (_: Throwable) { true }
+    fun teachMarks(label: String): String = try { mem(); module("teach").callAttr("marks_json", label).toString() } catch (_: Throwable) { "[]" }
     fun teachMatch(sampleJson: String, nodesJson: String, pkg: String, force: Boolean = false): String = try { module("teach").callAttr("match_json", sampleJson, nodesJson, pkg, if (force) "1" else "0").toString() } catch (_: Throwable) { "" }
     fun alarmSummary(mineJson: String, nodesJson: String, next: String, lang: String): String = try {
         module("teach").callAttr("alarm_summary", mineJson, nodesJson, next, lang).toString()

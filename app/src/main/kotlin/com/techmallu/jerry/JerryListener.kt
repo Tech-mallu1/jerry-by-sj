@@ -125,19 +125,28 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
         this.mode = mode
         want = true
         if (Prefs.flag(ctx, Prefs.SILENT_MIC, true)) guard.mute()
-        begin(120)
+        begin(0)
     }
 
     /** Stop listening and give the system sounds back (call before speaking). */
     fun pause() {
         want = false
         main.removeCallbacksAndMessages(null)
-        destroyRec()
         stopFeed()
+        try { rec?.cancel() } catch (_: Exception) { destroyRec() }      // kept alive: no slow re-create on the next turn
         guard.unmute()
     }
 
-    fun destroy() = pause()
+    /** Get the recognizer ready while Jerry is still talking, so listening starts the moment he stops. */
+    fun warm() {
+        if (rec != null) return
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(ctx)) return
+            rec = SpeechRecognizer.createSpeechRecognizer(ctx).also { it.setRecognitionListener(listener) }
+        } catch (_: Exception) { rec = null }
+    }
+
+    fun destroy() { pause(); destroyRec() }
 
     private fun tag(): String = when (mode) {
         "en" -> "en-IN"

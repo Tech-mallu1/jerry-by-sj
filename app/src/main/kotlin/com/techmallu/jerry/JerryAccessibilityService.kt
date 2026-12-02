@@ -338,6 +338,13 @@ class JerryAccessibilityService : AccessibilityService() {
                             } finally { recycle(root) }
                         }
                     }
+                    // apps whose cards don't say "play video" (Meow Ultimate, newer YouTube): after a few seconds
+                    // open the first big tappable item under the search box
+                    if (!ok && SystemClock.uptimeMillis() - start > 4_500) ok = tapFirstBigItem(snap.json)
+                }
+                // last resort: the first result sits in the upper middle of the list
+                if (!ok && snap != null && (pkgs == null || snap.pkg in pkgs) && SystemClock.uptimeMillis() - start > timeoutMs * 0.7) {
+                    ok = tapNorm(0.5f, 0.33f)
                 }
                 when {
                     ok -> done(true)
@@ -347,6 +354,35 @@ class JerryAccessibilityService : AccessibilityService() {
             }
         }
         main.postDelayed(step, initialDelayMs)
+    }
+
+    /** The first large tappable item below the search box (a result card), from a snapshot's JSON. */
+    private fun tapFirstBigItem(json: String): Boolean {
+        return try {
+            val arr = JSONArray(json)
+            val dm = resources.displayMetrics
+            val skip = listOf("search", "clear", "voice", "back", "close", "cancel", "filter", "all", "navigate up", "more options",
+                "shorts", "home", "subscriptions", "library", "you", "explore", "create", "cast")
+            var editBottom = 0
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.optBoolean("e")) { val b = o.optJSONArray("b"); if (b != null) editBottom = maxOf(editBottom, b.getInt(3)) }
+            }
+            var best: IntArray? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.optBoolean("e")) continue
+                val b = o.optJSONArray("b") ?: continue
+                val r = intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))
+                val label = o.optString("d").ifEmpty { o.optString("t") }.lowercase()
+                if (label.length < 6 || skip.any { label == it || label.startsWith("$it ") }) continue
+                if (r[1] < editBottom || r[1] < dm.heightPixels * 0.15) continue
+                if (r[2] - r[0] < dm.widthPixels * 0.4 || r[3] - r[1] < dm.heightPixels * 0.06) continue
+                if (r[3] > dm.heightPixels * 0.92) continue
+                if (best == null || r[1] < best[1]) best = r
+            }
+            best != null && tapRect(best)
+        } catch (_: Exception) { false }
     }
 
     /** Does any visible text or description on screen contain one of [words]? (used to check a press worked) */

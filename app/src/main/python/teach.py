@@ -17,7 +17,7 @@ import re
 import time
 
 _P = {"path": ""}
-_D = {"items": {}, "flows": {}, "aliases": {}}
+_D = {"items": {}, "flows": {}, "aliases": {}, "opts": {"override": True}}
 _S = {"remark": "", "mark": None, "mark_until": 0.0, "on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0}
 
 SEEDS = {
@@ -43,8 +43,9 @@ def init(path):
         _D["items"] = data.get("items", {})
         _D["flows"] = data.get("flows", {})
         _D["aliases"] = data.get("aliases", {})
+        _D["opts"] = dict({"override": True}, **data.get("opts", {}))
     except Exception:
-        _D["items"], _D["flows"], _D["aliases"] = {}, {}, {}
+        _D["items"], _D["flows"], _D["aliases"], _D["opts"] = {}, {}, {}, {"override": True}
 
 
 def _save():
@@ -58,7 +59,7 @@ def _save():
 
 
 def reset():
-    _D["items"], _D["flows"], _D["aliases"] = {}, {}, {}
+    _D["items"], _D["flows"], _D["aliases"], _D["opts"] = {}, {}, {}, {"override": True}
     _S.update({"mark": None, "mark_until": 0.0, "on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0})
 
 
@@ -162,10 +163,10 @@ def match_sample(sample, nodes, pkg):
         return None
     if sample.get("mark") and sample.get("x") is not None:
         # a marked spot is a point: no screen reading needed (and the app may be unknown, e.g. Jerry itself is in front)
-        if not pkg or not sample.get("pkg") or sample["pkg"] == pkg:
-            x, y = sample["x"], sample["y"]
-            return {"b": [x - 60, y - 60, x + 60, y + 60], "score": 9}
-        return None
+        x, y = sample["x"], sample["y"]
+        same = not pkg or not sample.get("pkg") or sample["pkg"] == pkg
+        # a spot marked in another app still works when nothing better exists (lower score)
+        return {"b": [x - 60, y - 60, x + 60, y + 60], "score": 9 if same else 5}
     if not nodes:
         return None
     sw, sh = _screen_size(nodes)
@@ -360,7 +361,7 @@ _FORGET = re.compile(r"\bforget\s+(?:the\s+)?(?:workflow\s+|what you learned (?:
 
 
 # ------------------------------------------------------------------ mark mode: label a spot on the screen by its coordinates
-_MARKMODE = re.compile(r"\b(?:mark mode|pin mode|coordinates? mode|coordinate click mode|mark (?:a |the |this )?(?:spot|point|place|position)|"
+_MARKMODE = re.compile(r"\b(?:mark\s*mo(?:de|d|od|ud)|marks? mode|pin mode|coordinates? mode|coordinate click mode|mark (?:a |the |this )?(?:spot|point|place|position)|"
                        r"set a mark|add a mark|pin (?:a |this )?(?:spot|point))\b")
 _SHOWMARKS = re.compile(r"\b(?:show|display|list)\s+(?:me\s+)?(?:my\s+|the\s+)?(?:marks|marked spots|pins|marked places)\b")
 _ALIAS = re.compile(r"^(?:when i say|if i say|whenever i say)\s+(.+?)\s*,?\s+(?:you\s+)?(?:click|tap|press)\s+(?:on\s+)?(?:the\s+)?(.+)$")
@@ -405,6 +406,46 @@ def _save_mark(label):
     return key
 
 
+def marks_json(label=""):
+    key = norm_label(label)
+    return json.dumps([m for m in marks() if not key or m["label"] == key])
+
+
+def mark_pending():
+    return bool(_S["mark"] and time.time() < _S["mark_until"])
+
+
+def override_on():
+    return bool(_D["opts"].get("override", True))
+
+
+def set_override(on):
+    _D["opts"]["override"] = bool(on)
+    _save()
+
+
+def override_json(val=""):
+    if val in ("1", "0"):
+        set_override(val == "1")
+    return "1" if override_on() else "0"
+
+
+_VERB = re.compile(r"^(?:please\s+)?(?:(?:click|tap|press|touch|hit)\s+(?:on\s+)?)?(?:the\s+)?(.+)$")
+
+
+def override_target(raw):
+    """With 'mark commands first' on: an utterance that is (or clicks) a taught name wins over every other command."""
+    if not override_on() or not _D["items"]:
+        return ""
+    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
+    low = re.sub(r"\s+", " ", low).strip()
+    m = _VERB.match(low)
+    if not m:
+        return ""
+    key = norm_label(m.group(1))
+    return key if key in _D["items"] else ""
+
+
 def resolve_alias(raw):
     """A phrase taught with 'when I say X click Y' -> the label to click, or ''."""
     low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
@@ -435,6 +476,12 @@ def parse(raw, t):
     elif _S["mark"]:
         _S["mark"] = None
 
+    mo = re.search(r"\bmark(?:ed)?(?:\s+(?:spot|spots))?\s+(?:commands?|priority)\s*(?:first)?\s*(?:override|overrides)?\s*(on|off)\b|"
+                   r"\b(?:turn|switch)\s+(on|off)\s+mark(?:ed)?\s+(?:commands?\s+first|priority)\b", low)
+    if mo:
+        on = (mo.group(1) or mo.group(2)) == "on"
+        set_override(on)
+        return {"say": "Marked spots now come before other commands." if on else "Marked spots are now checked after other commands."}
     if _MARKMODE.search(low):
         return {"say": "Mark mode. Tap the exact spot on the screen, then tell me its name. Say cancel to leave.",
                 "action": {"kind": "mark", "op": "start", "fail_say": "I need screen access for mark mode."}}
