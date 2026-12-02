@@ -201,3 +201,10 @@ Phone and price requests first say what Jerry heard ("I heard Redmi Note 12 Pro 
 - **Learn mode**: say "let's learn". Use the phone normally; Jerry watches your taps and scrolls. After a tap say "that's the shutter button" to name it. "Done learning", then "save this as take photo". Replay with "run workflow take photo". Also: "list my workflows", "forget <name>".
 - **Show me where**: "click the 3 dots" when Jerry can't find it: he says so, you tap it once, he remembers (id, description, text, class, size, place). More samples in other apps make it more reliable. "3 dots/more options" has a built-in guess.
 - Matching uses what Android reports about a button, not pictures. Typed text, passwords and keyboard taps are never recorded. Needs screen access on; learning is English voice only for now.
+
+## v1.11.1
+- **Brands**: a long list (Apple/iPhone, Samsung/Galaxy, Xiaomi/Redmi/Mi/Poco, Realme/Narzo, Nothing Phone, Asus/ROG, Moto, Infinix, Tecno, AI+, Lava, Lenovo, Honor, HMD and more). Saying a bare model such as "iPhone 12 Pro" now looks it up as a phone. Common mis-spellings (nazro, techno) are fixed.
+- **Learn mode, exact touches**: on a rooted phone Jerry reads the touch screen directly, so apps that don't report clicks to accessibility (cameras) work. The button under your finger is identified from the screen captured just before the tap, and its exact point is saved. Keyboard taps are skipped. Without root it uses click events. Portrait only.
+- **"Click shutter button"** no longer hits "Switch camera" (generic words like button/icon are ignored in matching); in a camera app an untaught "shutter" uses the camera's own photo command.
+- **GSMArena**: waits for the "verifying you are human" page to finish, opens the matching product title on the list, then highlights the specs.
+- **People photos**: "show photos of Anu" opens Google Photos > Search, taps the name under People & pets (typing "people" if needed). The face must be named in Google Photos.

@@ -96,10 +96,13 @@ object Brain {
     }
 
     // ---- teach mode (taps Jerry is asked to watch) and the alarm summary
-    fun teachRefresh() { Teach.wants = try { module("teach").callAttr("wants_json").toString() == "1" } catch (_: Throwable) { false } }
+    fun teachRefresh() {
+        Teach.wants = try { module("teach").callAttr("wants_json").toString() == "1" } catch (_: Throwable) { false }
+        if (Teach.wants) TouchWatch.start(app) else if (TouchWatch.active) TouchWatch.stop()
+    }
     fun teachEvent(json: String): String = try { mem(); module("teach").callAttr("event", json).toString().also { teachRefresh() } } catch (_: Throwable) { "{}" }
     fun teachScroll(pkg: String, dir: String): String = try { mem(); module("teach").callAttr("scroll_event", pkg, dir).toString() } catch (_: Throwable) { "{}" }
-    fun teachMatch(sampleJson: String, nodesJson: String, pkg: String): String = try { module("teach").callAttr("match_json", sampleJson, nodesJson, pkg).toString() } catch (_: Throwable) { "" }
+    fun teachMatch(sampleJson: String, nodesJson: String, pkg: String, force: Boolean = false): String = try { module("teach").callAttr("match_json", sampleJson, nodesJson, pkg, if (force) "1" else "0").toString() } catch (_: Throwable) { "" }
     fun alarmSummary(mineJson: String, nodesJson: String, next: String, lang: String): String = try {
         module("teach").callAttr("alarm_summary", mineJson, nodesJson, next, lang).toString()
     } catch (_: Throwable) { "I couldn't read the alarms." }

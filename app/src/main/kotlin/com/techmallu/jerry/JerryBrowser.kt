@@ -123,6 +123,41 @@ class JerryBrowser : Activity() {
             say("No GSMArena link on Google. Using GSMArena's own search...")
             web.loadUrl("https://m.gsmarena.com/results.php3?sQuickSearch=yes&sName=" + java.net.URLEncoder.encode(query, "UTF-8"))
         }
+        var polling = false
+        fun readSpecs() {
+            stage = 3
+            main.postDelayed({
+                if (my != gen) return@postDelayed
+                js("(function(){return document.documentElement.outerHTML})()") { html ->
+                    val text = try { Brain.phoneAnswer(html, feature, query) } catch (_: Throwable) { "I couldn't read the spec page." }
+                    val rules = try { Brain.phoneHighlight(feature) } catch (_: Throwable) { "[]" }
+                    js(HIGHLIGHT_SPECS.replace("RULES", rules)) { n ->
+                        say(text + if (n == "1") "\nHighlighted in yellow." else "")
+                        BrowserBridge.finish(text)
+                    }
+                }
+            }, 800)
+        }
+        // Looks at the GSMArena page: waits out the "verifying you are human" check, opens the product title on a
+        // results list, and reads the spec table once the product page is showing.
+        fun gsmCheck(tries: Int) {
+            if (my != gen || stage >= 3) return
+            js(GSM_STATE.replace("QUERY", JSONObject.quote(query.lowercase()))) { st ->
+                if (my != gen || stage >= 3) return@js
+                when {
+                    st == "challenge" -> {
+                        if (tries == 2) say("GSMArena is verifying the browser. Waiting for it to finish... tap the checkbox if one shows.")
+                        if (tries > 60) { polling = false; say("GSMArena's verification didn't finish."); BrowserBridge.finish("GSMArena's verification didn't finish, so I couldn't read the specs. Try again in a moment.") }
+                        else main.postDelayed({ gsmCheck(tries + 1) }, 1500)
+                    }
+                    st == "phone" -> { polling = false; readSpecs() }
+                    st.startsWith("list:") -> { polling = false; stage = 2; say("Opening the product page..."); web.loadUrl(st.removePrefix("list:")) }
+                    tries < 3 -> main.postDelayed({ gsmCheck(tries + 1) }, 1200)
+                    !fellBack -> { polling = false; fallbackSearch() }
+                    else -> { polling = false; say("I couldn't find a phone called $query."); BrowserBridge.finish("I couldn't find a phone called $query. Try the full model name.") }
+                }
+            }
+        }
         pageDone = { url ->
             if (my == gen) when {
                 stage == 0 && url.contains("google.") && url.contains("/search") -> {
@@ -136,26 +171,9 @@ class JerryBrowser : Activity() {
                         }
                     }, 1800)
                 }
-                stage == 5 && url.contains("results.php3") -> {
-                    stage = 6
-                    js("(function(){var a=document.querySelector('.makers a')||Array.from(document.querySelectorAll('a')).find(function(x){return /-\\d+\\.php$/.test(x.getAttribute('href')||'')});return a?a.href:''})()") { link ->
-                        if (link.isBlank()) { say("I couldn't find a phone called $query."); BrowserBridge.finish("I couldn't find a phone called $query. Try the full model name.") }
-                        else { stage = 2; web.loadUrl(link) }
-                    }
-                }
-                (stage == 2 || stage == 1) && Regex("gsmarena\\.com/[a-z0-9_]+-\\d+\\.php").containsMatchIn(url) -> {
-                    stage = 3
-                    main.postDelayed({
-                        if (my != gen) return@postDelayed
-                        js("(function(){return document.documentElement.outerHTML})()") { html ->
-                            val text = try { Brain.phoneAnswer(html, feature, query) } catch (_: Throwable) { "I couldn't read the spec page." }
-                            val rules = try { Brain.phoneHighlight(feature) } catch (_: Throwable) { "[]" }
-                            js(HIGHLIGHT_SPECS.replace("RULES", rules)) { n ->
-                                say(text + if (n == "1") "\nHighlighted in yellow." else "")
-                                BrowserBridge.finish(text)
-                            }
-                        }
-                    }, 1200)
+                stage in 1..5 && url.contains("gsmarena.com") && !polling -> {
+                    polling = true
+                    main.postDelayed({ polling = false; gsmCheck(0) }, 1500)
                 }
             }
         }
@@ -167,6 +185,17 @@ class JerryBrowser : Activity() {
     private val CLICK_GSMARENA = """(function(){var as=document.querySelectorAll('a[href]');for(var i=0;i<as.length;i++){var h=as[i].href||'';
 var m=h.match(/https?:\/\/(?:www\.|m\.)?gsmarena\.com\/[a-z0-9_]+-\d+\.php/);if(!m)continue;
 return m[0];}return '';})()"""
+
+    // "challenge" (human check) | "phone" (spec page) | "list:<url>" (product title that matches the query) | "other"
+    private val GSM_STATE = """(function(){var q=QUERY;var b=(document.body&&document.body.innerText||'').slice(0,800).toLowerCase(),t=(document.title||'').toLowerCase();
+if(t.indexOf('just a moment')>=0||b.indexOf('verify you are human')>=0||b.indexOf('verifying you are human')>=0||b.indexOf('checking your browser')>=0||b.indexOf('security verification')>=0||b.indexOf('checking if the site connection')>=0)return 'challenge';
+if(document.querySelector('td.nfo')||document.querySelector('#specs-list'))return 'phone';
+var toks=q.split(/\s+/).filter(function(x){return x}),best=null,bl=1e9,as=document.querySelectorAll('.makers a, #review-body a, .section-body a');
+for(var i=0;i<as.length;i++){var h=as[i].getAttribute('href')||'';if(!/^[a-z0-9_]+-\d+\.php$/.test(h)||/news|review|hands|vs/.test(h))continue;
+var txt=(as[i].innerText||'').toLowerCase().replace(/\+/g,' plus ');var ok=true;for(var k=0;k<toks.length;k++){if(txt.indexOf(toks[k].replace(/\+/g,'plus'))<0){ok=false;break}}
+if(ok&&txt.length<bl){best=as[i];bl=txt.length}}
+if(!best&&location.href.indexOf('results.php3')>=0){best=document.querySelector('.makers li a')}
+return best?'list:'+best.href:'other';})()"""
 
     private val HIGHLIGHT_SPECS = """(function(){var rules=RULES,sec='',first=null;
 document.querySelectorAll('tr').forEach(function(tr){var th=tr.querySelector('th');if(th&&th.innerText.trim())sec=th.innerText.trim();

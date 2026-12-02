@@ -99,6 +99,8 @@ def _clean(ev):
     s = {"pkg": ev.get("pkg", ""), "r": (ev.get("r") or "")[:60], "t": (ev.get("t") or "")[:40],
          "d": (ev.get("d") or "")[:80], "cl": (ev.get("cl") or "")[:30], "b": [int(x) for x in b],
          "sw": int(ev.get("sw") or 1080), "sh": int(ev.get("sh") or 2400)}
+    if ev.get("x") is not None and ev.get("y") is not None:
+        s["x"], s["y"] = int(ev["x"]), int(ev["y"])        # the exact point that was touched
     if len(ev.get("t") or "") > 30:      # long text is content (an email subject), not the button's name
         s["t"] = ""
     return s
@@ -177,6 +179,8 @@ def match_sample(sample, nodes, pkg):
         cx, cy = _center(sample["b"], sample.get("sw", sw), sample.get("sh", sh))
         w, h = sample["b"][2] - sample["b"][0], sample["b"][3] - sample["b"][1]
         px, py = int(cx * sample.get("sw", sw)), int(cy * sample.get("sh", sh))
+        if sample.get("x") is not None:
+            px, py = sample["x"], sample["y"]
         return {"b": [px - w // 2, py - h // 2, px + w // 2, py + h // 2], "score": 1}
     return None
 
@@ -461,10 +465,17 @@ def alarm_summary(mine_json, nodes_json, nxt, lang="en"):
 
 
 # ------------------------------------------------------------------ bridge helpers for Kotlin (strings in, strings out)
-def match_json(sample_json, nodes_json, pkg):
-    """Bounds [l,t,r,b] as JSON for a recorded step on the current screen, or ''."""
+def match_json(sample_json, nodes_json, pkg, force="0"):
+    """Bounds [l,t,r,b] as JSON for a recorded step on the current screen, or ''.
+    With force, a step that can't be matched falls back to the exact point that was touched when it was recorded."""
     try:
-        m = match_sample(json.loads(sample_json), json.loads(nodes_json), pkg)
-        return json.dumps(m["b"]) if m else ""
+        smp = json.loads(sample_json)
+        m = match_sample(smp, json.loads(nodes_json), pkg)
+        if m:
+            return json.dumps(m["b"])
+        if force == "1" and smp.get("x") is not None:
+            x, y = smp["x"], smp["y"]
+            return json.dumps([x - 30, y - 30, x + 30, y + 30])
+        return ""
     except Exception:
         return ""

@@ -94,3 +94,41 @@ def test_alarm_phrases_route():
     for p in ["how many alarms do i have", "what is my next alarm", "check my alarms"]:
         out = say(p)
         assert out["type"] == "execute" and out["action"]["kind"] == "alarm_list", p
+
+
+def test_brands_and_bare_product():
+    import phones
+    for phrase, want in [("iphone 12 pro", "iPhone 12 Pro"), ("nazro 70", "Narzo 70"), ("techno spark 20", "Tecno Spark 20"),
+                         ("nothing phone 2a display", "Nothing Phone 2a"), ("ai+ pulse battery", "AI+ Pulse"),
+                         ("lava agni 3 camera", "Lava Agni 3")]:
+        r = phones.parse(phrase, phrase)
+        assert r and r["action"]["query"] == want, phrase
+    assert phones.parse("open samsung", "open samsung") is None
+
+
+def test_people_photos_plan():
+    import people
+    assert people.person_name("show me photos of Anu") == "Anu"
+    assert people.person_name("show Anu's photos") == "Anu"
+    assert people.person_name("photos of yesterday") == ""
+    assert people.person_name("photos of me") == ""
+    out = say("show photos of Anu in google photos")
+    assert out["type"] == "execute" and out["action"]["kind"] == "plan"
+    ops = [s["op"] for s in out["action"]["steps"]]
+    assert ops[0] == "open" and "type" in ops
+    assert out["action"]["steps"][4]["labels"] == ["Anu"]
+
+
+def test_shutter_and_precise_tap():
+    camera = [{"i": 0, "t": "", "d": "Switch camera", "r": "flip", "c": True, "cl": "ImageView", "b": [900, 1900, 1020, 2020]},
+              {"i": 1, "t": "Photo", "d": "", "r": "mode", "c": False, "cl": "TextView", "b": [400, 1700, 700, 1800]}]
+    # untaught: shutter goes to the camera's own capture, not "Switch camera"
+    out = json.loads(brain.handle_screen("click", "shutter button", json.dumps(camera), "Camera", "", "com.android.camera"))
+    assert out["action"]["kind"] == "micam"
+    # taught from an exact touch on a button with no label: tapped at that point later
+    ev_ = {"pkg": "com.android.camera", "r": "", "t": "", "d": "", "cl": "", "b": [440, 1990, 640, 2190], "sw": 1080, "sh": 2400, "x": 540, "y": 2090}
+    teach.event(json.dumps(ev_)) if False else None
+    teach.add_sample("shutter", teach._clean(ev_))
+    out = json.loads(brain.handle_screen("click", "the shutter button", json.dumps(camera), "Camera", "", "com.android.camera"))
+    assert out["action"]["kind"] == "tap_rect" and out["action"]["b"][0] < 540 < out["action"]["b"][2]
+    assert json.loads(teach.match_json(json.dumps(teach._clean(ev_)), "[]", "other.app", "1")) == [510, 2060, 570, 2120]

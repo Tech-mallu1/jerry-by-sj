@@ -4,8 +4,14 @@ import html as _html
 import json
 import re
 
-BRANDS = ("samsung galaxy iphone apple xiaomi redmi poco realme oneplus vivo oppo motorola moto nothing pixel google iqoo infinix "
-          "tecno honor nokia lava itel narzo nord huawei sony asus rog fairphone cmf").split()
+BRANDS = ("samsung galaxy iphone apple xiaomi redmi poco realme oneplus nord vivo oppo motorola moto pixel google iqoo infinix "
+          "tecno techno honor nokia hmd lava itel narzo nazro huawei sony xperia asus rog zenfone fairphone cmf lenovo zte nubia redmagic "
+          "ulefone doogee blackview oukitel micromax karbonn intex gionee panasonic htc tcl alcatel meizu coolpad sharp "
+          "spark camon pova phantom reno realme ace magic nxtquantum jiophone lyf").split() + [
+    "nothing phone", "ai plus", "ai+", "mi note", "mi max", "mix fold", "mi pad", "oppo find", "galaxy s", "galaxy a", "galaxy m",
+    "galaxy f", "z fold", "z flip", "google pixel", "moto g", "moto e", "edge 50", "iphone se", "pixel pro"]
+BRAND_RE = re.compile(r"(?<![a-z0-9])(?:" + "|".join(re.escape(b) for b in sorted(set(BRANDS), key=len, reverse=True)) +
+                      r"|mi\s?\d+[a-z]*|mi\s?(?:note|max|mix|a\d)|(?:phone|poco|moto|narzo|vivo)\s?[a-z]?\d+[a-z]*)(?![a-z0-9])")
 # feature -> words the user may say, and which spec rows to read: (section regex, label regex)
 FEATURES = {
     "display": (["display", "screen", "panel", "amoled", "refresh rate"], [("Display", "Type|Size|Resolution|Protection")]),
@@ -194,7 +200,7 @@ def _feature_in(t):
 
 def parse(raw, t):
     """Returns {'say','action'} for the phone to fetch, or None."""
-    has_brand = any(re.search(r"\b" + b + r"\b", t) for b in BRANDS) or re.search(r"\b(phone|mobile|smartphone)\b", t)
+    has_brand = BRAND_RE.search(t.replace("+", " plus ").replace("ai plus", "ai plus")) or re.search(r"\b(phone|mobile|smartphone)\b", t)
     wants_overview = re.search(r"\b(specs?|specifications?|features?|pros and cons|review|tell me about|details of|about the)\b", t)
     feat = _feature_in(t)
     # follow-up about the phone we just discussed: "what about its camera"
@@ -202,7 +208,15 @@ def parse(raw, t):
         return {"say": feature_text(_last["specs"], feat), "ask": False}
     if re.search(r"\b(my|mine|this|our)\b|\b(percent|percentage|level|left|remaining|charging now|call|open|turn)\b", t) and not re.search(r"\b(specs?|features?)\b", t):
         return None            # about the phone in your hand, not a spec lookup
-    if not has_brand or not (wants_overview or feat or re.search(r"\b(is|how is|good)\b", t)):
+    bare = False
+    if has_brand and not (wants_overview or feat or re.search(r"\b(is|how is|good)\b", t)):
+        # just a product name ("iphone 12 pro"): treat it as a phone lookup unless it sounds like another command
+        words = t.split()
+        if (len(words) <= 6 and BRAND_RE.search(t.replace("+", " plus ")) and re.search(r"\d", t) and
+                not re.search(r"\b(open|call|play|send|turn|set|take|go|click|tap|install|search|message|text|whatsapp|record|"
+                              r"alarm|timer|remind|battery|volume|brightness|price|cost|buy|cheapest|compare)\b", t)):
+            bare = True
+    if not has_brand or not (wants_overview or feat or bare or re.search(r"\b(is|how is|good)\b", t)):
         return None
     if re.search(r"\b(price|cost)\b", t) and re.search(r"\b(best|cheapest|buy|lowest|compare)\b", t):
         return None            # shopping, handled by shop.py
@@ -211,7 +225,11 @@ def parse(raw, t):
                   r"weight|price|5g|os|sim|nfc|usb|speakers?|charging|software|sensors?)\b", " ", raw)
     name = re.sub(r"[^\w\s+.-]", " ", name)
     name = re.sub(r"\s+", " ", name).strip()
+    if re.search(r"(?i)\bnothing\s+phone", raw) and "phone" not in name.lower():
+        name = re.sub(r"(?i)\bnothing\b", "Nothing Phone", name, count=1)
     name = " ".join(w[:1].upper() + w[1:] for w in name.split())
+    for bad, good in (("Nazro", "Narzo"), ("Techno", "Tecno"), ("Iphone", "iPhone"), ("Ai+", "AI+"), ("Ai Plus", "AI+")):
+        name = re.sub(r"\b" + re.escape(bad) + r"\b" if bad[-1].isalpha() else re.escape(bad), good, name)
     if len(name) < 3:
         return None
     return {"say": "Opening GSMArena in Jerry browser for %s." % name, "ask": False,

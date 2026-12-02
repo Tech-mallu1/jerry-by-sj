@@ -110,6 +110,16 @@ class JerryAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Where the on-screen keyboard is, if it is showing (taps there are never recorded). */
+    fun imeRect(): Rect? {
+        for (w in windows) {
+            if (w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                val r = Rect(); w.getBoundsInScreen(r); return r
+            }
+        }
+        return null
+    }
+
     /** Which YouTube-style screen is this: "watch" (player controls), "shorts" or "feed" (cards) or "". */
     private fun classify(arr: JSONArray): String {
         var watch = false; var shorts = 0; var cards = 0

@@ -22,6 +22,7 @@ import skills200
 import phones
 import phonetools
 import teach
+import people
 import shop
 import ops
 
@@ -1378,6 +1379,12 @@ def _route(raw, t, lang):
             return _simple_action(tc["action"], tc["say"], "en", fail=tc["action"].get("fail_say", "I couldn't do that."))
         return _out("say", tc["say"], "en")
 
+    # --- photos of a named person, through Google Photos' People & pets
+    pp = people.parse(rawc, t)
+    if pp:
+        return _simple_action(pp, _txt(lang, pp["say_en"], pp["say_ml"]), lang,
+                              fail=_txt(lang, pp["fail_en"], pp["fail_ml"]), ok=_txt(lang, pp["ok_en"], pp["ok_ml"]))
+
     # --- speed test, location, gallery (phonetools.py)
     pt = phonetools.parse(raw, t)
     if pt:
@@ -2213,15 +2220,25 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
             reset()
             return _say("no_screen", lang)
         return _browse_next(nodes, lang)
-    if not nodes:
-        reset()
-        return _say("no_screen", lang)
     if op == "click" and target and teach.known(target):
-        tl = teach.find(target, nodes, pkg)          # something Sai taught beats a text guess
+        tl = teach.find(target, nodes, pkg)          # something Sai taught beats a text guess, even on a sparse screen
         if tl:
             reset()
             return _out("execute", "", lang, action={"kind": "tap_rect", "b": tl["b"], "lang": lang,
                                                      "ok_say": "Done." if lang == "en" else "ശരി, ചെയ്തു.", "fail_say": "I couldn't press it."})
+    if op == "click" and target and teach.norm_label(target) in ("shutter", "capture", "take photo", "camera") \
+            and "camera" in (pkg or "").lower():
+        reset()
+        return _out("execute", "", lang, action={"kind": "micam", "cmd": "photo", "ok_say": "Photo taken.", "lang": lang,
+                                                 "fail_say": "I couldn't take the photo."})
+    if not nodes:
+        reset()
+        return _say("no_screen", lang)
+    if op == "click" and target:
+        plain = re.sub(r"(?i)\b(?:the|button|icon|option|key|symbol)\b", " ", target)
+        plain = re.sub(r"\s+", " ", plain).strip()
+        if plain:
+            target = plain                         # "shutter button" must not match any other "button"
     wanted, neg = [], []
     if op in OPS:
         base = mind.labels_for(app_key, op)

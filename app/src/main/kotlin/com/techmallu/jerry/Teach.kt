@@ -29,7 +29,7 @@ object Teach {
 
     @Suppress("DEPRECATION")
     fun onClick(svc: JerryAccessibilityService, e: AccessibilityEvent) {
-        if (!wants || running || SystemClock.uptimeMillis() < selfUntil) return
+        if (!wants || running || TouchWatch.active || SystemClock.uptimeMillis() < selfUntil) return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == svc.packageName) return
         val n = e.source ?: return
@@ -65,7 +65,7 @@ object Teach {
     }
 
     fun onScroll(svc: JerryAccessibilityService, e: AccessibilityEvent) {
-        if (!wants || running || SystemClock.uptimeMillis() < selfUntil) return
+        if (!wants || running || TouchWatch.active || SystemClock.uptimeMillis() < selfUntil) return
         if (Build.VERSION.SDK_INT < 28) return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == svc.packageName) return
@@ -107,7 +107,7 @@ object Teach {
             }
             val sample = st.optJSONObject("s")
             val snap = try { svc.snapshot() } catch (_: Throwable) { null }
-            val b = if (sample != null && snap != null) Brain.teachMatch(sample.toString(), snap.json, snap.pkg) else ""
+            val b = if (sample != null && snap != null) Brain.teachMatch(sample.toString(), snap.json, snap.pkg, tries > 8) else ""
             if (b.isNotBlank()) {
                 val a = JSONArray(b)
                 svc.tapRect(intArrayOf(a.getInt(0), a.getInt(1), a.getInt(2), a.getInt(3)))
