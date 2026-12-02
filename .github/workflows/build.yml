@@ -100,6 +100,33 @@ jobs:
           name: Jerry build ${{ github.run_number }}
           files: app/build/outputs/apk/debug/app-debug.apk
 
+      # Keeps update.json in step with the build: Jerry's "check for updates" reads this file, so you never edit it by hand.
+      - name: Update update.json in the repo
+        if: github.event_name == 'push'
+        run: |
+          VC=$(grep -oE 'versionCode *= *[0-9]+' app/build.gradle.kts | grep -oE '[0-9]+' | head -1)
+          VN=$(grep -oE 'versionName *= *"[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          URL="https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/app-debug.apk"
+          cat > "$RUNNER_TEMP/update.json" <<EOF
+          {
+            "versionCode": $VC,
+            "versionName": "$VN",
+            "url": "$URL",
+            "notes": "Jerry $VN (build ${{ github.run_number }})"
+          }
+          EOF
+          sed -i 's/^          //' "$RUNNER_TEMP/update.json"
+          cat "$RUNNER_TEMP/update.json"
+          git config user.name "jerry-build"
+          git config user.email "jerry-build@users.noreply.github.com"
+          git fetch origin "${{ github.ref_name }}"
+          git checkout -B update-json "origin/${{ github.ref_name }}"
+          cp "$RUNNER_TEMP/update.json" update.json
+          git add update.json
+          git diff --cached --quiet && { echo "update.json already current"; exit 0; }
+          git commit -m "update.json for $VN (build ${{ github.run_number }}) [skip ci]"
+          git push origin "HEAD:${{ github.ref_name }}"
+
       - name: Upload APK artifact (may fail if storage is full)
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -108,4 +135,3 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 1
           if-no-files-found: error
-
