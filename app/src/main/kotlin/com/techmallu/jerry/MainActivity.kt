@@ -477,11 +477,58 @@ class MainActivity : AppCompatActivity() {
             item.addView(br)
             box.addView(item, matchWrap())
         }
+        addTaught(box)
         val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
         bottom.addView(button("＋ Teach Jerry") { editSkill(null) })
         bottom.addView(button("Export card", false) { exportLauncher.launch("jerry-card.json") })
         bottom.addView(button("Load card", false) { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) })
         box.addView(bottom, matchWrap())
+    }
+
+    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_SHORT).show()
+
+    /** What Jerry learned from "let's learn" and mark mode: marked spots, taught buttons, workflows, spoken shortcuts. */
+    private fun addTaught(box: LinearLayout) {
+        box.addView(text("Taught buttons and marked spots", 15f, bold = true, color = ContextCompat.getColor(this, R.color.accent_cyan))
+            .apply { setPadding(0, dp(14), 0, dp(4)) })
+        box.addView(text("Made with \"mark mode\" and \"let's learn\". Rename, delete, or re-mark a spot that moved.", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        val rows = try { JSONArray(Brain.teachList()) } catch (_: Exception) { JSONArray() }
+        if (rows.length() == 0) box.addView(text("Nothing taught yet. Say \"mark mode\" or \"let's learn\".", 14f, color = C_SECONDARY), matchWrap())
+        for (i in 0 until rows.length()) {
+            val r = rows.getJSONObject(i)
+            val kind = r.optString("kind"); val label = r.optString("label"); val pkg = r.optString("pkg")
+            val appName = if (pkg.isNotBlank() && pkg != "-") Apps.label(this, pkg).ifBlank { pkg } else ""
+            val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
+            item.addView(text(label, 15f, bold = true, color = C_PRIMARY))
+            item.addView(text(r.optString("detail") + if (appName.isNotBlank()) " · $appName" else "", 12f, color = C_SECONDARY))
+            val br = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            br.addView(button("Rename") {
+                val f = field("New name", label)
+                AlertDialog.Builder(this).setTitle("Rename").setView(f)
+                    .setPositiveButton("Save") { _, _ -> if (!Brain.teachRename(kind, label, f.text.toString().trim())) toast("Couldn't rename that."); showLearned() }
+                    .setNegativeButton("Cancel", null).show()
+            })
+            if (r.optBoolean("remark")) br.addView(button("Re-mark", false) { remark(label) })
+            br.addView(button("Delete", false) {
+                AlertDialog.Builder(this).setMessage("Delete \"$label\"?")
+                    .setPositiveButton("Delete") { _, _ -> Brain.teachDelete(kind, label); showLearned() }
+                    .setNegativeButton("Keep", null).show()
+            })
+            item.addView(br)
+            box.addView(item, matchWrap())
+        }
+    }
+
+    /** Open the app the spot belongs to, then show the mark layer: your next tap replaces the saved spot. */
+    private fun remark(label: String) {
+        val svc = JerryAccessibilityService.instance
+        if (svc == null) { toast("Turn on Jerry's screen access first."); return }
+        val pkg = Brain.teachRemark(label)
+        if (pkg.isEmpty()) { toast("That has no marked spot."); return }
+        if (pkg != "-") packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        toast("Tap the new spot for \"$label\".")
+        android.os.Handler(mainLooper).postDelayed({ JerryAccessibilityService.instance?.let { MarkOverlay.start(it) } }, 1800)
     }
 
     private fun field(hint: String, value: String, lines: Int = 1) = EditText(this).apply {

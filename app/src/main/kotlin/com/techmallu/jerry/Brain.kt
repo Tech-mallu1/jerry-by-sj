@@ -102,7 +102,11 @@ object Brain {
     }
     fun teachEvent(json: String): String = try { mem(); module("teach").callAttr("event", json).toString().also { teachRefresh() } } catch (_: Throwable) { "{}" }
     fun teachScroll(pkg: String, dir: String): String = try { mem(); module("teach").callAttr("scroll_event", pkg, dir).toString() } catch (_: Throwable) { "{}" }
-    fun markTap(pkg: String, x: Int, y: Int, sw: Int, sh: Int): String = try { mem(); module("teach").callAttr("mark_tap", pkg, x, y, sw, sh).toString() } catch (_: Throwable) { "Got the spot. What should I call it?" }
+    fun markTap(pkg: String, x: Int, y: Int, sw: Int, sh: Int): String = try { mem(); module("teach").callAttr("mark_tap", pkg, x, y, sw, sh).toString() } catch (_: Throwable) { "Got the spot. Name?" }
+    fun teachList(): String = try { mem(); module("teach").callAttr("list_json").toString() } catch (_: Throwable) { "[]" }
+    fun teachDelete(kind: String, label: String): Boolean = try { mem(); module("teach").callAttr("delete_item", kind, label).toString() == "1" } catch (_: Throwable) { false }
+    fun teachRename(kind: String, label: String, new: String): Boolean = try { mem(); module("teach").callAttr("rename_item", kind, label, new).toString() == "1" } catch (_: Throwable) { false }
+    fun teachRemark(label: String): String = try { mem(); module("teach").callAttr("start_remark", label).toString() } catch (_: Throwable) { "" }
     fun teachMatch(sampleJson: String, nodesJson: String, pkg: String, force: Boolean = false): String = try { module("teach").callAttr("match_json", sampleJson, nodesJson, pkg, if (force) "1" else "0").toString() } catch (_: Throwable) { "" }
     fun alarmSummary(mineJson: String, nodesJson: String, next: String, lang: String): String = try {
         module("teach").callAttr("alarm_summary", mineJson, nodesJson, next, lang).toString()

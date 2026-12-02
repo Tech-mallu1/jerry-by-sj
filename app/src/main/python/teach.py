@@ -18,7 +18,7 @@ import time
 
 _P = {"path": ""}
 _D = {"items": {}, "flows": {}, "aliases": {}}
-_S = {"mark": None, "mark_until": 0.0, "on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0}
+_S = {"remark": "", "mark": None, "mark_until": 0.0, "on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0}
 
 SEEDS = {
     "3 dot": ["more options", "more", "overflow", "more actions", "more menu", "overflow menu", "options", "more apps"],
@@ -158,7 +158,15 @@ def _screen_size(nodes):
 
 def match_sample(sample, nodes, pkg):
     """Best node for one recorded sample, or None. Returns {'b': [...], 'score': x}."""
-    if not sample or not nodes:
+    if not sample:
+        return None
+    if sample.get("mark") and sample.get("x") is not None:
+        # a marked spot is a point: no screen reading needed (and the app may be unknown, e.g. Jerry itself is in front)
+        if not pkg or not sample.get("pkg") or sample["pkg"] == pkg:
+            x, y = sample["x"], sample["y"]
+            return {"b": [x - 60, y - 60, x + 60, y + 60], "score": 9}
+        return None
+    if not nodes:
         return None
     sw, sh = _screen_size(nodes)
     best, best_s = None, 0.0
@@ -371,7 +379,15 @@ def mark_tap(pkg, x, y, sw, sh):
     """The overlay caught a tap at (x, y). Remember it until it gets a name."""
     _S["mark"] = {"pkg": pkg, "x": int(x), "y": int(y), "sw": int(sw), "sh": int(sh)}
     _S["mark_until"] = time.time() + 90
-    return "Got the spot. What should I call it?"
+    again = _S.get("remark")
+    if again:                                         # re-marking something that already has a name: no need to ask
+        _S["remark"] = ""
+        old = [x for x in _D["items"].get(again, []) if x.get("mark")]
+        if old and not (pkg and pkg != old[0]["pkg"]) :
+            _S["mark"]["pkg"] = old[0]["pkg"]
+        key = _save_mark(again)
+        return "Updated the %s." % key if key else "I couldn't update that."
+    return "Got the spot. Name?"
 
 
 def _save_mark(label):
@@ -407,6 +423,9 @@ def parse(raw, t):
         if re.match(r"^(?:cancel|never mind|forget it|stop)\b", low):
             _S["mark"] = None
             return {"say": "Okay, cancelled.", "action": {"kind": "mark", "op": "stop"}}
+        low = re.sub(r"^(?:(?:what should i call (?:it|this spot|this)|should i call (?:it|this)|got the spot|name)\b\??\s*)+", "", low).strip()
+        if not low:
+            return {"say": "I'm listening."}
         m = _LABEL.match(low)
         label = m.group(1) if m else (low if len(low.split()) <= 4 else "")
         if label:
@@ -429,6 +448,10 @@ def parse(raw, t):
         names = sorted(set(x["label"] for x in mk))
         return {"say": "Showing your marks: %s." % ", ".join(names[:8]),
                 "action": {"kind": "mark", "op": "show", "marks": mk, "fail_say": "I couldn't show the marks."}}
+    mr = re.match(r"^rename\s+(?:the\s+)?(.+?)\s+(?:to|as)\s+(.+)$", low)
+    if mr and norm_label(mr.group(1)) in _D["items"]:
+        if rename_item("item", mr.group(1), mr.group(2)) == "1":
+            return {"say": "Renamed to %s." % norm_label(mr.group(2))}
     ma = _ALIAS.match(low)
     if ma:
         phrase, target = re.sub(r"[^a-z0-9 ]", " ", ma.group(1)).split(), norm_label(ma.group(2))
@@ -543,6 +566,73 @@ def alarm_summary(mine_json, nodes_json, nxt, lang="en"):
         return "I couldn't find any alarms set."
     total = len(mine) + len(clock)
     return ("You have %d alarm%s in all. " % (total, "" if total == 1 else "s") if total > 1 else "") + " ".join(parts)
+
+
+# ------------------------------------------------------------------ the "what Jerry learned" screen
+def list_json():
+    rows = []
+    for label, lst in sorted(_D["items"].items()):
+        marks = [x for x in lst if x.get("mark")]
+        pkgs = sorted(set(x.get("pkg", "") for x in lst if x.get("pkg")))
+        parts = []
+        if marks:
+            parts.append("%d marked spot%s" % (len(marks), "" if len(marks) == 1 else "s"))
+        if len(lst) - len(marks):
+            parts.append("%d taught button%s" % (len(lst) - len(marks), "" if len(lst) - len(marks) == 1 else "s"))
+        rows.append({"kind": "item", "label": label, "detail": ", ".join(parts), "pkg": pkgs[0] if pkgs else "",
+                     "remark": bool(marks)})
+    for name, f in sorted(_D["flows"].items()):
+        rows.append({"kind": "flow", "label": name, "detail": "workflow, %d steps" % len(f.get("steps", [])), "pkg": f.get("pkg", ""),
+                     "remark": False})
+    for phrase, target in sorted(_D["aliases"].items()):
+        rows.append({"kind": "phrase", "label": phrase, "detail": "when you say it, taps %s" % target, "pkg": "", "remark": False})
+    return json.dumps(rows)
+
+
+def delete_item(kind, label):
+    book = {"item": "items", "flow": "flows", "phrase": "aliases"}.get(kind)
+    key = label if kind == "phrase" else norm_label(label)
+    if not book or key not in _D[book]:
+        return "0"
+    del _D[book][key]
+    if kind == "item":                                  # phrases that tapped it no longer have a target
+        for ph in [p for p, tg in _D["aliases"].items() if tg == key]:
+            del _D["aliases"][ph]
+    _save()
+    return "1"
+
+
+def rename_item(kind, label, new):
+    book = {"item": "items", "flow": "flows", "phrase": "aliases"}.get(kind)
+    if not book:
+        return "0"
+    old = label if kind == "phrase" else norm_label(label)
+    nk = (re.sub(r"[^a-z0-9 ]", " ", new.lower()) and " ".join(re.sub(r"[^a-z0-9 ]", " ", new.lower()).split())) if kind == "phrase" else norm_label(new)
+    if not nk or old not in _D[book] or nk == old:
+        return "0"
+    val = _D[book].pop(old)
+    if kind == "item":
+        _D[book][nk] = (_D[book].get(nk, []) + val)[-12:]
+        for ph, tg in list(_D["aliases"].items()):
+            if tg == old:
+                _D["aliases"][ph] = nk
+    elif kind == "flow":
+        val["name"] = nk
+        _D[book][nk] = val
+    else:
+        _D[book][nk] = val
+    _save()
+    return "1"
+
+
+def start_remark(label):
+    """Re-mark a named spot: the next mark-mode tap replaces it. Returns the app (package) it belongs to."""
+    key = norm_label(label)
+    marks_ = [x for x in _D["items"].get(key, []) if x.get("mark")]
+    if not marks_:
+        return ""
+    _S["remark"] = key
+    return marks_[0]["pkg"] or "-"
 
 
 # ------------------------------------------------------------------ bridge helpers for Kotlin (strings in, strings out)

@@ -137,7 +137,7 @@ def test_shutter_and_precise_tap():
 def test_mark_mode_roundtrip():
     out = say("hey jerry mark mode")
     assert out["action"]["kind"] == "mark" and out["action"]["op"] == "start"
-    assert "What should I call it" in teach.mark_tap("com.android.camera", 540, 2090, 1080, 2400)
+    assert "Name?" in teach.mark_tap("com.android.camera", 540, 2090, 1080, 2400)
     assert "Saved" in say("call it the shutter")["say"]
     assert teach.marks()[0]["label"] == "shutter"
     nodes = [{"i": 0, "t": "Photo", "d": "", "r": "mode", "c": False, "cl": "TextView", "b": [400, 1700, 700, 1800]}]
@@ -157,3 +157,28 @@ def test_mark_show_cancel_and_alias():
     assert "I'll tap the search" in say("when I say find it click search icon")["say"]
     out = say("find it")
     assert out["type"] == "screen" and out["target"] == "search"
+
+
+def test_mark_echo_and_no_screen():
+    say("mark mode")
+    teach.mark_tap("", 540, 2090, 1080, 2400)
+    # Jerry's own question picked up by the mic, then the name
+    assert "listening" in say("got the spot name")["say"]
+    assert "Saved" in say("what should I call it capture")["say"]
+    # Jerry's own screen is in front: no nodes, no package
+    out = json.loads(brain.handle_screen("click", "capture", "[]", "", "", ""))
+    assert out["action"]["kind"] == "tap_rect" and out["action"]["b"] == [480, 2030, 600, 2150]
+
+
+def test_manage_screen_ops():
+    teach.mark_tap("com.x", 100, 200, 1080, 2400)
+    say("shutter")
+    teach.add_sample("bell", json.loads(ev()))
+    rows = json.loads(teach.list_json())
+    assert {r["label"] for r in rows} == {"shutter", "bell"}
+    assert teach.rename_item("item", "shutter", "capture") == "1"
+    assert teach.start_remark("capture") == "com.x"
+    assert "Updated" in teach.mark_tap("com.x", 300, 400, 1080, 2400)
+    assert [(m["x"], m["y"]) for m in teach.marks()] == [(300, 400)]
+    assert teach.delete_item("item", "bell") == "1" and teach.delete_item("item", "bell") == "0"
+    assert say("rename capture to shutter button")["say"].startswith("Renamed")

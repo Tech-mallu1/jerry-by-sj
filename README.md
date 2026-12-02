@@ -215,3 +215,8 @@ Phone and price requests first say what Jerry heard ("I heard Redmi Note 12 Pro 
 - "Show my marks": draws the current app's marked spots with their names for 6 seconds.
 - "When I say capture, click shutter": a spoken phrase that runs the click. "Forget shutter" removes it.
 - "Cancel" leaves mark mode.
+
+## v1.11.3
+- **Taught buttons and marked spots** section in the app's Learned card: every mark, taught button, workflow and spoken shortcut, with Rename, Re-mark (opens the app, you tap the new spot) and Delete. Voice: "rename capture to shutter".
+- Fix: Jerry's own question ("what should I call it") was picked up by the mic and read as a call command. The prompt is now just "Name?", and any echo of it is ignored.
+- Fix: "click capture" said "I can't see the screen" when Jerry's own screen was in front. Marked spots are points, so they no longer need to read the screen.
