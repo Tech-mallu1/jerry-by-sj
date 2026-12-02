@@ -17,8 +17,8 @@ import re
 import time
 
 _P = {"path": ""}
-_D = {"items": {}, "flows": {}}
-_S = {"on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0}
+_D = {"items": {}, "flows": {}, "aliases": {}}
+_S = {"mark": None, "mark_until": 0.0, "on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0}
 
 SEEDS = {
     "3 dot": ["more options", "more", "overflow", "more actions", "more menu", "overflow menu", "options", "more apps"],
@@ -42,8 +42,9 @@ def init(path):
             data = json.load(f)
         _D["items"] = data.get("items", {})
         _D["flows"] = data.get("flows", {})
+        _D["aliases"] = data.get("aliases", {})
     except Exception:
-        _D["items"], _D["flows"] = {}, {}
+        _D["items"], _D["flows"], _D["aliases"] = {}, {}, {}
 
 
 def _save():
@@ -57,8 +58,8 @@ def _save():
 
 
 def reset():
-    _D["items"], _D["flows"] = {}, {}
-    _S.update({"on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0})
+    _D["items"], _D["flows"], _D["aliases"] = {}, {}, {}
+    _S.update({"mark": None, "mark_until": 0.0, "on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0})
 
 
 def wants():
@@ -350,12 +351,92 @@ _LIST = re.compile(r"\b(?:list|show|what are) (?:my |the )?(?:workflows|taught|l
 _FORGET = re.compile(r"\bforget\s+(?:the\s+)?(?:workflow\s+|what you learned (?:about|of)\s+)?(.+)$")
 
 
+# ------------------------------------------------------------------ mark mode: label a spot on the screen by its coordinates
+_MARKMODE = re.compile(r"\b(?:mark mode|pin mode|coordinates? mode|coordinate click mode|mark (?:a |the |this )?(?:spot|point|place|position)|"
+                       r"set a mark|add a mark|pin (?:a |this )?(?:spot|point))\b")
+_SHOWMARKS = re.compile(r"\b(?:show|display|list)\s+(?:me\s+)?(?:my\s+|the\s+)?(?:marks|marked spots|pins|marked places)\b")
+_ALIAS = re.compile(r"^(?:when i say|if i say|whenever i say)\s+(.+?)\s*,?\s+(?:you\s+)?(?:click|tap|press)\s+(?:on\s+)?(?:the\s+)?(.+)$")
+
+
+def marks():
+    out = []
+    for label, lst in _D["items"].items():
+        for smp in lst:
+            if smp.get("mark"):
+                out.append({"label": label, "pkg": smp["pkg"], "x": smp["x"], "y": smp["y"]})
+    return out
+
+
+def mark_tap(pkg, x, y, sw, sh):
+    """The overlay caught a tap at (x, y). Remember it until it gets a name."""
+    _S["mark"] = {"pkg": pkg, "x": int(x), "y": int(y), "sw": int(sw), "sh": int(sh)}
+    _S["mark_until"] = time.time() + 90
+    return "Got the spot. What should I call it?"
+
+
+def _save_mark(label):
+    m = _S["mark"]
+    key = norm_label(label)
+    _S["mark"] = None
+    if not key:
+        return None
+    smp = {"pkg": m["pkg"], "r": "", "t": "", "d": "", "cl": "", "b": [m["x"] - 60, m["y"] - 60, m["x"] + 60, m["y"] + 60],
+           "sw": m["sw"], "sh": m["sh"], "x": m["x"], "y": m["y"], "mark": True}
+    lst = [x for x in _D["items"].get(key, []) if not (x.get("mark") and x.get("pkg") == m["pkg"])]   # re-marking replaces it
+    lst.append(smp)
+    _D["items"][key] = lst[-12:]
+    _save()
+    return key
+
+
+def resolve_alias(raw):
+    """A phrase taught with 'when I say X click Y' -> the label to click, or ''."""
+    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
+    return _D["aliases"].get(re.sub(r"\s+", " ", low).strip(), "")
+
+
 def parse(raw, t):
     """Voice commands for teach mode -> {'say': ..., 'action': {...}?} or None."""
     s = re.sub(r"(?i)^(hey |ok |okay )?(jerry)\b[ ,]*", "", (raw or "").strip()).strip()
     low = re.sub(r"[.!?]+$", "", s.lower()).strip()
     if not low:
         return None
+
+    # --- a spot was just tapped in mark mode: the next words are its name
+    if _S["mark"] and time.time() < _S["mark_until"]:
+        if re.match(r"^(?:cancel|never mind|forget it|stop)\b", low):
+            _S["mark"] = None
+            return {"say": "Okay, cancelled.", "action": {"kind": "mark", "op": "stop"}}
+        m = _LABEL.match(low)
+        label = m.group(1) if m else (low if len(low.split()) <= 4 else "")
+        if label:
+            key = _save_mark(label)
+            if key:
+                return {"say": "Saved. Say click %s and I'll tap that exact spot." % key}
+    elif _S["mark"]:
+        _S["mark"] = None
+
+    if _MARKMODE.search(low):
+        return {"say": "Mark mode. Tap the exact spot on the screen, then tell me its name. Say cancel to leave.",
+                "action": {"kind": "mark", "op": "start", "fail_say": "I need screen access for mark mode."}}
+    if re.match(r"^(?:cancel|exit|stop|leave)\s+mark(?:ing)?(?:\s+mode)?$", low):
+        _S["mark"] = None
+        return {"say": "Mark mode off.", "action": {"kind": "mark", "op": "stop"}}
+    if _SHOWMARKS.search(low):
+        mk = marks()
+        if not mk:
+            return {"say": "You haven't marked any spots yet. Say mark mode to add one."}
+        names = sorted(set(x["label"] for x in mk))
+        return {"say": "Showing your marks: %s." % ", ".join(names[:8]),
+                "action": {"kind": "mark", "op": "show", "marks": mk, "fail_say": "I couldn't show the marks."}}
+    ma = _ALIAS.match(low)
+    if ma:
+        phrase, target = re.sub(r"[^a-z0-9 ]", " ", ma.group(1)).split(), norm_label(ma.group(2))
+        phrase = " ".join(phrase)
+        if phrase and target:
+            _D["aliases"][phrase] = target
+            _save()
+            return {"say": "Okay. When you say %s, I'll tap the %s." % (phrase, target)}
 
     if _START.search(low) and not _S["on"]:
         _S["on"], _S["steps"], _S["last_t"] = True, [], 0.0

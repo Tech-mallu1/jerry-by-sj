@@ -102,6 +102,7 @@ object Brain {
     }
     fun teachEvent(json: String): String = try { mem(); module("teach").callAttr("event", json).toString().also { teachRefresh() } } catch (_: Throwable) { "{}" }
     fun teachScroll(pkg: String, dir: String): String = try { mem(); module("teach").callAttr("scroll_event", pkg, dir).toString() } catch (_: Throwable) { "{}" }
+    fun markTap(pkg: String, x: Int, y: Int, sw: Int, sh: Int): String = try { mem(); module("teach").callAttr("mark_tap", pkg, x, y, sw, sh).toString() } catch (_: Throwable) { "Got the spot. What should I call it?" }
     fun teachMatch(sampleJson: String, nodesJson: String, pkg: String, force: Boolean = false): String = try { module("teach").callAttr("match_json", sampleJson, nodesJson, pkg, if (force) "1" else "0").toString() } catch (_: Throwable) { "" }
     fun alarmSummary(mineJson: String, nodesJson: String, next: String, lang: String): String = try {
         module("teach").callAttr("alarm_summary", mineJson, nodesJson, next, lang).toString()

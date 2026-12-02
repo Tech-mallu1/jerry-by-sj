@@ -55,6 +55,8 @@ class JerryService : Service(), JerryListener.Callback {
             }
         }
 
+        fun isActive(): Boolean = instance?.active == true
+
         fun start(ctx: Context) {
             ContextCompat.startForegroundService(ctx, Intent(ctx, JerryService::class.java))
         }
@@ -369,7 +371,7 @@ class JerryService : Service(), JerryListener.Callback {
         val needsScreenAccess = JerryAccessibilityService.instance == null && (
             kind in setOf("ui_click", "scroll", "back", "home", "double_tap", "global", "type", "ime_enter",
                 "clear_text", "install", "click_any", "tap_rect", "autoscroll", "colors", "wa_call", "send_typed",
-                "plan", "micam", "tap_at", "click_color") ||
+                "plan", "micam", "tap_at", "click_color", "mark") ||
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()

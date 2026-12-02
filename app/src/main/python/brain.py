@@ -1372,6 +1372,11 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- a phrase taught as "when I say X, click Y"
+    al = teach.resolve_alias(raw)
+    if al:
+        return _out("screen", "", lang, op="click", target=al)
+
     # --- teach mode: "let's learn", "that's the shutter button", "run workflow X"
     tc = teach.parse(raw, t)
     if tc:
@@ -2225,7 +2230,7 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
         if tl:
             reset()
             return _out("execute", "", lang, action={"kind": "tap_rect", "b": tl["b"], "lang": lang,
-                                                     "ok_say": "Done." if lang == "en" else "ശരി, ചെയ്തു.", "fail_say": "I couldn't press it."})
+                                                     "ok_say": ("Tapped %s." % teach.norm_label(target)) if lang == "en" else "ശരി, ചെയ്തു.", "fail_say": "I couldn't press it."})
     if op == "click" and target and teach.norm_label(target) in ("shutter", "capture", "take photo", "camera") \
             and "camera" in (pkg or "").lower():
         reset()

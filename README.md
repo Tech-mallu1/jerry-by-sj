@@ -208,3 +208,10 @@ Phone and price requests first say what Jerry heard ("I heard Redmi Note 12 Pro 
 - **"Click shutter button"** no longer hits "Switch camera" (generic words like button/icon are ignored in matching); in a camera app an untaught "shutter" uses the camera's own photo command.
 - **GSMArena**: waits for the "verifying you are human" page to finish, opens the matching product title on the list, then highlights the specs.
 - **People photos**: "show photos of Anu" opens Google Photos > Search, taps the name under People & pets (typing "people" if needed). The face must be named in Google Photos.
+
+## v1.11.2 mark mode (coordinate clicks)
+- "Mark mode": a see-through layer covers the screen. Tap the exact spot (the app underneath doesn't get the tap), then say its name ("call it shutter"). Works without root.
+- "Click shutter": Jerry taps that exact point and says "Tapped shutter." Marks are per app; marking the same name again in the same app replaces it.
+- "Show my marks": draws the current app's marked spots with their names for 6 seconds.
+- "When I say capture, click shutter": a spoken phrase that runs the click. "Forget shutter" removes it.
+- "Cancel" leaves mark mode.

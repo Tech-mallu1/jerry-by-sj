@@ -132,3 +132,28 @@ def test_shutter_and_precise_tap():
     out = json.loads(brain.handle_screen("click", "the shutter button", json.dumps(camera), "Camera", "", "com.android.camera"))
     assert out["action"]["kind"] == "tap_rect" and out["action"]["b"][0] < 540 < out["action"]["b"][2]
     assert json.loads(teach.match_json(json.dumps(teach._clean(ev_)), "[]", "other.app", "1")) == [510, 2060, 570, 2120]
+
+
+def test_mark_mode_roundtrip():
+    out = say("hey jerry mark mode")
+    assert out["action"]["kind"] == "mark" and out["action"]["op"] == "start"
+    assert "What should I call it" in teach.mark_tap("com.android.camera", 540, 2090, 1080, 2400)
+    assert "Saved" in say("call it the shutter")["say"]
+    assert teach.marks()[0]["label"] == "shutter"
+    nodes = [{"i": 0, "t": "Photo", "d": "", "r": "mode", "c": False, "cl": "TextView", "b": [400, 1700, 700, 1800]}]
+    out = json.loads(brain.handle_screen("click", "shutter", json.dumps(nodes), "Camera", "", "com.android.camera"))
+    # an untaught camera shutter would use micam; a marked one taps the exact point and says what it tapped
+    assert out["action"]["kind"] == "tap_rect" and out["action"]["b"] == [480, 2030, 600, 2150]
+    assert out["action"]["ok_say"] == "Tapped shutter."
+
+
+def test_mark_show_cancel_and_alias():
+    teach.mark_tap("com.x", 100, 200, 1080, 2400)
+    assert "Saved" in say("search icon")["say"]
+    out = say("show my marks")
+    assert out["action"]["op"] == "show" and out["action"]["marks"][0]["x"] == 100
+    teach.mark_tap("com.x", 5, 6, 1080, 2400)
+    assert say("cancel")["say"] == "Okay, cancelled."
+    assert "I'll tap the search" in say("when I say find it click search icon")["say"]
+    out = say("find it")
+    assert out["type"] == "screen" and out["target"] == "search"
