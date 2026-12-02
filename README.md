@@ -240,3 +240,48 @@ After each successful build on `main`, the workflow writes `update.json` (versio
 - **Phone features**: Jerry searches Google for exactly "features of <phone>", then opens the link that starts with https://m.gsmarena.com (any other GSMArena phone page if there is none), waits out the verification check, and reads/highlights the specs. The spec reader also copes with the mobile page layout.
 - **Look at a product in a shopping app**: "checkout realme p4x 5g in Flipkart" (also Amazon, Myntra, Ajio, Meesho, BigBasket, Instamart, Tata CLiQ, Croma; "find/open/show me/look up ... on <shop>"). Jerry opens the app, closes pop-ups (Close, Skip, Not now, a "Don't allow" permission box), searches, opens the matching result, and if it comes in several colours or storages asks "Which one do you want?". Answer "256", "blue", "blue 512 gb" or "any". He then shows the photos full screen, swipes through a few, opens the specifications, scrolls through them and reads out RAM, storage, display, processor, camera, battery and so on. He never buys or adds to a cart. Price questions ("price of ... in Flipkart") still use the price check.
 - Each shop's screens differ, so this is best-effort: when a step can't find its button, Jerry says which step failed.
+
+## v1.13.0
+- **Gemini for open questions.** Anything Jerry has no command for is asked to Gemini and the answer is read out; also "ask Gemini ...".
+  Settings > Gemini: paste a free key from aistudio.google.com (Google AI Pro does *not* include API use), optional model name, "Test Gemini".
+  The key stays on the phone. Passwords, OTPs and card numbers are never sent. Limit reached, wrong key or offline are spoken in plain words.
+- **Backup spec sites.** If GSMArena is blocked, blank or has no such phone, Jerry tries Smartprix, then 91mobiles, then Beebom Gadgets
+  (found through Google) and says which one the answer came from.
+- **Flipkart/Amazon.** The search box is found by label, then by shape (Flipkart's shows a changing hint), then by position, and a text
+  field must really open. It scrolls to "All details", taps the "Specifications" chip, opens "Show More", reads.
+  "Price of X on Amazon/Flipkart" reads the price in the app; "checkout X" now also says the listed price.
+  "Dump screen" copies what Jerry sees to the clipboard, to paste when a button can't be found.
+- **Talk over Jerry.** Switched on by default (Settings > Voice): if you speak while Jerry talks it stops, keeps the first words you said,
+  and answers. What the recogniser hears of Jerry's own voice is removed by comparing it with what Jerry just said.
+  Works best with earphones; off during calls.
+
+## v1.14.0 - Jerry as the phone's assistant
+- Jerry now registers as a digital assistant app. In Jerry's settings, "Jerry as the phone's assistant": the first button opens the
+  system's own picker (or Settings > Apps > Default apps > Digital assistant app); the second sets it with root.
+- Then point the power button at the voice assistant (HyperOS: Settings > Additional settings > Button shortcuts > Long press power
+  button). Jerry wakes and listens, with no window of its own. Also answers the ASSIST / VOICE_COMMAND intents.
+- The system gives the assistant's speech recogniser to every app that asks for "the default" (keyboards, search boxes). Jerry's
+  own recogniser passes those requests on to Google's, so voice typing elsewhere keeps working, and Jerry itself asks Google's directly.
+- The root button also tries `power_button_long_press = 5` (assistant). Xiaomi may ignore it; the menu path above is the sure way.
+
+## v1.15.0 - "Hey Jerry"
+- Settings > Hey Jerry: switch on "Wake Jerry with Hey Jerry". The first time, Jerry downloads a small offline speech model (about 40 MB,
+  Vosk) and then listens for that one phrase in a quiet foreground service ("Hey Jerry is on" notice). Nothing leaves the phone.
+- It steps aside while Jerry is already listening, during calls, and (optional) when the phone is not charging. It also restarts after a reboot.
+- If Android refuses to start Jerry from the background, the wake word starts him through root (`am start-foreground-service`).
+- New build dependency: `com.alphacephei:vosk-android` and `net.java.dev.jna:jna` (both on Maven Central). If the build says it can't resolve them, send me the log.
+- The phrase must be said as "hey Jerry". Noisy rooms can cause a miss or a false wake; tell me which and I will tune it.
+
+## v1.16.0 - Claude + GitHub loop
+- **Type in Claude.** "Type in Claude <message>" (or "tell Claude to continue") opens the Claude app, types it and presses Send.
+- **Push to GitHub.** "Push the zip to GitHub" / "update Jerry from Claude": Jerry takes the newest zip in Downloads (needs root; otherwise use
+  Settings > "Pick a zip and push"), checks it is the Jerry project, uploads only the changed files as one commit on the branch and
+  removes files the zip no longer has (like a forced push). Secrets, build folders and `.git` are never uploaded; `update.json` is kept.
+- **Build watch.** Jerry checks the GitHub Actions run every 20 s (up to 40 min). On success he waits for the new `update.json` and installs
+  the update (read through the API, so no 5-minute raw-file delay). On failure he copies the failed step and error lines to the clipboard
+  and types them into Claude with a request to fix and resend the zip. Then say "update from Claude" when the new zip is ready (it is not looped automatically).
+- **Claude's limit.** After each message sent, Jerry reads Claude's screen; if it says the limit is reached ("resets at 4:30 PM" / "in 2 hours")
+  he sets an exact alarm and types "continue" then. If the phone is locked he only announces it. Also say "Claude limit" to check now.
+- Setup: Settings > "Claude and GitHub": paste a token from github.com/settings/tokens (repo Contents: write, Actions: read). It stays on the phone only.
+- Honest limits: the Claude app's button names are unseen, so Send is found by label then by position; "get the zip from Claude" only tries a visible "Download" button.
+  Send me a "dump screen" from the Claude app if typing or Send misses.

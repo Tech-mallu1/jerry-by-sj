@@ -19,7 +19,8 @@ def test_checkout_in_app():
     assert "com.flipkart.android" in a["pkgs"]
     assert say("find samsung galaxy m35 on amazon")["action"]["site"] == "amazon"
     # price questions still go to the price check
-    assert say("price of realme p4x 5g in flipkart").get("action", {}).get("kind") != "shop_app"
+    assert say("price of realme p4x 5g in flipkart")["action"]["mode"] == "price"      # a price in one named app is read inside it
+    assert say("cheapest realme p4x 5g on flipkart").get("action", {}).get("kind") != "shop_app"
 
 
 def test_result_and_variants_and_choice():
