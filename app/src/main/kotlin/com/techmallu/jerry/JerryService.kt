@@ -373,7 +373,7 @@ class JerryService : Service(), JerryListener.Callback {
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()
-        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media")
+        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "alarm_list")
         val useNote = note.isNotBlank() && (ok || kind in noteKinds)
         val msgLang = if (useNote && noteLang.isNotEmpty()) noteLang else lang
         val msg = when {

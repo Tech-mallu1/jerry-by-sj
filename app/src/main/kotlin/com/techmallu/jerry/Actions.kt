@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
@@ -105,7 +106,12 @@ object Actions {
                 "clear_text" -> a11y(done) { done(it.clearText()) }
                 "alarm" -> done(JerryAlarms.add(ctx, a.getInt("hour"), a.getInt("minute"), a.optBoolean("repeat"), a.optString("label")))
                 "timer" -> done(JerryAlarms.addTimer(ctx, a.getInt("seconds")))
-                "alarm_list" -> { note = JerryAlarms.describe(ctx, a.optString("lang", "en")); done(true) }
+                "alarm_list" -> alarmList(ctx, a.optString("lang", "en"), done)
+                "teach" -> {
+                    val flow = a.optJSONObject("flow")
+                    if (flow == null) done(false)
+                    else Teach.run(ctx, flow) { ok, msg -> note = msg; noteLang = "en"; done(ok) }
+                }
                 "alarm_clear" -> done(JerryAlarms.clearAll(ctx))
                 "install" -> install(ctx, a, done)
                 "web_search" -> webSearch(ctx, a, done)
@@ -249,6 +255,29 @@ object Actions {
         } catch (e: Exception) {
             done(false)
         }
+    }
+
+    /** Jerry's own alarms, the phone's next alarm, and whatever the Clock app's alarm list shows. */
+    private fun alarmList(ctx: Context, lang: String, done: (Boolean) -> Unit) {
+        val mine = JSONArray()
+        try { JerryAlarms.list(ctx).forEach { mine.put(JerryAlarms.fmt(it.hour, it.minute) + if (it.repeat) " daily" else "") } } catch (_: Throwable) {}
+        val next = try {
+            val t = (ctx.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager).nextAlarmClock?.triggerTime
+            if (t == null) "" else java.text.SimpleDateFormat("EEEE h:mm a", Locale.getDefault()).format(java.util.Date(t))
+        } catch (_: Throwable) { "" }
+        val finish = { nodes: String ->
+            note = Brain.alarmSummary(mine.toString(), nodes, next, lang); noteLang = "en"
+            done(true)
+        }
+        val svc = JerryAccessibilityService.instance
+        if (svc == null) { finish("[]"); return }
+        try {
+            ctx.startActivity(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Throwable) { finish("[]"); return }
+        ui.postDelayed({
+            val nodes = try { svc.snapshot()?.json ?: "[]" } catch (_: Throwable) { "[]" }
+            finish(nodes)
+        }, 2500)
     }
 
     private fun a11y(done: (Boolean) -> Unit, block: (JerryAccessibilityService) -> Unit) {

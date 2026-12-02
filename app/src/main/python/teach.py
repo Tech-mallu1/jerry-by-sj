@@ -1,0 +1,470 @@
+"""Teach mode: Jerry watches what you tap, you name it, and he remembers it.
+
+Three jobs:
+  1. "let's learn": record your taps and scrolls as steps, name buttons ("that's the shutter button"),
+     save the steps as a workflow ("save this as take photo"), replay it later.
+  2. "click the 3 dots" when Jerry can't find it: he asks you to tap it once and learns how it looks.
+  3. Matching a learned button on a later screen, even in another app, from several samples.
+
+Matching is by what Android tells us about a button (its id, description, text, class, size and place),
+not by looking at pixels. Typed text and keyboard taps are never recorded.
+
+Kotlin sends tap events as JSON samples: {pkg, r (view id), t (text), d (description), cl (class), b [l,t,r,b], sw, sh}.
+"""
+import json
+import math
+import re
+import time
+
+_P = {"path": ""}
+_D = {"items": {}, "flows": {}}
+_S = {"on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0}
+
+SEEDS = {
+    "3 dot": ["more options", "more", "overflow", "more actions", "more menu", "overflow menu", "options", "more apps"],
+    "menu": ["menu", "main menu", "navigation menu", "open navigation drawer", "navigate up"],
+    "search": ["search", "search icon"],
+    "back": ["back", "navigate up"],
+}
+SEED_IDS = {"3 dot": ["overflow", "more", "menu_more"]}
+NUM = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8",
+       "nine": "9", "ten": "10", "triple": "3", "vertical": "", "horizontal": ""}
+KEYBOARDS = ("inputmethod", "keyboard", "swiftkey", "gboard", "latin", "sogou", "securityinput")
+OWN_PKG = "com.techmallu.jerry"
+TTL = 45.0
+
+
+# ------------------------------------------------------------------ storage
+def init(path):
+    _P["path"] = path
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        _D["items"] = data.get("items", {})
+        _D["flows"] = data.get("flows", {})
+    except Exception:
+        _D["items"], _D["flows"] = {}, {}
+
+
+def _save():
+    if not _P["path"]:
+        return
+    try:
+        with open(_P["path"], "w", encoding="utf-8") as f:
+            json.dump(_D, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def reset():
+    _D["items"], _D["flows"] = {}, {}
+    _S.update({"on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0})
+
+
+def wants():
+    """Should Kotlin send tap events right now?"""
+    return bool(_S["on"] or (_S["awaiting"] and time.time() < _S["until"]))
+
+
+def wants_json():
+    return "1" if wants() else "0"
+
+
+# ------------------------------------------------------------------ names
+def norm_label(s):
+    s = re.sub(r"[^a-z0-9 +]", " ", (s or "").lower())
+    s = re.sub(r"^(?:the|a|an|my|that|this)\s+", "", s.strip())
+    s = re.sub(r"\s+(?:button|icon|option|key|symbol|sign)$", "", s.strip())
+    words = []
+    for w in s.split():
+        w = NUM.get(w, w)
+        if not w:
+            continue
+        if len(w) > 3 and w.endswith("s"):
+            w = w[:-1]
+        words.append(w)
+    return " ".join(words).strip()
+
+
+def _is_keyboard(pkg):
+    low = (pkg or "").lower()
+    return any(k in low for k in KEYBOARDS)
+
+
+# ------------------------------------------------------------------ samples and matching
+def _clean(ev):
+    b = ev.get("b") or []
+    if len(b) != 4:
+        return None
+    s = {"pkg": ev.get("pkg", ""), "r": (ev.get("r") or "")[:60], "t": (ev.get("t") or "")[:40],
+         "d": (ev.get("d") or "")[:80], "cl": (ev.get("cl") or "")[:30], "b": [int(x) for x in b],
+         "sw": int(ev.get("sw") or 1080), "sh": int(ev.get("sh") or 2400)}
+    if len(ev.get("t") or "") > 30:      # long text is content (an email subject), not the button's name
+        s["t"] = ""
+    return s
+
+
+def _center(b, sw, sh):
+    return ((b[0] + b[2]) / 2.0 / max(sw, 1), (b[1] + b[3]) / 2.0 / max(sh, 1))
+
+
+def _size_sim(a, b):
+    w1, h1 = max(a[2] - a[0], 1), max(a[3] - a[1], 1)
+    w2, h2 = max(b[2] - b[0], 1), max(b[3] - b[1], 1)
+    return (min(w1, w2) / float(max(w1, w2))) * (min(h1, h2) / float(max(h1, h2)))
+
+
+def _score(sample, node, pkg, sw, sh):
+    """(score, has_identity_match). Identity = same id, description or text."""
+    s, ident = 0.0, False
+    if sample.get("r") and node.get("r") == sample["r"]:
+        s += 4
+        ident = True
+    sd, nd = (sample.get("d") or "").lower(), (node.get("d") or "").lower()
+    if sd and nd:
+        if sd == nd:
+            s += 4
+            ident = True
+        elif sd in nd or nd in sd:
+            s += 2
+            ident = True
+    st, nt = (sample.get("t") or "").lower(), (node.get("t") or "").lower()
+    if st and nt and st == nt:
+        s += 3
+        ident = True
+    if sample.get("cl") and node.get("cl") == sample["cl"]:
+        s += 1
+    nb = node.get("b")
+    if nb and len(nb) == 4:
+        cx, cy = _center(sample["b"], sample.get("sw", sw), sample.get("sh", sh))
+        nx, ny = _center(nb, sw, sh)
+        dist = math.hypot(cx - nx, cy - ny)
+        s += 3 if dist < 0.04 else 2 if dist < 0.1 else 1 if dist < 0.2 else 0
+        if _size_sim(sample["b"], nb) > 0.7:
+            s += 1
+    if sample.get("pkg") == pkg:
+        s += 1
+    return s, ident
+
+
+def _screen_size(nodes):
+    sw = max([n["b"][2] for n in nodes if n.get("b")] or [1080])
+    sh = max([n["b"][3] for n in nodes if n.get("b")] or [2400])
+    return sw, sh
+
+
+def match_sample(sample, nodes, pkg):
+    """Best node for one recorded sample, or None. Returns {'b': [...], 'score': x}."""
+    if not sample or not nodes:
+        return None
+    sw, sh = _screen_size(nodes)
+    best, best_s = None, 0.0
+    has_identity = bool(sample.get("r") or sample.get("d") or sample.get("t"))
+    for n in nodes:
+        if not n.get("b"):
+            continue
+        if not has_identity:
+            break
+        sc, ident = _score(sample, n, pkg, sw, sh)
+        if not ident:
+            continue
+        if sc > best_s:
+            best, best_s = n, sc
+    if best is not None and best_s >= 5:
+        return {"b": best["b"], "score": best_s}
+    if not has_identity and sample.get("pkg") == pkg:
+        # a button with no id/text/description at all: trust its place on the screen
+        cx, cy = _center(sample["b"], sample.get("sw", sw), sample.get("sh", sh))
+        w, h = sample["b"][2] - sample["b"][0], sample["b"][3] - sample["b"][1]
+        px, py = int(cx * sample.get("sw", sw)), int(cy * sample.get("sh", sh))
+        return {"b": [px - w // 2, py - h // 2, px + w // 2, py + h // 2], "score": 1}
+    return None
+
+
+def find(label, nodes, pkg, seeds=False):
+    """Where is the thing called [label]? {'b': [l,t,r,b]} from what was taught (or built-in hints), else None."""
+    key = norm_label(label)
+    best, best_s = None, 0.0
+    for smp in _D["items"].get(key, []):
+        m = match_sample(smp, nodes, pkg)
+        if m and m["score"] > best_s:
+            best, best_s = m, m["score"]
+    if best:
+        return {"b": best["b"]}
+    if seeds and key in SEEDS:
+        sw, sh = _screen_size(nodes)
+        cands = []
+        for n in nodes:
+            if not n.get("b"):
+                continue
+            d = (n.get("d") or n.get("t") or "").lower().strip()
+            r = (n.get("r") or "").lower()
+            if d in SEEDS[key] or any(x in r for x in SEED_IDS.get(key, [])):
+                cx, cy = _center(n["b"], sw, sh)
+                cands.append((cy - cx * 0.1, n))          # prefer the top-right one
+        if cands:
+            cands.sort(key=lambda c: c[0])
+            return {"b": cands[0][1]["b"]}
+    return None
+
+
+def known(label):
+    return bool(_D["items"].get(norm_label(label)))
+
+
+def add_sample(label, sample):
+    key = norm_label(label)
+    if not key or not sample:
+        return
+    lst = _D["items"].setdefault(key, [])
+    for x in lst:                                    # same thing seen again: keep one copy
+        if x.get("pkg") == sample["pkg"] and x.get("r") == sample["r"] and x.get("d") == sample["d"] \
+                and x.get("t") == sample["t"] and x.get("cl") == sample["cl"] and _size_sim(x["b"], sample["b"]) > 0.9:
+            x["b"], x["sw"], x["sh"] = sample["b"], sample["sw"], sample["sh"]
+            _save()
+            return
+    lst.append(sample)
+    del lst[:-12]
+    _save()
+
+
+def ask(label):
+    """Jerry can't find it: remember that the next tap is the answer."""
+    _S["awaiting"] = norm_label(label)
+    _S["until"] = time.time() + TTL
+    if known(label):
+        return "I can't see the %s on this screen. If it's here, tap it and I'll learn this look too." % label
+    return "I don't know where the %s is. Tap it once and I'll remember it." % label
+
+
+# ------------------------------------------------------------------ events from the phone
+def event(ev_json):
+    """A tap seen on screen. Returns JSON {'say': ...} or {}."""
+    try:
+        ev = json.loads(ev_json)
+    except Exception:
+        return "{}"
+    pkg = ev.get("pkg", "")
+    if pkg == OWN_PKG or _is_keyboard(pkg):
+        return "{}"
+    smp = _clean(ev)
+    if not smp:
+        return "{}"
+    now = time.time()
+    if _S["awaiting"] and now < _S["until"]:
+        label = _S["awaiting"]
+        _S["awaiting"] = ""
+        add_sample(label, smp)
+        return json.dumps({"say": "Got it. That's the %s. I'll know it next time." % label})
+    if _S["awaiting"] and now >= _S["until"]:
+        _S["awaiting"] = ""
+    if _S["on"]:
+        last = _S["steps"][-1] if _S["steps"] else None
+        if last and last["k"] == "click" and last["s"]["b"] == smp["b"] and now - _S["last_t"] < 0.5:
+            return "{}"
+        _S["steps"].append({"k": "click", "s": smp, "l": ""})
+        _S["last_t"] = now
+    return "{}"
+
+
+def scroll_event(pkg, direction):
+    if not _S["on"] or pkg == OWN_PKG or _is_keyboard(pkg) or direction not in ("up", "down", "left", "right"):
+        return "{}"
+    now = time.time()
+    last = _S["steps"][-1] if _S["steps"] else None
+    if last and last["k"] == "scroll" and last["dir"] == direction and now - _S["last_t"] < 1.5:
+        _S["last_t"] = now
+        return "{}"
+    _S["steps"].append({"k": "scroll", "dir": direction})
+    _S["last_t"] = now
+    return "{}"
+
+
+# ------------------------------------------------------------------ flows
+def flow_json(name):
+    f = _D["flows"].get(norm_label(name))
+    return json.dumps(f) if f else ""
+
+
+def _flow_from(steps, name):
+    pkg = ""
+    for s in steps:
+        if s["k"] == "click":
+            pkg = s["s"]["pkg"]
+            break
+    return {"name": name, "pkg": pkg, "steps": steps}
+
+
+def save_flow(name):
+    steps = _S["steps"] or _S["buffer"]
+    key = norm_label(name)
+    if not steps or not key:
+        return False
+    _D["flows"][key] = _flow_from(steps, key)
+    _save()
+    return True
+
+
+def list_text():
+    flows, items = sorted(_D["flows"].keys()), sorted(_D["items"].keys())
+    if not flows and not items:
+        return "I haven't learned anything yet. Say 'let's learn' to teach me."
+    parts = []
+    if items:
+        parts.append("I know %d thing%s: %s." % (len(items), "" if len(items) == 1 else "s", ", ".join(items[:12])))
+    if flows:
+        parts.append("Workflows: %s." % ", ".join(flows[:12]))
+    return " ".join(parts)
+
+
+def forget(name):
+    key = norm_label(name)
+    hit = False
+    if key in _D["items"]:
+        del _D["items"][key]
+        hit = True
+    if key in _D["flows"]:
+        del _D["flows"][key]
+        hit = True
+    if hit:
+        _save()
+    return hit
+
+
+# ------------------------------------------------------------------ voice commands
+_START = re.compile(r"\b(let'?s learn|lets learn|start learning|start teaching|teach mode|training mode|"
+                    r"watch me do|let me teach you|learn a workflow|learn this workflow)\b")
+_STOP = re.compile(r"\b(?:done|finished|stop|end|exit|complete)\s+(?:learning|teaching)\b|"
+                   r"\bthat'?s all\b|\bi'?m (?:done|finished)\b|\blearning (?:done|over)\b")
+_LABEL = re.compile(r"^(?:that'?s|that is|that was|this is|this was|it'?s|it is|that button is|that one is|"
+                    r"call (?:it|this|that)|name (?:it|this|that)|that is called)\s+(?:the |a |an )?(.+)$")
+_SAVE = re.compile(r"^save\s+(?:this|that|it|the workflow|workflow)?\s*(?:as|called|named)\s+(.+)$")
+_RUN = [re.compile(r"\b(?:run|play|do|replay|repeat|start|perform)\s+(?:the\s+|my\s+)?(?:workflow|routine|macro)\s+(.+)$"),
+        re.compile(r"\b(?:run|replay|repeat|perform)\s+(?:the\s+|my\s+)?(.+?)\s+(?:workflow|routine|macro)\b")]
+_LIST = re.compile(r"\b(?:list|show|what are) (?:my |the )?(?:workflows|taught|learned buttons)\b|\bmy workflows\b|"
+                   r"\bwhat (?:did|have) i (?:taught|teach) you\b|\bwhat workflows\b")
+_FORGET = re.compile(r"\bforget\s+(?:the\s+)?(?:workflow\s+|what you learned (?:about|of)\s+)?(.+)$")
+
+
+def parse(raw, t):
+    """Voice commands for teach mode -> {'say': ..., 'action': {...}?} or None."""
+    s = re.sub(r"(?i)^(hey |ok |okay )?(jerry)\b[ ,]*", "", (raw or "").strip()).strip()
+    low = re.sub(r"[.!?]+$", "", s.lower()).strip()
+    if not low:
+        return None
+
+    if _START.search(low) and not _S["on"]:
+        _S["on"], _S["steps"], _S["last_t"] = True, [], 0.0
+        return {"say": "Let's go. Use your phone as normal. After a tap, say 'that's the shutter button' to name it. "
+                       "Say 'done learning' when you've finished."}
+
+    if _S["on"]:
+        if _STOP.search(low):
+            _S["on"] = False
+            _S["buffer"] = list(_S["steps"])
+            n = len(_S["steps"])
+            if not n:
+                return {"say": "I didn't see any taps. Say 'let's learn' to try again."}
+            names = [x["l"] for x in _S["steps"] if x["k"] == "click" and x.get("l")]
+            extra = (" I named %s." % ", ".join(names)) if names else ""
+            return {"say": "Learned %d step%s.%s Say 'save this as' and a name to keep it as a workflow." % (
+                n, "" if n == 1 else "s", extra)}
+        m = _LABEL.match(low)
+        if m:
+            label = norm_label(m.group(1))
+            clicks = [x for x in _S["steps"] if x["k"] == "click"]
+            if not label:
+                return {"say": "What should I call it?"}
+            if not clicks:
+                return {"say": "I haven't seen a tap yet. Tap it first, then tell me what it is."}
+            clicks[-1]["l"] = label
+            add_sample(label, clicks[-1]["s"])
+            return {"say": "Got it. That's the %s." % label}
+
+    m = _SAVE.match(low)
+    if m and (_S["steps"] or _S["buffer"]):
+        name = norm_label(m.group(1))
+        was_on = _S["on"]
+        _S["on"] = False
+        if save_flow(name):
+            _S["buffer"] = list(_S["steps"] or _S["buffer"])
+            return {"say": "Saved the workflow %s. Say 'run workflow %s' to replay it." % (name, name)}
+        return {"say": "I couldn't save that."} if was_on else None
+
+    if _S["on"]:
+        return None
+
+    for rx in _RUN:
+        m = rx.search(low)
+        if m:
+            name = norm_label(m.group(1))
+            f = _D["flows"].get(name)
+            if not f:
+                have = ", ".join(sorted(_D["flows"].keys())[:8])
+                return {"say": "I don't have a workflow called %s.%s" % (name, (" I know: %s." % have) if have else "")}
+            return {"say": "Running %s." % name,
+                    "action": {"kind": "teach", "op": "run", "flow": f, "fail_say": "I got stuck while running %s." % name}}
+
+    if _LIST.search(low):
+        return {"say": list_text()}
+
+    m = _FORGET.match(low)
+    if m and (norm_label(m.group(1)) in _D["items"] or norm_label(m.group(1)) in _D["flows"]):
+        forget(m.group(1))
+        return {"say": "Okay, I've forgotten %s." % norm_label(m.group(1))}
+    return None
+
+
+# ------------------------------------------------------------------ alarms (what the Clock app shows)
+_TIME = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*([AaPp][Mm])?\s*$")
+
+
+def clock_times(nodes_json):
+    """Alarm times found on the Clock app's alarm list, in on-screen order, without duplicates."""
+    try:
+        nodes = json.loads(nodes_json)
+    except Exception:
+        return []
+    out = []
+    for n in nodes:
+        m = _TIME.match(n.get("t") or "")
+        if not m:
+            continue
+        h, mi, ap = int(m.group(1)), int(m.group(2)), (m.group(3) or "").lower()
+        if h > 23 or mi > 59:
+            continue
+        txt = "%d:%02d %s" % (h, mi, ap.upper()) if ap else "%02d:%02d" % (h, mi)
+        if txt not in out:
+            out.append(txt)
+    return out
+
+
+def alarm_summary(mine_json, nodes_json, nxt, lang="en"):
+    """One spoken answer from Jerry's own alarms, the Clock app list, and the phone's next-alarm."""
+    try:
+        mine = json.loads(mine_json or "[]")
+    except Exception:
+        mine = []
+    clock = clock_times(nodes_json or "[]")
+    parts = []
+    if mine:
+        parts.append("Jerry has %d alarm%s: %s." % (len(mine), "" if len(mine) == 1 else "s", ", ".join(mine)))
+    if clock:
+        parts.append("The Clock app lists %d alarm%s: %s. I can't see which are switched on." % (
+            len(clock), "" if len(clock) == 1 else "s", ", ".join(clock)))
+    if nxt:
+        parts.append("Your next alarm rings %s." % nxt)
+    if not parts:
+        return "I couldn't find any alarms set."
+    total = len(mine) + len(clock)
+    return ("You have %d alarm%s in all. " % (total, "" if total == 1 else "s") if total > 1 else "") + " ".join(parts)
+
+
+# ------------------------------------------------------------------ bridge helpers for Kotlin (strings in, strings out)
+def match_json(sample_json, nodes_json, pkg):
+    """Bounds [l,t,r,b] as JSON for a recorded step on the current screen, or ''."""
+    try:
+        m = match_sample(json.loads(sample_json), json.loads(nodes_json), pkg)
+        return json.dumps(m["b"]) if m else ""
+    except Exception:
+        return ""

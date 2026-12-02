@@ -39,7 +39,11 @@ object Brain {
     private var memReady = false
     private fun mem(): PyObject {
         val m = module("memory")
-        if (!memReady) { m.callAttr("init", java.io.File(app.filesDir, "brain_memory.json").absolutePath); memReady = true }
+        if (!memReady) {
+            m.callAttr("init", java.io.File(app.filesDir, "brain_memory.json").absolutePath)
+            try { module("teach").callAttr("init", java.io.File(app.filesDir, "teach.json").absolutePath) } catch (_: Throwable) {}
+            memReady = true
+        }
         return m
     }
 
@@ -58,6 +62,7 @@ object Brain {
     fun shopScreen(linesJson: String, query: String, site: String): String = module("shop").callAttr("parse_screen_json", linesJson, query, site).toString()
     fun shopSummary(resultsJson: String, query: String): String = module("shop").callAttr("summary_json", resultsJson, query).toString()
     fun phoneHighlight(feature: String): String = module("phones").callAttr("highlight_json", feature).toString()
+    fun shopLines(resultsJson: String, sitesJson: String): String = module("shop").callAttr("lines_json", resultsJson, sitesJson).toString()
     fun shopBest(resultsJson: String): String = module("shop").callAttr("best_json", resultsJson).toString()
     fun phoneLink(html: String): String = module("phones").callAttr("first_link", html).toString()
     fun phoneAnswer(html: String, feature: String, query: String = ""): String = module("phones").callAttr("answer_json", html, feature, query).toString()
@@ -84,13 +89,24 @@ object Brain {
     }
 
     fun handle(text: String): JSONObject = try {
-        JSONObject(module("brain").callAttr("handle", text).toString())
+        mem()
+        JSONObject(module("brain").callAttr("handle", text).toString()).also { teachRefresh() }
     } catch (e: Exception) {
         fallback("Sorry, something went wrong.")
     }
 
+    // ---- teach mode (taps Jerry is asked to watch) and the alarm summary
+    fun teachRefresh() { Teach.wants = try { module("teach").callAttr("wants_json").toString() == "1" } catch (_: Throwable) { false } }
+    fun teachEvent(json: String): String = try { mem(); module("teach").callAttr("event", json).toString().also { teachRefresh() } } catch (_: Throwable) { "{}" }
+    fun teachScroll(pkg: String, dir: String): String = try { mem(); module("teach").callAttr("scroll_event", pkg, dir).toString() } catch (_: Throwable) { "{}" }
+    fun teachMatch(sampleJson: String, nodesJson: String, pkg: String): String = try { module("teach").callAttr("match_json", sampleJson, nodesJson, pkg).toString() } catch (_: Throwable) { "" }
+    fun alarmSummary(mineJson: String, nodesJson: String, next: String, lang: String): String = try {
+        module("teach").callAttr("alarm_summary", mineJson, nodesJson, next, lang).toString()
+    } catch (_: Throwable) { "I couldn't read the alarms." }
+
     fun handleScreen(op: String, target: String, nodesJson: String, appLabel: String, screenCtx: String = "", pkg: String = ""): JSONObject = try {
-        JSONObject(module("brain").callAttr("handle_screen", op, target, nodesJson, appLabel, screenCtx, pkg).toString())
+        mem()
+        JSONObject(module("brain").callAttr("handle_screen", op, target, nodesJson, appLabel, screenCtx, pkg).toString()).also { teachRefresh() }
     } catch (e: Exception) {
         fallback("Sorry, I couldn't read the screen.")
     }

@@ -251,15 +251,32 @@ class CallRelayService : Service() {
         }
         if (!live) { endCall(tm); return }
 
-        audio.isSpeakerphoneOn = true
-        Thread.sleep(800)
+        // Make the call loud and the mic open: the other person hears Jerry through the speakerphone mic,
+        // and the recording hears them through the speaker.
+        val saved = intArrayOf(audio.getStreamVolume(AudioManager.STREAM_VOICE_CALL), audio.getStreamVolume(AudioManager.STREAM_MUSIC))
+        try {
+            audio.isSpeakerphoneOn = true
+            audio.isMicrophoneMute = false
+            audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, audio.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL), 0)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0)
+        } catch (_: Throwable) {}
+        Speaker.inCall = true
+        fun restore() {
+            Speaker.inCall = false
+            try {
+                audio.isSpeakerphoneOn = false
+                audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, saved[0], 0)
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, saved[1], 0)
+            } catch (_: Throwable) {}
+        }
+        Thread.sleep(1200)
         if (inform) {                                     // a short spoken update, no recording, then hang up
             val done = CountDownLatch(1)
             Speaker.speak(ctx, msg, lang) { done.countDown() }
             done.await(60, TimeUnit.SECONDS)
             Thread.sleep(1500)
             endCall(tm)
-            audio.isSpeakerphoneOn = false
+            restore()
             return
         }
         val say = "Hello. This is Jerry, Sai's voice assistant. This call is being recorded. Here is the message. $msg. " +
@@ -273,9 +290,10 @@ class CallRelayService : Service() {
         var recorded = false
         try {
             val r = MediaRecorder()
-            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)   // no echo cancelling: keeps the speakerphone sound
             r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioSamplingRate(44100); r.setAudioEncodingBitRate(128000)
             r.setOutputFile(f.absolutePath)
             r.prepare(); r.start()
             Thread.sleep(25000)
@@ -283,9 +301,9 @@ class CallRelayService : Service() {
             recorded = f.length() > 2000
         } catch (_: Throwable) {}
         Speaker.speak(ctx, "Thank you. Goodbye.", "en")
-        Thread.sleep(2500)
+        Thread.sleep(3000)
         endCall(tm)
-        audio.isSpeakerphoneOn = false
+        restore()
         CallRelay.addReply(ctx, name, if (recorded) f.absolutePath else "")
     }
 

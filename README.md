@@ -190,3 +190,14 @@ Phone specs and prices now run inside Jerry's own browser (the "Jerry browser" s
 
 ## v1.10.3 - verify, then search like a person
 Phone and price requests first say what Jerry heard ("I heard Redmi Note 12 Pro Plus. Show its battery? Say yes or no.") and only search after yes. A "+" is read as "Plus". In Jerry browser it opens Google, searches "<phone> gsmarena", clicks the first gsmarena.com link (outlined in yellow), reads the spec page and marks the rows. If Google shows no GSMArena link (or a consent/captcha page) it uses GSMArena's own search. If the page opened doesn't match the name you said, Jerry warns you.
+
+## v1.10.4 fixes
+- **Calls with a spoken message**: Jerry now turns the speakerphone and call volume to maximum, unmutes the mic, and speaks on the voice-call stream so the other person hears it through the phone's mic. Recording uses the no-echo-cancel source. Volumes are restored afterwards. Hold the phone flat, away from your ear; Android does not let normal apps inject audio into or record the other side of a call directly.
+- **Price check**: results must be the exact model. "12 pro max" no longer accepts "12 pro", and "12 pro" no longer accepts "12 pro max". The browser panel now lists each shop's price and title (or "no exact match") as it goes.
+- **Phone specs**: Jerry now loads the GSMArena link itself instead of clicking the Google result, which gave a blank page.
+
+## v1.11.0 teach mode and alarms
+- **Alarms**: "how many alarms do I have", "what is my next alarm", "check my alarms". Jerry lists his own alarms, the phone's next alarm, and opens the Clock app to read its alarm list (needs screen access). It can't see which Clock alarms are switched on.
+- **Learn mode**: say "let's learn". Use the phone normally; Jerry watches your taps and scrolls. After a tap say "that's the shutter button" to name it. "Done learning", then "save this as take photo". Replay with "run workflow take photo". Also: "list my workflows", "forget <name>".
+- **Show me where**: "click the 3 dots" when Jerry can't find it: he says so, you tap it once, he remembers (id, description, text, class, size, place). More samples in other apps make it more reliable. "3 dots/more options" has a built-in guess.
+- Matching uses what Android reports about a button, not pictures. Typed text, passwords and keyboard taps are never recorded. Needs screen access on; learning is English voice only for now.

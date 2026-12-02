@@ -43,7 +43,13 @@ class JerryAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() { instance = this }
     override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null || !Teach.wants) return
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> Teach.onClick(this, event)
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> Teach.onScroll(this, event)
+        }
+    }
     override fun onInterrupt() {}
 
     // ------------------------------------------------------------ which window?
@@ -241,6 +247,7 @@ class JerryAccessibilityService : AccessibilityService() {
     }
 
     private fun clickNode(node: AccessibilityNodeInfo): Boolean {
+        Teach.markSelf()
         val c = clickableAncestor(node)
         if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
         val r = Rect()
@@ -552,6 +559,7 @@ class JerryAccessibilityService : AccessibilityService() {
 
     // ------------------------------------------------------------ gestures
     private fun stroke(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
+        Teach.markSelf()
         val p = Path().apply { moveTo(x1, y1); if (x1 != x2 || y1 != y2) lineTo(x2, y2) }
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(p, 0, ms.coerceAtLeast(1)))

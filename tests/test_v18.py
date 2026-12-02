@@ -1,0 +1,96 @@
+import json
+import brain
+import teach
+
+
+def setup_function(_):
+    teach.reset()
+    brain.reset_all()
+
+
+def ev(pkg="com.cam", r="shutter", t="", d="Shutter", cl="ImageView", b=(450, 2000, 630, 2180)):
+    return json.dumps({"pkg": pkg, "r": r, "t": t, "d": d, "cl": cl, "b": list(b), "sw": 1080, "sh": 2400})
+
+
+def say(text):
+    return json.loads(brain.handle(text))
+
+
+def test_learn_flow_and_replay():
+    assert "Let's go" in say("hey jerry let's learn")["say"]
+    assert teach.wants()
+    teach.event(ev(pkg="com.cam", r="shutter", d="Shutter"))
+    assert "shutter" in say("that's the shutter button")["say"]
+    assert "Learned 1 step" in say("done learning")["say"]
+    assert not teach.wants()
+    assert "Saved the workflow take photo" in say("save this as take photo")["say"]
+    out = say("run workflow take photo")
+    assert out["type"] == "execute" and out["action"]["kind"] == "teach"
+    assert out["action"]["flow"]["pkg"] == "com.cam"
+
+
+def test_unknown_workflow():
+    assert "don't have a workflow" in say("run workflow nothing")["say"]
+
+
+def test_keyboard_and_own_app_ignored():
+    say("let's learn")
+    teach.event(ev(pkg="com.google.android.inputmethod.latin"))
+    teach.event(ev(pkg="com.techmallu.jerry"))
+    assert "didn't see any taps" in say("done learning")["say"]
+
+
+def test_ask_then_learn_then_find():
+    nodes = [{"i": 0, "t": "", "d": "More options", "r": "", "c": True, "cl": "ImageView", "b": [950, 100, 1050, 200]}]
+    # unknown label, nothing matching -> asks
+    out = brain.handle_screen("click", "bell icon", json.dumps(nodes), "Mail", "", "com.mail")
+    assert "tap it once" in json.loads(out)["say"].lower()
+    assert teach.wants()
+    r = json.loads(teach.event(ev(pkg="com.mail", r="bell", d="Notifications", cl="ImageView", b=(800, 100, 900, 200))))
+    assert "bell" in r["say"]
+    nodes2 = [{"i": 0, "t": "", "d": "Notifications", "r": "bell", "c": True, "cl": "ImageView", "b": [790, 105, 905, 205]},
+              {"i": 1, "t": "", "d": "Search", "r": "search", "c": True, "cl": "ImageView", "b": [600, 100, 700, 200]}]
+    out = json.loads(brain.handle_screen("click", "the bell icon", json.dumps(nodes2), "Mail", "", "com.mail"))
+    assert out["type"] == "execute" and out["action"]["kind"] == "tap_rect"
+    assert out["action"]["b"] == [790, 105, 905, 205]
+
+
+def test_three_dots_seed_and_multiple_appearances():
+    # built-in hint: "More options" is the 3 dots; picks the top-right one
+    nodes = [{"i": 0, "t": "", "d": "More options", "r": "", "c": True, "cl": "ImageView", "b": [950, 100, 1050, 200]},
+             {"i": 1, "t": "", "d": "More options", "r": "", "c": True, "cl": "ImageView", "b": [900, 1500, 1000, 1600]}]
+    out = json.loads(brain.handle_screen("click", "3 dots", json.dumps(nodes), "Mail", "", "com.mail"))
+    assert out["action"]["b"] == [950, 100, 1050, 200]
+    # a different app uses another look; taught once, found later
+    teach.add_sample("3 dots", json.loads(ev(pkg="com.x", r="kebab", d="", cl="ImageButton", b=(960, 90, 1060, 190))))
+    nodes2 = [{"i": 0, "t": "Title", "d": "", "r": "title", "c": False, "cl": "TextView", "b": [50, 90, 600, 190]},
+              {"i": 1, "t": "", "d": "", "r": "kebab", "c": True, "cl": "ImageButton", "b": [955, 95, 1055, 195]}]
+    out = json.loads(brain.handle_screen("click", "three dots", json.dumps(nodes2), "X", "", "com.x"))
+    assert out["action"]["b"] == [955, 95, 1055, 195]
+
+
+def test_no_identity_button_uses_place():
+    teach.add_sample("shutter", json.loads(ev(pkg="com.cam", r="", d="", t="", cl="View", b=(450, 2000, 630, 2180))))
+    nodes = [{"i": 0, "t": "Photo", "d": "", "r": "mode", "c": False, "cl": "TextView", "b": [300, 1800, 500, 1900]}]
+    m = teach.find("shutter", nodes, "com.cam")
+    assert m and m["b"][0] < 540 < m["b"][2]
+
+
+def test_forget_and_list():
+    teach.add_sample("bell", json.loads(ev()))
+    assert "bell" in say("what did i teach you")["say"]
+    assert "forgotten" in say("forget bell")["say"]
+    assert not teach.known("bell")
+
+
+def test_alarm_summary():
+    nodes = json.dumps([{"t": "06:30"}, {"t": "7:15 AM"}, {"t": "06:30"}, {"t": "Alarm"}])
+    s = teach.alarm_summary(json.dumps(["7:00 AM daily"]), nodes, "Thursday 6:30 AM")
+    assert "3 alarms in all" in s and "06:30" in s and "7:15 AM" in s and "Thursday" in s
+    assert teach.alarm_summary("[]", "[]", "") == "I couldn't find any alarms set."
+
+
+def test_alarm_phrases_route():
+    for p in ["how many alarms do i have", "what is my next alarm", "check my alarms"]:
+        out = say(p)
+        assert out["type"] == "execute" and out["action"]["kind"] == "alarm_list", p

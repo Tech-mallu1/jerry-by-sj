@@ -66,6 +66,37 @@ def _toks(q):
     return [w for w in re.findall(r"[a-z0-9+]+", q.lower()) if w not in ("the", "for", "and", "with", "a", "of")]
 
 
+VARIANTS = {"pro", "max", "plus", "ultra", "lite", "mini", "fe", "neo", "se", "air", "prime", "turbo", "gt", "fold", "flip"}
+
+
+def title_matches(title, query):
+    """True only if title is the asked model: every query word present and no extra
+    variant word (pro/max/plus/ultra...) that the query did not ask for."""
+    low = re.sub(r"[^a-z0-9+ ]", " ", title.lower().replace("+", " plus "))
+    q = re.sub(r"[^a-z0-9+ ]", " ", query.lower().replace("+", " plus "))
+    qt, tt = q.split(), low.split()
+    if not qt:
+        return False
+    for w in qt:
+        if w not in tt:
+            return False
+    # token window: find the query's first word in the title and read what follows
+    try:
+        i = tt.index(qt[0])
+    except ValueError:
+        return True
+    tail = tt[i + len(qt): i + len(qt) + 2]
+    for w in tail:
+        if w in VARIANTS and w not in qt:
+            return False
+        if w in ("(", ")"):
+            break
+        if w in VARIANTS:
+            continue
+        break
+    return True
+
+
 def parse_screen(lines, query, site):
     """[{'title','price'}] for results on the screen that match the query."""
     out, last_title = [], ""
@@ -85,14 +116,8 @@ def parse_screen(lines, query, site):
                 last_title = ""
         elif len(s) >= 12 and not _PRICE.search(s):
             last_title = s[:140]
-    # keep only titles that really match what was asked
-    good = []
-    for r in out:
-        low = r["title"].lower()
-        hit = sum(1 for w in toks if w in low)
-        digits_ok = all(w in low for w in toks if any(c.isdigit() for c in w))
-        if toks and hit / len(toks) >= 0.6 and digits_ok:
-            good.append(r)
+    # keep only titles that really match what was asked (same variant, not a sibling model)
+    good = [r for r in out if title_matches(r["title"], query)]
     seen, res = set(), []
     for r in good:
         k = (r["title"][:40], r["price"])
@@ -136,6 +161,27 @@ def summary_json(results_json, query):
         return summary(json.loads(results_json), query)
     except Exception:
         return "I couldn't compare the prices."
+
+
+def lines(results, sites=None):
+    """One display line per shop: price + title, or 'no exact match'."""
+    out = []
+    for site in (sites or list(results.keys())):
+        name = SITES.get(site, (site,))[0]
+        items = results.get(site) or []
+        if items:
+            it = min(items, key=lambda r: r["price"])
+            out.append("%s: \u20b9%s  %s" % (name, _inr(it["price"]), it["title"][:48]))
+        else:
+            out.append("%s: no exact match" % name)
+    return out
+
+
+def lines_json(results_json, sites_json="[]"):
+    try:
+        return json.dumps(lines(json.loads(results_json), json.loads(sites_json) or None))
+    except Exception:
+        return "[]"
 
 
 def best_json(results_json):

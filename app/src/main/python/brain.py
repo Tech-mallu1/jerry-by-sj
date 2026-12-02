@@ -21,6 +21,7 @@ import skills100
 import skills200
 import phones
 import phonetools
+import teach
 import shop
 import ops
 
@@ -230,6 +231,9 @@ CLEAR_W = ["clear text", "clear the text", "delete all text", "erase text", "cle
 ALARM_W = ["alarm", "alarms", "wake me", "wake up call", "അലാറം", "ഉണർത്ത", "വിളിച്ചുണർത്ത"]
 TIMER_W = ["timer", "ടൈമർ"]
 ALARM_LIST_W = ["what alarms", "list alarms", "my alarms", "show alarms", "alarms do i have",
+                "how many alarms", "next alarm", "alarms set", "alarm timings", "alarm times", "alarms are set",
+                "check alarm", "check my alarm", "any alarms", "alarms i have", "when is my alarm",
+                "what time is my alarm", "alarm is set", "alarms are there",
                 "അലാറങ്ങൾ ഏതൊക്കെ"]
 ALARM_CLEAR_W = ["cancel alarm", "delete alarm", "remove alarm", "cancel all alarms",
                  "delete all alarms", "clear alarms", "cancel my alarm", "അലാറം റദ്ദാക്ക",
@@ -1367,6 +1371,13 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- teach mode: "let's learn", "that's the shutter button", "run workflow X"
+    tc = teach.parse(raw, t)
+    if tc:
+        if "action" in tc:
+            return _simple_action(tc["action"], tc["say"], "en", fail=tc["action"].get("fail_say", "I couldn't do that."))
+        return _out("say", tc["say"], "en")
+
     # --- speed test, location, gallery (phonetools.py)
     pt = phonetools.parse(raw, t)
     if pt:
@@ -1602,7 +1613,7 @@ def _route(raw, t, lang):
     if is_email:
         return _parse_email(raw, t, lang)
     if is_alarm and has_any(t, ALARM_LIST_W):
-        return _simple_action({"kind": "alarm_list"}, "", lang)
+        return _simple_action({"kind": "alarm_list", "lang": lang}, "", lang)
     if is_alarm and has_any(t, ALARM_CLEAR_W):
         act = {"kind": "alarm_clear", "lang": lang,
                "ok_say": "All alarms cancelled." if lang == "en" else "എല്ലാ അലാറങ്ങളും റദ്ദാക്കി.",
@@ -2205,6 +2216,12 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
     if not nodes:
         reset()
         return _say("no_screen", lang)
+    if op == "click" and target and teach.known(target):
+        tl = teach.find(target, nodes, pkg)          # something Sai taught beats a text guess
+        if tl:
+            reset()
+            return _out("execute", "", lang, action={"kind": "tap_rect", "b": tl["b"], "lang": lang,
+                                                     "ok_say": "Done." if lang == "en" else "ശരി, ചെയ്തു.", "fail_say": "I couldn't press it."})
     wanted, neg = [], []
     if op in OPS:
         base = mind.labels_for(app_key, op)
@@ -2228,6 +2245,14 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
             sc += 0.05
         if sc > best_s:
             best, best_s, via_id = n, sc, by_id
+    if (not best or best_s < 0.6) and op == "click" and target:
+        tl = teach.find(target, nodes, pkg, seeds=True)
+        if tl:
+            reset()
+            return _out("execute", "", lang, action={"kind": "tap_rect", "b": tl["b"], "lang": lang,
+                                                     "ok_say": "Done." if lang == "en" else "ശരി, ചെയ്തു.", "fail_say": "I couldn't press it."})
+        reset()
+        return _out("say", teach.ask(target), "en")
     if not best or best_s < 0.6:
         seen, see = set(), []
         for n in nodes:

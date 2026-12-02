@@ -68,7 +68,7 @@ class JerryBrowser : Activity() {
         root.addView(top)
         web = WebView(this)
         root.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        status = TextView(this).apply { setTextColor(Color.WHITE); setBackgroundColor(0xFF222222.toInt()); setPadding(dp(10), dp(6), dp(10), dp(10)); textSize = 13f; visibility = android.view.View.GONE }
+        status = TextView(this).apply { setTextColor(Color.WHITE); setBackgroundColor(0xFF222222.toInt()); setPadding(dp(10), dp(6), dp(10), dp(10)); textSize = 13f; maxLines = 9; visibility = android.view.View.GONE }
         root.addView(status)
         setContentView(root)
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true; loadWithOverviewMode = true; useWideViewPort = true
@@ -130,8 +130,9 @@ class JerryBrowser : Activity() {
                     main.postDelayed({
                         if (my != gen) return@postDelayed
                         js(CLICK_GSMARENA) { r ->
-                            if (r.isBlank()) fallbackSearch() else say("Opening GSMArena result...")
-                            if (r.isNotBlank()) stage = 2
+                            val link = r.trim().trim('"')
+                            if (link.isBlank() || link == "null") fallbackSearch()
+                            else { say("Opening GSMArena result..."); stage = 2; web.loadUrl(link) }
                         }
                     }, 1800)
                 }
@@ -165,7 +166,7 @@ class JerryBrowser : Activity() {
 
     private val CLICK_GSMARENA = """(function(){var as=document.querySelectorAll('a[href]');for(var i=0;i<as.length;i++){var h=as[i].href||'';
 var m=h.match(/https?:\/\/(?:www\.|m\.)?gsmarena\.com\/[a-z0-9_]+-\d+\.php/);if(!m)continue;
-as[i].style.outline='4px solid #ffeb3b';as[i].click();return m[0];}return '';})()"""
+return m[0];}return '';})()"""
 
     private val HIGHLIGHT_SPECS = """(function(){var rules=RULES,sec='',first=null;
 document.querySelectorAll('tr').forEach(function(tr){var th=tr.querySelector('th');if(th&&th.innerText.trim())sec=th.innerText.trim();
@@ -178,29 +179,33 @@ if(first)first.scrollIntoView({block:'center'});return first?'1':'0';})()"""
     private fun price(query: String, sites: JSONArray, urls: JSONObject, my: Int) {
         val results = JSONObject()
         val list = (0 until sites.length()).map { sites.getString(it) }
+        fun panel(): String = try {
+            val arr = JSONArray(Brain.shopLines(results.toString(), JSONArray(list.filter { results.has(it) }).toString()))
+            (0 until arr.length()).joinToString("\n") { arr.getString(it) }
+        } catch (_: Throwable) { "" }
         fun finishAll() {
             if (my != gen) return
             val text = try { Brain.shopSummary(results.toString(), query) } catch (_: Throwable) { "I couldn't compare the prices." }
             val best = try { JSONObject(Brain.shopBest(results.toString())) } catch (_: Throwable) { JSONObject() }
             if (best.has("site")) {
-                say("Going back to the cheapest: ${best.getString("site")}...")
+                say(panel() + "\nGoing back to the cheapest: ${best.getString("site")}...")
                 var done = false
                 pageDone = { _ ->
                     if (!done && my == gen) { done = true
                         main.postDelayed({
-                            js(HIGHLIGHT_PRICE.replace("PRICE", best.getDouble("price").toString())) { say(text + "\nCheapest price marked.") }
+                            js(HIGHLIGHT_PRICE.replace("PRICE", best.getDouble("price").toString())) { say(panel() + "\n" + text + "\nCheapest price marked.") }
                         }, 4500)
                     }
                 }
                 web.loadUrl(urls.getString(best.getString("site")))
-            } else say(text)
+            } else say(panel() + "\n" + text)
             BrowserBridge.finish(text)
         }
         fun next(i: Int) {
             if (my != gen) return
             if (i >= list.size) { finishAll(); return }
             val site = list[i]
-            say("Checking $site (${i + 1} of ${list.size})...")
+            say((panel().takeIf { it.isNotBlank() }?.plus("\n") ?: "") + "Checking $site (${i + 1} of ${list.size})...")
             var read = false
             fun read() {
                 if (read || my != gen) return; read = true
