@@ -35,13 +35,6 @@ object Brain {
     fun aiRequest(question: String, model: String): String = module("brain").callAttr("ai_request", question, model).toString()
     fun aiResponse(raw: String, question: String): String = module("brain").callAttr("ai_response", raw, question).toString()
     fun aiHttpError(code: Int, body: String): String = module("brain").callAttr("ai_http_error", code, body).toString()
-    // ---- GitHub push / build watch and the Claude app (web calls are in ghpush.py)
-    fun ghPush(zip: String, repo: String, branch: String, token: String): String = module("brain").callAttr("gh_push", zip, repo, branch, token).toString()
-    fun ghRun(repo: String, token: String, sha: String): String = module("brain").callAttr("gh_run", repo, token, sha).toString()
-    fun ghFailure(repo: String, token: String, runId: String, number: String): String = module("brain").callAttr("gh_failure", repo, token, runId, number).toString()
-    fun ghUpdateJson(repo: String, branch: String, token: String): String = module("brain").callAttr("gh_update_json", repo, branch, token).toString()
-    fun claudeLimitSeconds(nodes: String, secsOfDay: Int): Long = try { module("brain").callAttr("claude_limit_seconds", nodes, secsOfDay).toLong() } catch (_: Throwable) { 0L }
-    fun claudeSendBounds(nodes: String): String = try { module("brain").callAttr("claude_send_bounds", nodes).toString() } catch (_: Throwable) { "" }
     fun echoSaid(text: String) { try { module("brain").callAttr("echo_said", text) } catch (_: Throwable) {} }
     fun echoStrip(heard: String): String = try { module("brain").callAttr("echo_strip", heard).toString() } catch (_: Throwable) { heard }
 

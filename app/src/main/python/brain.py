@@ -27,8 +27,6 @@ import shopapp
 import shop
 import gemini
 import echo
-import claude
-import ghpush
 import ops
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
@@ -1412,11 +1410,6 @@ def _route(raw, t, lang):
     if sa:
         return _simple_action(sa["action"], sa["say"], "en", fail=sa["action"]["fail_say"])
 
-    # --- the Claude app / GitHub loop: "type in claude ...", "push the zip to github", "update jerry from claude"
-    cl = claude.parse(raw, t)
-    if cl:
-        return _simple_action(cl["action"], cl["say"], "en", fail=cl["action"]["fail_say"])
-
     # --- "ask gemini what is a firewall": straight to Gemini
     gq = gemini.explicit(raw)
     if gq:
@@ -2456,28 +2449,3 @@ def echo_said(text):
 
 def echo_strip(heard):
     return echo.strip_echo(heard)
-
-
-# ---- GitHub / Claude bridges (called from GitHubSync.kt and ClaudeApp.kt)
-def gh_push(zip_path, repo, branch, token):
-    return ghpush.push(zip_path, repo, branch, token)
-
-
-def gh_run(repo, token, sha):
-    return ghpush.run_for(repo, token, sha)
-
-
-def gh_failure(repo, token, run_id, number=""):
-    return ghpush.failure(repo, token, str(run_id), str(number))
-
-
-def gh_update_json(repo, branch, token):
-    return ghpush.update_json(repo, branch, token)
-
-
-def claude_limit_seconds(nodes_json, secs_of_day=0):
-    return int(claude.limit_seconds(nodes_json, int(secs_of_day)))
-
-
-def claude_send_bounds(nodes_json):
-    return claude.send_bounds(nodes_json)

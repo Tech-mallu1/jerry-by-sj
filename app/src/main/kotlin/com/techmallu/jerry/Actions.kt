@@ -128,18 +128,6 @@ object Actions {
                         done(true)
                     }
                 }
-                "gh_sync" -> GitHubSync.start(ctx, a.optString("mode", "push")) { m -> note = m; noteLang = "en"; ui.post { done(true) } }
-                "claude_type" -> ui.post {
-                    ClaudeApp.type(ctx, a.optString("text"), true) { err -> if (err != null) { note = err; noteLang = "en" }; done(err == null) }
-                }
-                "claude_limit" -> {
-                    if (!ClaudeApp.open(ctx)) { note = "I couldn't open the Claude app."; noteLang = "en"; done(false) }
-                    else ui.postDelayed({
-                        val s = ClaudeApp.checkLimit(ctx, false)
-                        note = if (s > 0) "Claude's limit is reached. I'll type continue in ${ClaudeApp.human(s)}." else "I don't see a limit message on Claude's screen."
-                        noteLang = "en"; done(true)
-                    }, 2500)
-                }
                 "ask_ai" -> Thread {
                     val ans = Gemini.ask(ctx, a.optString("question"), a.optString("model"))
                     note = ans; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(ans)) "ml" else "en"

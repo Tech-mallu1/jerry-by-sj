@@ -30,9 +30,6 @@ object Prefs {
     const val WAKE_CHARGING = "wake_charging"   // ... but only while charging
     const val AI_ON = "ai_on"                   // open questions go to Gemini (needs a key)
     const val AI_KEY = "ai_key"                 // the Gemini API key (kept only in these settings)
-    const val GH_TOKEN = "gh_token"             // GitHub token (kept only in these settings)
-    const val GH_REPO = "gh_repo"               // owner/name, blank = Tech-mallu1/jerry-by-sj
-    const val GH_BRANCH = "gh_branch"           // blank = main
     const val AI_MODEL = "ai_model"             // blank = the default model
 
     private fun sp(c: Context) =

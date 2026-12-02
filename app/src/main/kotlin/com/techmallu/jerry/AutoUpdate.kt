@@ -44,12 +44,10 @@ object AutoUpdate {
     /** Reads the manifest. Returns (info or null, message). Call off the main thread. */
     fun fetch(ctx: Context): Pair<Info?, String> {
         val u = Prefs.str(ctx, KEY_URL, "").trim()
-        val tok = GitHubSync.token(ctx)
-        if (u.isEmpty() && tok.isEmpty()) return Pair(null, "Set the update address in the Jerry app first.")
+        if (u.isEmpty()) return Pair(null, "Set the update address in the Jerry app first.")
         return try {
-            // with a GitHub token the file comes straight from the API, which is not delayed like the raw web address
-            val viaApi = if (tok.isNotEmpty()) try { Brain.ghUpdateJson(GitHubSync.repo(ctx), GitHubSync.branch(ctx), tok) } catch (_: Throwable) { "" } else ""
-            val body = if (viaApi.isNotBlank()) viaApi else http(u).inputStream.bufferedReader().readText()
+            val c = http(u)
+            val body = c.inputStream.bufferedReader().readText()
             val j = JSONObject(body)
             Pair(Info(j.getLong("versionCode"), j.optString("versionName", "?"), j.getString("url"),
                 j.optString("sha256"), j.optString("notes")), "")
