@@ -109,6 +109,12 @@ object Brain {
     fun teachRemark(label: String): String = try { mem(); module("teach").callAttr("start_remark", label).toString() } catch (_: Throwable) { "" }
     fun teachOverride(set: String = ""): Boolean = try { mem(); module("teach").callAttr("override_json", set).toString() == "1" } catch (_: Throwable) { true }
     fun teachMarks(label: String): String = try { mem(); module("teach").callAttr("marks_json", label).toString() } catch (_: Throwable) { "[]" }
+    // ---- looking at a product inside a shopping app
+    private fun shopApp(fn: String, vararg args: Any): String = try { module("shopapp").callAttr(fn, *args).toString() } catch (_: Throwable) { "" }
+    fun shopAppResult(nodesJson: String, query: String) = shopApp("result_bounds", nodesJson, query)
+    fun shopAppAsk(textsJson: String, site: String, query: String, pkg: String) = shopApp("ask", textsJson, site, query, pkg)
+    fun shopAppImage(nodesJson: String) = shopApp("image_bounds", nodesJson)
+    fun shopAppSpecs(textsJson: String, name: String) = shopApp("spec_summary", textsJson, name).ifEmpty { "I couldn't read the specifications." }
     fun teachMatch(sampleJson: String, nodesJson: String, pkg: String, force: Boolean = false): String = try { module("teach").callAttr("match_json", sampleJson, nodesJson, pkg, if (force) "1" else "0").toString() } catch (_: Throwable) { "" }
     fun alarmSummary(mineJson: String, nodesJson: String, next: String, lang: String): String = try {
         module("teach").callAttr("alarm_summary", mineJson, nodesJson, next, lang).toString()

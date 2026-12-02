@@ -34,6 +34,7 @@ object Actions {
     /** A short sentence for the service to speak instead of ok_say (e.g. "Wi-Fi is already on"). */
     @Volatile private var note: String = ""
     fun takeNote(): String { val n = note; note = ""; return n }
+    fun setNote(msg: String, lang: String = "en") { note = msg; noteLang = lang }
 
     private var torchOn = false
     private val ui = Handler(Looper.getMainLooper())
@@ -107,6 +108,7 @@ object Actions {
                 "alarm" -> done(JerryAlarms.add(ctx, a.getInt("hour"), a.getInt("minute"), a.optBoolean("repeat"), a.optString("label")))
                 "timer" -> done(JerryAlarms.addTimer(ctx, a.getInt("seconds")))
                 "alarm_list" -> alarmList(ctx, a.optString("lang", "en"), done)
+                "shop_app" -> ShopApp.run(ctx, a, done)
                 "mark" -> a11y(done) { svc ->
                     when (a.optString("op")) {
                         "start" -> MarkOverlay.start(svc)

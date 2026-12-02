@@ -232,3 +232,11 @@ Phone and price requests first say what Jerry heard ("I heard Redmi Note 12 Pro 
 
 ## v1.11.6 faster listening
 - The speech recognizer is now kept alive between turns and prepared while Jerry is still talking, instead of being destroyed and rebuilt after every reply, and listening starts with no extra delay. Text-to-speech no longer resets its audio settings on every sentence (added in 1.10.4).
+
+## update.json is automatic
+After each successful build on `main`, the workflow writes `update.json` (versionCode and versionName from `app/build.gradle.kts`, the release URL for that build) and commits it to the repo with `[skip ci]`, so it does not start another build. Nothing to edit by hand. Always raise `versionCode` in `app/build.gradle.kts` for each release, as before. When you next `git push -f`, run `git pull` first (or just push; the next build rewrites update.json again).
+
+## v1.12.0
+- **Phone features**: Jerry searches Google for exactly "features of <phone>", then opens the link that starts with https://m.gsmarena.com (any other GSMArena phone page if there is none), waits out the verification check, and reads/highlights the specs. The spec reader also copes with the mobile page layout.
+- **Look at a product in a shopping app**: "checkout realme p4x 5g in Flipkart" (also Amazon, Myntra, Ajio, Meesho, BigBasket, Instamart, Tata CLiQ, Croma; "find/open/show me/look up ... on <shop>"). Jerry opens the app, closes pop-ups (Close, Skip, Not now, a "Don't allow" permission box), searches, opens the matching result, and if it comes in several colours or storages asks "Which one do you want?". Answer "256", "blue", "blue 512 gb" or "any". He then shows the photos full screen, swipes through a few, opens the specifications, scrolls through them and reads out RAM, storage, display, processor, camera, battery and so on. He never buys or adds to a cart. Price questions ("price of ... in Flipkart") still use the price check.
+- Each shop's screens differ, so this is best-effort: when a step can't find its button, Jerry says which step failed.

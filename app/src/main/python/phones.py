@@ -53,8 +53,13 @@ def parse_specs(page):
         th = re.search(r"<th[^>]*>(.*?)</th>", tr, re.S)
         if th and _clean(th.group(1)):
             section = _clean(th.group(1))
-        ttl = re.search(r'<td[^>]*class="ttl"[^>]*>(.*?)</td>', tr, re.S)
-        nfo = re.search(r'<td[^>]*class="nfo"[^>]*>(.*?)</td>', tr, re.S)
+        ttl = re.search(r'<td[^>]*class="[^"]*\bttl\b[^"]*"[^>]*>(.*?)</td>', tr, re.S)
+        nfo = re.search(r'<td[^>]*class="[^"]*\bnfo\b[^"]*"[^>]*>(.*?)</td>', tr, re.S)
+        if not nfo:                       # a layout without the ttl/nfo classes (the mobile site): plain two-cell rows
+            cells = re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)
+            if len(cells) == 2 and _clean(cells[0]) and _clean(cells[1]) and len(_clean(cells[0])) < 40:
+                ttl = re.match(r"(.*)", cells[0], re.S)
+                nfo = re.match(r"(.*)", cells[1], re.S)
         if nfo:
             label = _clean(ttl.group(1)) if ttl else ""
             val = _clean(nfo.group(1))

@@ -179,12 +179,13 @@ class JerryBrowser : Activity() {
         }
         // if Google shows a consent or captcha page and never reaches results, use GSMArena search after 12 s
         main.postDelayed({ if (my == gen && stage == 0) fallbackSearch() }, 12_000)
-        web.loadUrl("https://www.google.com/search?q=" + java.net.URLEncoder.encode("$query gsmarena", "UTF-8") + "&hl=en&gl=in")
+        web.loadUrl("https://www.google.com/search?q=" + java.net.URLEncoder.encode("features of $query", "UTF-8") + "&hl=en&gl=in")
     }
 
-    private val CLICK_GSMARENA = """(function(){var as=document.querySelectorAll('a[href]');for(var i=0;i<as.length;i++){var h=as[i].href||'';
-var m=h.match(/https?:\/\/(?:www\.|m\.)?gsmarena\.com\/[a-z0-9_]+-\d+\.php/);if(!m)continue;
-return m[0];}return '';})()"""
+    // the link that starts with https://m.gsmarena.com comes first; any other GSMArena phone page is the fallback
+    private val CLICK_GSMARENA = """(function(){var as=document.querySelectorAll('a[href]'),any='';for(var i=0;i<as.length;i++){var h=as[i].href||'';
+var m=h.match(/https?:\/\/(www\.|m\.)?gsmarena\.com\/[a-z0-9_]+-\d+\.php/);if(!m)continue;
+if(/^https?:\/\/m\.gsmarena\.com/.test(m[0]))return m[0];if(!any)any=m[0];}return any;})()"""
 
     // "challenge" (human check) | "phone" (spec page) | "list:<url>" (product title that matches the query) | "other"
     private val GSM_STATE = """(function(){var q=QUERY;var b=(document.body&&document.body.innerText||'').slice(0,800).toLowerCase(),t=(document.title||'').toLowerCase();

@@ -23,6 +23,7 @@ import phones
 import phonetools
 import teach
 import people
+import shopapp
 import shop
 import ops
 
@@ -1372,6 +1373,19 @@ def handle(text):
 
 def _route(raw, t, lang):
     rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    # --- the answer to "which colour / storage?" while a shopping app is open
+    if shopapp.pending():
+        sc = shopapp.choose(raw)
+        if sc:
+            if "action" in sc:
+                return _simple_action(sc["action"], sc["say"], "en", fail=sc["action"]["fail_say"])
+            return _out("say", sc["say"], "en")
+
+    # --- "checkout realme p4x 5g in flipkart": opens the shopping app and looks at the product there
+    sa = shopapp.parse(raw, t)
+    if sa:
+        return _simple_action(sa["action"], sa["say"], "en", fail=sa["action"]["fail_say"])
+
     # --- mark commands first: a taught name (or "click <name>") beats every other command
     if not teach.mark_pending():
         ov = teach.override_target(raw)
