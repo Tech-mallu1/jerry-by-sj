@@ -286,12 +286,21 @@ After each successful build on `main`, the workflow writes `update.json` (versio
 - Honest limits: the Claude app's button names are unseen, so Send is found by label then by position; "get the zip from Claude" only tries a visible "Download" button.
   Send me a "dump screen" from the Claude app if typing or Send misses.
 
-## v1.17.0 - Chat window, saved notes, Google-grounded answers
-- **Chat window.** Gemini answers now appear in a floating panel over any app: your question as a bubble, the answer typed out letter by letter
-  while Jerry reads it. The next question continues in the same panel (Gemini sees the last 6 turns). It hides after 2.5 minutes of quiet, on the cross,
-  or when you say "close chat" / "that's all". "New chat" starts a fresh conversation. Needs "display over other apps" (the orb already uses it).
-- **Fuller answers.** "How to ...", "explain ...", "what is ..." get a longer answer (about 8-14 sentences), read out in full; code is shown on screen, not read.
-- **Google search.** Settings > Gemini > "Look things up on Google first": Gemini uses Google Search for fresher, web-based answers.
-- **Saved notes.** Every answer is saved in Jerry's memory. Asking the same thing again (within 30 days, not for news/price/weather) is answered from the notes
-  ("From my notes ..."); say "ask Gemini ..." to force a fresh answer. Related notes are given to Gemini as context. "What did you tell me about X" and
-  "what did I ask" read them back. This is memory, not training: the model itself does not change.
+## v1.18.0 - Google AI Mode instead of an API (Gemini API removed)
+- **No API, no key.** The Gemini API code, key box and model box are gone. Anything Jerry has no command for (or "ask Google AI mode ...",
+  "ask Gemini ...", "ask AI ...") is asked to **AI Mode in the Google app**, through the screen: Jerry opens a new AI Mode chat with the question
+  (`google.com/search?udm=50`), waits until the answer has stopped growing, scrolls through the whole page collecting the lines (header,
+  "Ask anything" bar, source chips and the question bubble are left out), and reads it all out.
+- **Chat window.** The answer is typed out letter by letter in a floating panel while Jerry reads it. The next question is typed into the **same**
+  AI Mode chat ("Ask anything" box) and continues in the same panel. It hides after 2.5 minutes of quiet, on the cross, or on "close chat" / "that's all".
+  "New chat" starts a fresh AI Mode chat.
+- **Saved notes.** Each answer is saved in Jerry's memory. Asking the same thing again (30 days, not news/price/weather) is answered from the notes
+  ("From my notes ..."); "ask Google AI mode ..." asks again. "What did you tell me about X" / "what did I ask" read the notes back.
+  This is memory, not training of any model.
+- **Needs** the accessibility service and the Google app signed in with AI Mode available. Jerry never asks about passwords, OTPs or card numbers.
+  Not done yet: sending a screenshot to AI Mode (camera / gallery picker steps unseen); send me screenshots of that flow.
+- **Hear me with the Gboard mic (experimental, off by default).** Settings > Google AI Mode. Needs Gboard as the keyboard. A see-through box opens, the keyboard
+  shows, Jerry presses Gboard's mic key and uses the text Gboard types. If the key isn't found twice, Jerry goes back to his normal ears.
+  It does not work together with "Hey Jerry" while a dictation is open, nor with talking over Jerry. The normal ears already use Google's recogniser,
+  so try it and tell me if it hears you better.
+

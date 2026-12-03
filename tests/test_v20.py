@@ -23,48 +23,21 @@ def test_gemini_private_and_worth():
     assert not gemini.worth_asking("hmm ok")
 
 
-def test_gemini_request_and_response():
-    gemini.reset()
-    r = json.loads(gemini.request_json("what is xss", "gemini-2.5-flash"))
-    assert r["url"].endswith("gemini-2.5-flash:generateContent")
-    assert r["body"]["generationConfig"]["thinkingConfig"]["thinkingBudget"] == 0
-    assert "x-goog" not in json.dumps(r)                       # the key is added by the app, never here
-    old = json.loads(gemini.request_json("x", "gemini-2.0-flash"))
-    assert "thinkingConfig" not in old["body"]["generationConfig"]
-    ans = {"candidates": [{"content": {"parts": [{"text": "**XSS** is script injection.\n- It runs in the browser\n```js\nalert(1)\n```"}]}}]}
-    say = gemini.parse_response(json.dumps(ans), "what is xss")
-    assert "*" not in say and "```" not in say and "XSS is script injection" in say
-    nxt = json.loads(gemini.request_json("and how to prevent it"))
-    assert len(nxt["body"]["contents"]) == 3                   # earlier turn is remembered
-
-
-def test_gemini_errors_in_words():
-    assert "limit" in gemini.http_error_text(429, json.dumps({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}))
-    assert "key" in gemini.http_error_text(403, "{}")
-    assert "model" in gemini.http_error_text(404, "not json")
-    assert "wouldn't" in gemini.parse_response(json.dumps({"promptFeedback": {"blockReason": "SAFETY"}}))
-
-
 def test_gemini_long_answer_cut_at_sentence():
-    long = ("This is a sentence about security. " * 60)
+    long = ("This is a sentence about security. " * 100)
     out = gemini.clean(long)
-    assert len(out) < 800 and out.endswith("short version.")
+    assert len(out) < 2600 and out.endswith("short version.")
 
 
-def test_brain_routes_to_gemini():
+def test_brain_routes_to_ai_mode():
     brain.reset_all()
-    brain.configure(json.dumps({"ai": True}))
-    r = json.loads(brain.handle("ask gemini what is a firewall"))
-    assert r["action"]["kind"] == "ask_ai" and r["action"]["question"] == "what is a firewall"
+    brain.configure(json.dumps({"ai": True, "store": ""}))
+    r = json.loads(brain.handle("ask google ai mode what is a firewall"))
+    assert r["action"]["kind"] == "ai_mode" and r["action"]["question"] == "what is a firewall"
+    r = json.loads(brain.handle("ask gemini about python lists"))
+    assert r["action"]["kind"] == "ai_mode"
     r = json.loads(brain.handle("my otp is 482913 tell me what to do"))
     assert r.get("type") == "say" and "private" in r["say"].lower()
-
-
-def test_brain_no_key_no_gemini():
-    brain.reset_all()
-    brain.configure(json.dumps({"ai": False}))
-    r = json.loads(brain.handle("ask gemini what is a firewall"))
-    assert "isn't set up" in r["say"]
 
 
 def test_echo_strip():

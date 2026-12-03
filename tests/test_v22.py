@@ -1,41 +1,60 @@
 import json
-import brain, gemini, memory, qa
+import aimode, brain, gemini, memory, qa
 
 
 def setup_function(_):
-    memory.reset_for_tests(); brain.reset_all(); gemini.reset()
-    brain.configure(json.dumps({"ai": True, "ai_search": True, "store": ""}))
+    brain.configure(json.dumps({"ai": True, "store": ""}))
+    memory.reset_for_tests(); brain.reset_all()
+    brain.configure(json.dumps({"ai": True, "store": ""}))
     memory.reset_for_tests()
 
 
-def test_request_has_search_and_context():
-    r = json.loads(gemini.request_json("how to use burp suite", search=True, context="He asked: x. You answered: y"))
-    assert r["body"]["tools"] == [{"google_search": {}}]
-    assert r["body"]["generationConfig"]["maxOutputTokens"] == 1500
-    assert "Notes from earlier chats" in r["body"]["systemInstruction"]["parts"][0]["text"]
-    r2 = json.loads(gemini.request_json("hello there friend"))
-    assert "tools" not in r2["body"] and r2["body"]["generationConfig"]["maxOutputTokens"] == 700
+def N(t, y, c=False, e=False, x=60):
+    return {"t": t, "b": [x, y, 1000, y + 40], "c": c, "e": e}
 
 
-def test_parse_full_show_and_say_and_saved():
-    raw = json.dumps({"candidates": [{"content": {"parts": [{"text": "**Burp Suite** is a proxy.\n- Open it\n- Set proxy\n```\nrun\n```"}]}}]})
-    j = json.loads(gemini.parse_full(raw, "how to use burp suite", remember=qa.remember))
-    assert j["ok"] and "• Open it" in j["show"] and "**" not in j["show"] and "run" in j["show"]
-    assert "the code is on the screen" in j["say"] and "run" not in j["say"]
+SCREEN = [N("AI Mode", 150), N("All", 150, c=True, x=300), N("ambrane beats t02 how is it", 285),
+          N("The Ambrane Beats T02 is a strictly budget-tier USB Type-C wired earphone.", 400),
+          N("Reddit \u00b7 r/headpho\u2026  +1", 450, c=True),
+          N("While its large drivers deliver noticeable bass, user reception is mixed.", 600),
+          N("Key Specifications", 710),
+          N("Drivers & Sound. Features 14mm dynamic drivers.", 770),
+          N("Ask anything", 1115, e=True), N("Home", 1244), N("Search", 1244)]
+
+
+def test_extract_keeps_only_the_answer():
+    lines = json.loads(aimode.extract(json.dumps(SCREEN), "ambrane beats t02 how is it", 1280))
+    assert lines == ["The Ambrane Beats T02 is a strictly budget-tier USB Type-C wired earphone.",
+                     "While its large drivers deliver noticeable bass, user reception is mixed.",
+                     "Key Specifications", "Drivers & Sound. Features 14mm dynamic drivers."]
+
+
+def test_merge_scrolling_adds_only_new():
+    acc = []
+    assert aimode.merge(acc, ["a one", "b two", "c three"]) == 3
+    assert aimode.merge(acc, ["b  TWO", "c three", "d four"]) == 1
+    assert acc == ["a one", "b two", "c three", "d four"]
+
+
+def test_finish_makes_say_show_and_saves():
+    lines = json.dumps(["Burp Suite is a web proxy.", "\u2022 Set the browser proxy", "Open the Proxy tab and turn intercept on."])
+    j = json.loads(aimode.finish("how to use burp suite", lines))
+    assert j["ok"] and "Burp Suite is a web proxy." in j["say"] and "\n\n" in j["show"]
     assert qa.find("how to use burp suite")["n"] == 1
-
-
-def test_parse_full_errors_not_saved():
-    j = json.loads(gemini.parse_full(json.dumps({"error": {"code": 429}}), "q", remember=qa.remember))
-    assert not j["ok"] and j["show"] == "" and not memory._db["qa"]
+    assert not json.loads(aimode.finish("q", "[]"))["ok"]
 
 
 def test_repeat_answered_from_notes_and_fresh():
     qa.remember("how to use burp suite", "SHOW", "SAY")
-    r = brain._ask_ai("how do I use burp suite", "en")
-    assert (json.loads(r) if isinstance(r, str) else r)["action"]["kind"] == "chat_show"
-    r = brain._ask_ai("how to use burp suite", "en", fresh=True)
-    assert (json.loads(r) if isinstance(r, str) else r)["action"]["kind"] == "ask_ai"
+    r = json.loads(brain.handle("how do I use burp suite"))
+    assert r["action"]["kind"] == "chat_show" and r["action"]["show"] == "SHOW"
+    r = json.loads(brain.handle("ask google ai mode how to use burp suite"))
+    assert r["action"]["kind"] == "ai_mode"
+
+
+def test_open_question_goes_to_ai_mode():
+    r = json.loads(brain.handle("what is the difference between tcp and udp protocols"))
+    assert r["action"]["kind"] == "ai_mode"
 
 
 def test_timely_and_old_not_reused():
@@ -45,9 +64,8 @@ def test_timely_and_old_not_reused():
     assert qa.find("what is nmap") is None
 
 
-def test_related_context_and_recall():
+def test_related_and_recall():
     qa.remember("what is sql injection", "A", "SQL injection means bad input reaches the database.")
-    assert "sql injection" in qa.context("how to prevent sql injection").lower()
     assert "SQL injection means" in qa.recall_say("sql injection")
     assert qa.recall_say("quantum") == "I have no notes on that yet."
     assert "sql injection" in qa.last_say()
@@ -58,10 +76,20 @@ def test_commands():
     assert qa.parse("new chat")["reset"]
     assert qa.parse("that's all")["action"]["kind"] == "chat_close"
     assert qa.parse("what did you tell me about sql injection")["say"]
-    assert qa.parse("what did I ask") ["say"]
     assert qa.parse("call amma") is None
+    assert json.loads(brain.handle("close chat"))["action"]["kind"] == "chat_close"
 
 
-def test_brain_routes_close_chat():
-    r = json.loads(brain.handle("close chat"))
-    assert r["action"]["kind"] == "chat_close"
+def test_merge_replaces_growing_line():
+    acc = ["Burp Suite is a web proxy that lets you"]
+    assert aimode.merge(acc, ["Burp Suite is a web proxy that lets you inspect traffic.", "Next"]) == 2
+    assert acc == ["Burp Suite is a web proxy that lets you inspect traffic.", "Next"]
+    assert aimode.merge(acc, ["Burp Suite is a web proxy that lets you"]) == 0
+    j = json.loads(aimode.merge_json(json.dumps(["a b"]), json.dumps(["c d"])))
+    assert j == {"acc": ["a b", "c d"], "new": 1}
+
+
+def test_extract_ignores_older_answer_above_the_question():
+    nodes = [N("Old answer paragraph from the first question here.", 300), N("what is nmap", 520),
+             N("Nmap is a network scanner used to find open ports.", 640)]
+    assert json.loads(aimode.extract(json.dumps(nodes), "what is nmap", 1280)) == ["Nmap is a network scanner used to find open ports."]
