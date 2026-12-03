@@ -119,3 +119,25 @@ def test_history_list_and_command():
     assert [i["q"] for i in items] == ["what is xss", "what is nmap"] and items[0]["a"] == "A2"
     assert json.loads(brain.handle("open history"))["action"]["kind"] == "chat_history"
     assert qa.parse("show my chats")["action"]["kind"] == "chat_history"
+
+
+def PAGE(t):
+    return json.dumps({"t": t, "u": "https://www.google.com/search?udm=50"})
+
+
+def test_page_lines_reads_answer_after_the_question():
+    t = ("Skip to main content\nAI Mode\nAll\nImages\nVideos\nSign in\nwho is the president of usa\n"
+         "The current President of the United States is Donald Trump.\nWikipedia · en.wikipedia.org +1\n[1]\n"
+         "He is serving as the 47th president.\nAI responses may include mistakes. Learn more\nAsk anything")
+    r = json.loads(aimode.page_lines(PAGE(t), "who is the president of usa"))
+    assert r["state"] == "ok" and r["done"] and r["bubble"]
+    assert r["lines"] == ["The current President of the United States is Donald Trump.", "He is serving as the 47th president."]
+
+
+def test_page_lines_without_bubble_and_states():
+    t = "AI Mode\nAll\nNmap is a network scanner used to find open ports on a host."
+    r = json.loads(aimode.page_lines(PAGE(t), "what is nmap"))
+    assert r["lines"] == ["Nmap is a network scanner used to find open ports on a host."] and not r["done"] and not r["bubble"]
+    assert json.loads(aimode.page_lines(PAGE("Our systems have detected unusual traffic from your computer network"), "x"))["state"] == "blocked"
+    assert json.loads(aimode.page_lines(PAGE("Before you continue to Google\nReject all\nAccept all"), "x"))["state"] == "consent"
+    assert json.loads(aimode.page_lines("not json", "x"))["state"] == "loading"

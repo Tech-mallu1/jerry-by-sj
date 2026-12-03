@@ -315,3 +315,14 @@ After each successful build on `main`, the workflow writes `update.json` (versio
 - **History.** The panel has a "History" button (or say "open history"): saved questions, newest first. Tap one and its question and answer come back in the panel.
   The next question carries on from it: Jerry sends the last two answers from the panel to AI Mode as context ("Earlier I asked ... the answer was ... Now answer my follow-up ..."),
   because every question is a fresh page in the background. Answers can be a little less connected than in one unbroken AI Mode chat.
+
+## v1.20.0 - AI Mode in Jerry's own hidden browser, smoother chat panel
+- **No app, no cover, no flicker.** AI Mode is now asked inside an invisible WebView that belongs to Jerry (`AiWeb.kt`): full-size but see-through, touches pass through,
+  Chrome-on-phone identity so Google serves the normal page. The page text is read with JavaScript every second until the answer stops growing (or the
+  "AI responses may include mistakes" note shows), then `aimode.py` turns it into lines. It shares cookies with Jerry's browser, so signing in to Google once there is used.
+  If Google shows a robot check, a consent page it can't pass, or nothing answers in 75 s, Jerry falls back to the v1.19 on-screen way (picture over the screen + Chrome).
+  Settings > Google AI Mode > "Ask in Jerry's hidden browser" turns it off. The browser is freed after 3 quiet minutes.
+- **Bigger panel** (80% of the screen; the corner button makes it 94%), with the text following as it types.
+- **Animations:** the panel slides and fades in/out, each bubble fades up, a "Thinking..." bubble with moving dots shows while waiting and turns into the answer,
+  and the typing is smooth (33 ms steps, faster for long answers) with one scroll per step.
+- Not verified on a phone: Google's page layout for AI Mode in a WebView. If Jerry always falls back to the screen way, send me a screenshot of what "Ask in Jerry's browser" shows.
