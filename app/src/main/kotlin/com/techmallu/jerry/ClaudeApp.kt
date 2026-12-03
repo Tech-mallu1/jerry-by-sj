@@ -25,8 +25,8 @@ object ClaudeApp {
     fun open(ctx: Context): Boolean {
         val i = ctx.packageManager.getLaunchIntentForPackage(PKG) ?: return false
         try { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true } catch (_: Throwable) {}
-        if (PrivilegedController.hasRoot()) {
-            val r = PrivilegedController.su("monkey -p $PKG -c android.intent.category.LAUNCHER 1")
+        if (Priv.hasRoot()) {
+            val r = Priv.su("monkey -p $PKG -c android.intent.category.LAUNCHER 1")
             return r != null && r.first == 0
         }
         return false

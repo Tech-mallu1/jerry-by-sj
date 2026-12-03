@@ -166,6 +166,6 @@ class WakeWordService : Service() {
 
     private fun wake() {
         try { ContextCompat.startForegroundService(this, Intent(this, JerryService::class.java)) }
-        catch (_: Throwable) { PrivilegedController.su("am start-foreground-service -n $packageName/.JerryService") }   // root is not held back by background limits
+        catch (_: Throwable) { Priv.su("am start-foreground-service -n $packageName/.JerryService") }   // root is not held back by background limits
     }
 }

@@ -24,12 +24,12 @@ object GitHubSync {
     private fun findZip(ctx: Context, picked: Boolean): File? {
         val pk0 = pickedZip(ctx)
         if (picked && pk0.exists() && pk0.length() > 0) return pk0
-        if (PrivilegedController.hasRoot()) {
-            val r = PrivilegedController.su("ls -t /sdcard/Download/*.zip 2>/dev/null | head -1")
+        if (Priv.hasRoot()) {
+            val r = Priv.su("ls -t /sdcard/Download/*.zip 2>/dev/null | head -1")
             val p = r?.second?.trim().orEmpty()
             if (p.startsWith("/")) {
                 val out = File(ctx.cacheDir, "newest.zip")
-                val c = PrivilegedController.su("cat '${p.replace("'", "")}' > '${out.absolutePath}' && chmod 666 '${out.absolutePath}'")
+                val c = Priv.su("cat '${p.replace("'", "")}' > '${out.absolutePath}' && chmod 666 '${out.absolutePath}'")
                 if (c != null && c.first == 0 && out.length() > 0) return out
             }
         }

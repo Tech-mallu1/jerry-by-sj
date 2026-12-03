@@ -125,12 +125,12 @@ object AssistantRole {
 
     /** With root: set the assistant directly. Returns a short result for the screen. */
     fun rootSet(ctx: Context): String {
-        if (!PrivilegedController.hasRoot(true)) return "Root isn't available. Use the first button."
+        if (!Priv.hasRoot(true)) return "Root isn't available. Use the first button."
         val p = ctx.packageName
         val cmd = "settings put secure assistant $p/$SVC; settings put secure voice_interaction_service $p/$SVC; " +
             "settings put secure voice_recognition_service $p/$REC; settings put global power_button_long_press 5"
-        PrivilegedController.su(cmd)
-        val v = PrivilegedController.su("settings get secure assistant")?.second?.trim().orEmpty()
+        Priv.su(cmd)
+        val v = Priv.su("settings get secure assistant")?.second?.trim().orEmpty()
         return if (v.startsWith(p)) "Done. Jerry is set as the assistant." else "I tried, but the phone didn't accept it. Use the first button."
     }
 }
