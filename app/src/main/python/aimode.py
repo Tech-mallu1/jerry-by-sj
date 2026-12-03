@@ -36,6 +36,33 @@ def _is_bubble(low, q):
     return len(low) >= 15 and len(q) > len(low) and low in q                               # one wrapped piece of a long prompt
 
 
+_SHORT = re.compile(r"(?i)^\s*(?:(?:hey |ok |okay )?jerry[, ]*)?(?:(?:and|so|then|now)\s+)?(?:"
+                    r"who(?:'s| is| was| are| were| won| wrote| invented| discovered| created| founded| directed| played| sang| owns| made)?\b|"
+                    r"whom\b|whose\b|when\b|where\b|which\b|how\s+(?:many|much|old|tall|long|far|big|fast|high|deep|heavy)\b|"
+                    r"what(?:'s| is| was| are)?\s+(?:the\s+)?(?:name|capital|currency|population|date|year|price|score|total|size|height|speed|distance|time)\b|"
+                    r"name\s+(?:of|the)\b|capital\s+of\b|(?:current\s+)?(?:president|prime minister|ceo|chief minister)\s+of\b)")
+_LONG = re.compile(r"(?i)\b(explain|describe|why|steps?|tutorial|guide|difference|compare|vs\.?|tell me about|how (?:to|do|does|can|should|would)|"
+                   r"what (?:is|are|does|do) (?:a |an |the )?\w+ (?:mean|work|do)|in detail|elaborate|summary|summar[iy]se|history of|pros and cons)\b")
+
+
+def _core(question):
+    q = question or ""
+    i = q.lower().rfind("follow-up question:")
+    return q[i + len("follow-up question:"):].strip() if i >= 0 else q.strip()
+
+
+def style(question):
+    """'short' for who / when / where / which / how many / name-of questions (a word or a few words is the answer);
+    'full' for explain, how, what, why questions (a description is wanted)."""
+    q = _core(question)
+    if not q or _LONG.search(q):
+        return "full"
+    return "short" if _SHORT.match(q) else "full"
+
+
+SHORT_RULE = "Reply with only the answer, one to five words, no sentence and no explanation."
+
+
 def build_prompt(question, turns_json="[]"):
     """What to type into AI Mode. After earlier turns in the same chat window (or a reopened saved chat) the last answers are sent as
     context, because every question opens a fresh AI Mode page in the background."""
@@ -43,10 +70,11 @@ def build_prompt(question, turns_json="[]"):
         turns = [t for t in json.loads(turns_json) if isinstance(t, list) and len(t) == 2][-2:]
     except Exception:
         turns = []
+    rule = (" " + SHORT_RULE) if style(question) == "short" else ""
     if not turns:
-        return question
+        return question + rule
     ctx = " ".join('Earlier I asked: "%s" and the answer was: "%s".' % (q.strip()[:200], re.sub(r"\s+", " ", a).strip()[:350]) for q, a in turns)
-    return "%s Now answer my follow-up question: %s" % (ctx, question)
+    return "%s Now answer my follow-up question: %s%s" % (ctx, question, rule)
 
 
 def extract(nodes_json, question="", screen_h=0):
@@ -166,8 +194,12 @@ def finish(question, lines_json):
     except Exception:
         lines = []
     lines = [x for x in lines if isinstance(x, str) and x.strip()]
-    if not lines or sum(len(x) for x in lines) < 25:
+    short = style(question) == "short"
+    if not lines or sum(len(x) for x in lines) < (2 if short else 25):
         return json.dumps({"ok": False, "show": "", "say": "I couldn't read an answer from Google AI Mode."})
+    if short:                                          # one line, even if AI Mode wrote more: the first line is the answer
+        first = re.sub(r"\s+", " ", lines[0]).strip().rstrip(".")
+        lines = [first[:160]]
     text = "\n\n".join(lines)
     show = gemini.display(text)
     say = gemini.clean(text)

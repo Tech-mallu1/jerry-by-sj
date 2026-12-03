@@ -32,6 +32,7 @@ import aimode
 import qa
 import ghpush
 import library
+import voicelock
 import gmailscan
 import ops
 
@@ -1436,6 +1437,13 @@ def _route(raw, t, lang):
     cl = claude.parse(raw, t)
     if cl:
         return _simple_action(cl["action"], cl["say"], "en", fail=cl["action"]["fail_say"])
+
+    # --- voice lock: "learn my voice", "only listen to me", "listen to everyone", "forget my voice"
+    vl = voicelock.parse(raw)
+    if vl:
+        if vl.get("kind"):
+            return _simple_action({"kind": "voice_" + vl["kind"]}, vl["say"], "en", fail="I couldn't change the voice lock.")
+        return _out("say", vl["say"], "en")
 
     # --- the library: "meaning of serendipity", "dog in hindi", "search my books for coroutines", "download hindi dictionary"
     lb = library.parse(raw)

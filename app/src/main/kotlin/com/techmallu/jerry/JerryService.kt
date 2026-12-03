@@ -215,6 +215,7 @@ class JerryService : Service(), JerryListener.Callback {
     private val mediaWatch = object : Runnable {
         override fun run() {
             if (!active) return
+            VoiceLock.releaseIfIdle()
             if (!held && !busy && mediaHold()) listen()
             main.postDelayed(this, 2_000)
         }

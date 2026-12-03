@@ -329,6 +329,41 @@ class MainActivity : AppCompatActivity() {
         pickBtn.setOnClickListener { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
         cgh.addView(pickBtn, matchWrap().apply { topMargin = dp(6) })
 
+        val cvl = card(col, "Voice lock (only my voice)")
+        cvl.addView(text("Jerry can answer only your voice and ignore everyone else. Say \"learn my voice\" and then three sentences, or press the button. " +
+            "Say \"listen to everyone\" to turn it off. It needs the Hey Jerry model and a 13 MB voice model (downloaded once). Everything stays on the phone. " +
+            "A person next to you can still wake Jerry with the wake word, but their commands are ignored.", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        val vlState = text("", 12f, color = C_PRIMARY)
+        cvl.addView(vlState, matchWrap())
+        fun paintVl() { vlState.text = "Voice lock: " + (if (VoiceLock.on(this) && VoiceLock.enrolled(this)) "ON" else "off") + "   Voice learned: " + (if (VoiceLock.enrolled(this)) "yes" else "no") }
+        paintVl()
+        val vlLearn = text("Teach Jerry my voice", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        vlLearn.setOnClickListener {
+            if (!JerryService.isActive()) { Toast.makeText(this, "Start Jerry first, then say three sentences.", Toast.LENGTH_LONG).show(); return@setOnClickListener }
+            VoiceLock.enable(this, true) { m -> runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); paintVl() } }
+            if (VoiceLock.modelReady(this)) Toast.makeText(this, "Say three different sentences to Jerry now.", Toast.LENGTH_LONG).show()
+        }
+        cvl.addView(vlLearn, matchWrap().apply { topMargin = dp(6) })
+        val vlOff = text("Voice lock off / forget my voice", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        vlOff.setOnClickListener { VoiceLock.forget(this); paintVl() }
+        cvl.addView(vlOff, matchWrap().apply { topMargin = dp(6) })
+        val vlThr = text("", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val thrs = listOf("0.45" to "Strict", "0.55" to "Normal", "0.7" to "Loose")
+        fun paintThr() { val cur = Prefs.str(this, "voice_thr", "0.55"); vlThr.text = "Match: " + (thrs.firstOrNull { it.first == cur }?.second ?: "Normal") + " (tap to change)" }
+        paintThr()
+        vlThr.setOnClickListener {
+            val cur = Prefs.str(this, "voice_thr", "0.55")
+            Prefs.setStr(this, "voice_thr", thrs[(thrs.indexOfFirst { it.first == cur }.coerceAtLeast(0) + 1) % thrs.size].first); paintThr()
+        }
+        cvl.addView(vlThr, matchWrap().apply { topMargin = dp(6) })
+
         val clib = card(col, "Library (dictionaries and books)")
         clib.addView(text("Jerry keeps dictionaries and books on this phone and answers from them before asking Google. Say \"meaning of serendipity\", " +
             "\"dog in Hindi\", \"search my books for coroutines\". Downloads need internet and only use free sources: Wordset English dictionary, FreeDict " +

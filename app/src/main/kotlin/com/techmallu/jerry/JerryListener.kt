@@ -51,6 +51,10 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     private var feedPfd: ParcelFileDescriptor? = null
     private var feedThread: Thread? = null
     @Volatile private var feedRun = false
+    /** The sound of the sentence being heard (kept only for the voice lock, newest 12 seconds). */
+    private val pcm = java.io.ByteArrayOutputStream()
+    private fun pcmAdd(b: ByteArray, n: Int) { synchronized(pcm) { pcm.write(b, 0, n); if (pcm.size() > 16000 * 2 * 12) { val all = pcm.toByteArray(); pcm.reset(); pcm.write(all, all.size - 16000 * 2 * 12, 16000 * 2 * 12) } } }
+    private fun pcmTake(): ByteArray? = synchronized(pcm) { if (pcm.size() == 0) null else pcm.toByteArray() }
     private var feedFails = 0
     /** Sound captured just before a talk-over (see BargeIn); fed to the recognizer first so your first words are heard. */
     @Volatile var preRoll: ByteArray? = null
@@ -58,16 +62,38 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     // With the own microphone the recognizer can keep waiting for more audio, so a finished sentence is
     // also submitted by Jerry itself after a short silence.
     private var lastPartial = ""
+    /** A sentence is complete: check the voice if the lock is on, then hand it to the service. */
+    private fun gateAndDeliver(t: String, sound: ByteArray?) {
+        fun deliver(text: String) {
+            Prefs.setStr(ctx, Prefs.LAST_LANG, if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(t)) "ml" else "en")
+            tagIdx = if (Prefs.str(ctx, Prefs.LAST_LANG, "ml") == "en") 1 else 0
+            want = false            // the service decides what happens next (think, speak, listen again)
+            cb.onFinal(text.trim())
+        }
+        if (!VoiceLock.needsCheck(ctx)) { deliver(t); return }
+        Thread {
+            val v = try { VoiceLock.judge(ctx, sound) } catch (_: Throwable) { VoiceLock.Verdict.Accept }
+            main.post {
+                if (!want) return@post
+                when (v) {
+                    is VoiceLock.Verdict.Reject -> retry(150)                       // someone else: ignore, keep listening
+                    is VoiceLock.Verdict.Short -> deliver("voice sample too short")
+                    is VoiceLock.Verdict.Sample -> deliver("voice sample taken ${v.n} of ${VoiceLock.SAMPLES}")
+                    else -> deliver(t)
+                }
+            }
+        }.also { it.isDaemon = true }.start()
+    }
+
     private val commitPartial = Runnable {
         val t = lastPartial.trim()
         if (!want || t.isEmpty()) return@Runnable
         lastPartial = ""
-        want = false
+        val sound = pcmTake()
         destroyRec()
+        stopFeed()
         noMatchStreak = 0; errorStreak = 0; netStreak = 0
-        Prefs.setStr(ctx, Prefs.LAST_LANG, if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(t)) "ml" else "en")
-        tagIdx = if (Prefs.str(ctx, Prefs.LAST_LANG, "ml") == "en") 1 else 0
-        cb.onFinal(t)
+        gateAndDeliver(t, sound)
     }
 
     private fun wantFeed() = Build.VERSION.SDK_INT >= 33 && feedFails < 2 &&
@@ -77,6 +103,7 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     /** Returns the read end of a pipe the recognizer can read from, or null (then the recognizer uses its own mic). */
     private fun startFeed(): ParcelFileDescriptor? {
         stopFeed()
+        synchronized(pcm) { pcm.reset() }
         if (!wantFeed()) return null
         return try {
             val rate = 16000
@@ -95,10 +122,10 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
                 val buf = ByteArray(min)
                 try {
                     val first = preRoll; preRoll = null
-                    if (first != null) out.write(first)
+                    if (first != null) { out.write(first); pcmAdd(first, first.size) }
                     while (feedRun) {
                         val n = ar.read(buf, 0, buf.size)
-                        if (n > 0) out.write(buf, 0, n) else if (n < 0) break
+                        if (n > 0) { out.write(buf, 0, n); if (VoiceLock.learning || VoiceLock.on(ctx)) pcmAdd(buf, n) } else if (n < 0) break
                     }
                 } catch (_: Exception) {
                 } finally {
@@ -240,14 +267,12 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
             val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull { it.isNotBlank() }
             main.removeCallbacks(commitPartial); lastPartial = ""
+            val sound = pcmTake()
             stopFeed()
             if (t == null) { retry(150); return }
             feedFails = 0
             noMatchStreak = 0; errorStreak = 0; netStreak = 0
-            Prefs.setStr(ctx, Prefs.LAST_LANG, if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(t)) "ml" else "en")
-            tagIdx = if (Prefs.str(ctx, Prefs.LAST_LANG, "ml") == "en") 1 else 0
-            want = false            // the service decides what happens next (think, speak, listen again)
-            cb.onFinal(t.trim())
+            gateAndDeliver(t.trim(), sound)
         }
 
         override fun onError(error: Int) {

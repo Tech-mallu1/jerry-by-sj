@@ -155,6 +155,10 @@ object Actions {
                     val sp = a.optString("speak"); note = sp; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(sp)) "ml" else "en"
                     done(true)
                 }
+                "voice_learn" -> { VoiceLock.enable(ctx, true) { m -> ClaudeApp.say(ctx, m) }; done(true) }
+                "voice_lock_on" -> { VoiceLock.enable(ctx, false) { m -> ClaudeApp.say(ctx, m) }; done(true) }
+                "voice_lock_off" -> { VoiceLock.setOn(ctx, false); done(true) }
+                "voice_forget" -> { VoiceLock.forget(ctx); done(true) }
                 "lib_job" -> {
                     note = ""; 
                     LibraryJobs.download(ctx, a.optString("job", "all")) { m -> ClaudeApp.say(ctx, m) }
