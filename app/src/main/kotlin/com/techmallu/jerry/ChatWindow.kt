@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -37,6 +38,9 @@ object ChatWindow {
     private var typing: Runnable? = null
     private var pendingFull: Pair<TextView, String>? = null
     private var lastQ = ""
+    private var thinkingTv: TextView? = null
+    private var dots: Runnable? = null
+    private var big = false
     private val turns = ArrayList<Pair<String, String>>()       // what was said in this panel, for follow-up context
     private const val IDLE_MS = 150_000L
     private val hideLater = Runnable { close() }
@@ -57,6 +61,10 @@ object ChatWindow {
         bar.addView(TextView(app).apply { text = "Jerry"; setTextColor(Color.WHITE); textSize = 14f; typeface = Typeface.DEFAULT_BOLD },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(TextView(app).apply {
+            text = "\u2922"; setTextColor(Color.parseColor("#9DB7FF")); textSize = 17f; setPadding(dp(app, 10), dp(app, 4), dp(app, 10), dp(app, 4))
+            setOnClickListener { toggleSize(app) }
+        })
+        bar.addView(TextView(app).apply {
             text = "History"; setTextColor(Color.parseColor("#9DB7FF")); textSize = 13f; setPadding(dp(app, 10), dp(app, 6), dp(app, 10), dp(app, 6))
             setOnClickListener { history(app) }
         })
@@ -68,14 +76,17 @@ object ChatWindow {
         val l = LinearLayout(app).apply { orientation = LinearLayout.VERTICAL }
         val sv = ScrollView(app).apply { addView(l) }
         panel.addView(sv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val h = (app.resources.displayMetrics.heightPixels * 0.5f).toInt()
+        val h = (app.resources.displayMetrics.heightPixels * (if (big) 0.94f else 0.80f)).toInt()
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, h, type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.BOTTOM; x = 0; y = dp(app, 12)
             horizontalMargin = 0.03f
         }
-        return try { m.addView(panel, lp); wm = m; root = panel; params = lp; list = l; scroll = sv; true } catch (_: Throwable) { false }
+        panel.alpha = 0f; panel.translationY = dp(app, 40).toFloat()
+        val ok = try { m.addView(panel, lp); wm = m; root = panel; params = lp; list = l; scroll = sv; true } catch (_: Throwable) { false }
+        if (ok) panel.animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(DecelerateInterpolator()).start()
+        return ok
     }
 
     private fun bubble(ctx: Context, text: String, mine: Boolean): TextView {
@@ -88,12 +99,16 @@ object ChatWindow {
         val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(ctx, 6); gravity = if (mine) Gravity.END else Gravity.START
         }
+        tv.alpha = 0f; tv.translationY = dp(ctx, 10).toFloat()
         list?.addView(tv, lp)
+        tv.animate().alpha(1f).translationY(0f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
         return tv
     }
 
-    private fun toBottom() { scroll?.post { scroll?.fullScroll(View.FOCUS_DOWN) } }
+    private fun toBottom() { val sv = scroll ?: return; sv.post { sv.scrollTo(0, (sv.getChildAt(0)?.height ?: 0)) } }
     private fun touch() { ui.removeCallbacks(hideLater); ui.postDelayed(hideLater, IDLE_MS) }
+
+    private fun stopDots() { dots?.let { ui.removeCallbacks(it) }; dots = null }
 
     private fun finishTyping() {
         typing?.let { ui.removeCallbacks(it) }; typing = null
@@ -110,26 +125,55 @@ object ChatWindow {
         }
     }
 
-    /** The answer, typed out. About 50 letters a second, so it keeps ahead of the voice and can be read as it appears. */
+    /** A small "Thinking..." bubble with moving dots while the answer is being fetched. */
+    fun thinking(ctx: Context) {
+        ui.post {
+            if (!ensure(ctx)) return@post
+            stopDots()
+            val tv = bubble(ctx, "Thinking", false)
+            tv.setTextIsSelectable(false)
+            thinkingTv = tv
+            var n = 0
+            val r = object : Runnable {
+                override fun run() { n = (n + 1) % 4; tv.text = "Thinking" + ".".repeat(n); ui.postDelayed(this, 380) }
+            }
+            dots = r; ui.postDelayed(r, 380); toBottom()
+        }
+    }
+
+    /** The answer, typed out smoothly (about 90 letters a second, faster for very long ones), so it stays ahead of the voice and can be read as it appears. */
     fun answer(ctx: Context, text: String) {
         ui.post {
             if (!ensure(ctx)) return@post
-            finishTyping()
+            finishTyping(); stopDots()
             if (lastQ.isNotEmpty()) { turns.add(Pair(lastQ, text)); while (turns.size > 6) turns.removeAt(0) }
-            val tv = bubble(ctx, "", false)
+            val tv = thinkingTv ?: bubble(ctx, "", false)
+            thinkingTv = null
+            tv.setTextIsSelectable(true)
+            tv.text = ""
             pendingFull = Pair(tv, text)
+            val stepChars = maxOf(3, text.length / 700 + 1)
             var i = 0
             val step = object : Runnable {
                 override fun run() {
-                    i = minOf(text.length, i + 2)
+                    i = minOf(text.length, i + stepChars)
                     tv.text = text.substring(0, i)
                     toBottom()
-                    if (i < text.length) ui.postDelayed(this, 40) else { pendingFull = null; typing = null; touch() }
+                    if (i < text.length) ui.postDelayed(this, 33) else { pendingFull = null; typing = null; touch() }
                 }
             }
             typing = step
-            ui.post(step)
+            ui.postDelayed(step, 120)
         }
+    }
+
+    /** Bigger / smaller panel. */
+    private fun toggleSize(ctx: Context) {
+        big = !big
+        val lp = params ?: return
+        lp.height = (ctx.resources.displayMetrics.heightPixels * (if (big) 0.94f else 0.80f)).toInt()
+        try { wm?.updateViewLayout(root, lp) } catch (_: Throwable) {}
+        toBottom(); touch()
     }
 
     /** What was said in this panel so far, as [[question, answer], ...] for the brain to build follow-up context. */
@@ -143,7 +187,7 @@ object ChatWindow {
     fun history(ctx: Context) {
         ui.post {
             if (!ensure(ctx)) return@post
-            finishTyping()
+            finishTyping(); stopDots(); thinkingTv = null
             list?.removeAllViews()
             val items = try { JSONArray(Brain.qaList()) } catch (_: Throwable) { JSONArray() }
             val head = bubble(ctx, if (items.length() == 0) "No saved chats yet." else "Saved chats. Tap one to carry on from it.", false)
@@ -165,7 +209,7 @@ object ChatWindow {
     fun load(ctx: Context, q: String, a: String) {
         ui.post {
             if (!ensure(ctx)) return@post
-            finishTyping()
+            finishTyping(); stopDots(); thinkingTv = null
             list?.removeAllViews()
             turns.clear(); turns.add(Pair(q, a)); lastQ = ""
             bubble(ctx, q, true); bubble(ctx, a, false)
@@ -187,11 +231,13 @@ object ChatWindow {
 
     fun close(clear: Boolean = true) {
         ui.post {
-            finishTyping()
+            finishTyping(); stopDots(); thinkingTv = null
             ui.removeCallbacks(hideLater)
-            root?.let { try { wm?.removeView(it) } catch (_: Throwable) {} }
-            root = null; list = null; scroll = null; params = null
+            val r = root
             if (clear) { turns.clear(); lastQ = "" }
+            root = null; list = null; scroll = null; params = null
+            if (r != null) r.animate().alpha(0f).translationY(dp(r.context, 40).toFloat()).setDuration(180)
+                .withEndAction { try { wm?.removeView(r) } catch (_: Throwable) {} }.start()
         }
     }
 }

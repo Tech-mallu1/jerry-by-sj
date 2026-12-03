@@ -26,7 +26,17 @@ object GoogleAi {
     /** [question] is what you said (saved and shown); [prompt] is what is typed into AI Mode (it carries the earlier chat as context).
      *  Returns (text for the screen, text to speak); the screen text is empty when there was no answer. */
     fun ask(ctx: Context, question: String, prompt: String): Pair<String, String> {
-        val svc = JerryAccessibilityService.instance ?: return Pair("", "Turn on Jerry's accessibility service first.")
+        // 1) Jerry's own hidden browser: nothing visible, no accessibility needed
+        if (Prefs.flag(ctx, Prefs.AI_WEB, true)) {
+            val web = AiWeb.ask(ctx, prompt)
+            if (web != null) {
+                val j = try { JSONObject(Brain.aiModeFinish(question, web)) } catch (_: Throwable) { null }
+                if (j != null && j.optBoolean("ok")) return Pair(j.optString("show"), j.optString("say"))
+            }
+            // blocked, never answered or unreadable: use Chrome / the Google app on screen instead
+        }
+        // 2) the on-screen way (a picture of your screen covers it)
+        val svc = JerryAccessibilityService.instance ?: return Pair("", "I couldn't reach AI Mode in the background, and the accessibility service is off for the on-screen way.")
         val h = ctx.resources.displayMetrics.heightPixels
         val prev = try { svc.foregroundPkg() } catch (_: Throwable) { "" }
         curtainUp(ctx, svc)

@@ -113,6 +113,48 @@ def merge_json(acc_json, lines_json):
     return json.dumps({"acc": acc, "new": n}, ensure_ascii=False)
 
 
+# ---- reading the page from Jerry's own hidden browser (the whole page text at once, no scrolling needed)
+_BLOCK = re.compile(r"(?i)unusual traffic|not a robot|captcha|automated queries")
+_CONSENT = re.compile(r"(?i)before you continue|reject all")
+_FOOT = re.compile(r"(?i)^ai responses? may include mistakes")
+_CITE = re.compile(r"^\[?\d{1,3}\]?$")
+_WEBNOISE = {"skip to main content", "accessibility help", "accessibility feedback", "settings", "privacy", "terms", "send feedback", "help",
+             "google", "web", "forums", "books", "flights", "finance", "tools", "ask a follow-up", "ask follow-up", "add to conversation",
+             "thumbs up", "thumbs down", "feedback", "main menu", "google apps", "google account", "cancel", "clear"}
+
+
+def page_lines(page_json, question=""):
+    """One reading of the hidden browser's page -> JSON {state: ok|loading|blocked|consent, lines, done, bubble}.
+    page_json is {"t": the page text, "u": the address}. done = the 'AI responses may include mistakes' note is showing (the answer is finished)."""
+    try:
+        d = json.loads(page_json)
+        text = d.get("t") or ""
+    except Exception:
+        return json.dumps({"state": "loading", "lines": [], "done": False, "bubble": False})
+    if _BLOCK.search(text[:1500]):
+        return json.dumps({"state": "blocked", "lines": [], "done": False, "bubble": False})
+    if _CONSENT.search(text[:1500]) and "ai mode" not in text[:400].lower():
+        return json.dumps({"state": "consent", "lines": [], "done": False, "bubble": False})
+    raw = [re.sub(r"\s+", " ", x).strip() for x in text.splitlines()]
+    raw = [x for x in raw if x]
+    q = _norm(question)
+    done = any(_FOOT.match(x) for x in raw)
+    cut = -1
+    for i, x in enumerate(raw):
+        if _is_bubble(_norm(x), q):
+            cut = i
+    body = raw[cut + 1:] if cut >= 0 else raw
+    out = []
+    for x in body:
+        low = _norm(x)
+        if (low in _NOISE or low in _WEBNOISE or _NOISE_RX.match(x) or _CHIP.match(x) or _URLBAR.match(x) or _CITE.match(x)
+                or _FOOT.match(x) or len(low) < 2 or _is_bubble(low, q)):
+            continue
+        if not out or _norm(out[-1]) != low:
+            out.append(x)
+    return json.dumps({"state": "ok", "lines": out, "done": done, "bubble": cut >= 0}, ensure_ascii=False)
+
+
 def finish(question, lines_json):
     """-> JSON {ok, say, show}; a real answer is saved in Jerry's notes."""
     try:

@@ -34,6 +34,7 @@ object Brain {
     // ---- Google AI Mode (the screen work is in GoogleAi.kt) and the echo filter
     fun aiModeExtract(nodes: String, question: String, screenH: Int): String = try { module("brain").callAttr("aimode_extract", nodes, question, screenH).toString() } catch (_: Throwable) { "[]" }
     fun aiModeMerge(acc: String, lines: String): String = try { module("brain").callAttr("aimode_merge", acc, lines).toString() } catch (_: Throwable) { "{\"acc\":[],\"new\":0}" }
+    fun aiModePage(page: String, question: String): String = module("brain").callAttr("aimode_page", page, question).toString()
     fun aiModePrompt(question: String, turns: String): String = try { module("brain").callAttr("aimode_prompt", question, turns).toString() } catch (_: Throwable) { question }
     fun qaList(): String = try { module("brain").callAttr("qa_list", 40).toString() } catch (_: Throwable) { "[]" }
     fun aiModeFinish(question: String, lines: String): String = module("brain").callAttr("aimode_finish", question, lines).toString()

@@ -143,7 +143,7 @@ object Actions {
                 "ai_mode" -> {
                     val q = a.optString("question")
                     val prompt = Brain.aiModePrompt(q, ChatWindow.turnsJson())        // carries the earlier chat as context
-                    ChatWindow.question(ctx, q)
+                    ChatWindow.question(ctx, q); ChatWindow.thinking(ctx)
                     Thread {
                         val (show, say) = GoogleAi.ask(ctx, q, prompt)
                         note = say; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(say)) "ml" else "en"

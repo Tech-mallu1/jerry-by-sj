@@ -29,6 +29,7 @@ object Prefs {
     const val WAKE_WORD = "wake_word"           // say "Hey Jerry" to wake Jerry
     const val WAKE_CHARGING = "wake_charging"   // ... but only while charging
     const val AI_ON = "ai_on"                   // open questions go to Google AI Mode
+    const val AI_WEB = "ai_web"                 // ask AI Mode in Jerry's own hidden browser (falls back to the screen way)
     const val GBOARD_MIC = "gboard_mic"         // hear me through the Gboard mic key instead of the speech recogniser (experimental)
     const val GH_TOKEN = "gh_token"             // GitHub token (kept only in these settings)
     const val GH_REPO = "gh_repo"               // owner/name, blank = Tech-mallu1/jerry-by-sj

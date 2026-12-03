@@ -2462,6 +2462,10 @@ def aimode_merge(acc_json, lines_json):
     return aimode.merge_json(acc_json, lines_json)
 
 
+def aimode_page(page_json, question=""):
+    return aimode.page_lines(page_json, question)
+
+
 def aimode_prompt(question, turns_json="[]"):
     return aimode.build_prompt(question, turns_json)
 

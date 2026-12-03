@@ -275,6 +275,7 @@ class MainActivity : AppCompatActivity() {
             "Needs the accessibility service and the Google app signed in. No API and no key. Jerry never asks about passwords, OTPs or card numbers.", 12f, color = C_SECONDARY)
             .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
         switch(cg, "Use Google AI Mode for questions", Prefs.AI_ON, true) { Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show() }
+        switch(cg, "Ask in Jerry's hidden browser (nothing opens on screen)", Prefs.AI_WEB, true)
         switch(cg, "Hear me with the Gboard mic (experimental)", Prefs.GBOARD_MIC, false) {
             Toast.makeText(this, "Needs Gboard as your keyboard. If its mic key isn't found Jerry falls back to the normal ears.", Toast.LENGTH_LONG).show()
         }
