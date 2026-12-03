@@ -19,7 +19,7 @@ MAX_LABELS = 150
 
 
 def _fresh():
-    return {"labels": {}, "aliases": {}, "skills": {}, "links": {}, "habits": {}, "uses": {}, "tutor": {}, "jobs": {}}
+    return {"labels": {}, "aliases": {}, "skills": {}, "links": {}, "habits": {}, "uses": {}, "tutor": {}, "jobs": {}, "qa": {}}
 
 
 def init(path):

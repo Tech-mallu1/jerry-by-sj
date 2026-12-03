@@ -275,6 +275,7 @@ class MainActivity : AppCompatActivity() {
             "Free-tier questions may be used by Google to improve its products, so Jerry never sends passwords, OTPs or card numbers.", 12f, color = C_SECONDARY)
             .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
         switch(cg, "Use Gemini for questions", Prefs.AI_ON, true) { Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show() }
+        switch(cg, "Look things up on Google first (fresher answers)", Prefs.AI_SEARCH, true) { Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show() }
         fun box(hint: String, key: String, secret: Boolean) = EditText(this).apply {
             this.hint = hint
             setText(Prefs.str(this@MainActivity, key, ""))
@@ -300,6 +301,28 @@ class MainActivity : AppCompatActivity() {
             }.also { it.isDaemon = true }.start()
         }
         cg.addView(testBtn, matchWrap())
+
+        // GitHub + Claude loop
+        val cgh = card(col, "Claude and GitHub (build and update loop)")
+        cgh.addView(text("Say \"type in Claude ...\" to write in the Claude app. Say \"push the zip to GitHub\" (or \"update Jerry from Claude\") and Jerry uploads the newest zip " +
+            "from Downloads, watches the build, then updates itself. If the build fails he sends the error to Claude. If Claude's limit is reached he types continue when it is back. " +
+            "Make a token at github.com/settings/tokens (repo: Contents write, Actions read). It stays only on this phone. Reading Downloads needs root; without root use the picker below.", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        cgh.addView(box("GitHub token", Prefs.GH_TOKEN, true), matchWrap())
+        cgh.addView(box("Repository (blank = Tech-mallu1/jerry-by-sj)", Prefs.GH_REPO, false), matchWrap())
+        cgh.addView(box("Branch (blank = main)", Prefs.GH_BRANCH, false), matchWrap())
+        val pushBtn = text("Push newest zip in Downloads now", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        pushBtn.setOnClickListener {
+            GitHubSync.start(this, "push") { m -> runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show() } }
+        }
+        cgh.addView(pushBtn, matchWrap().apply { topMargin = dp(6) })
+        val pickBtn = text("Pick a zip and push", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        pickBtn.setOnClickListener { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+        cgh.addView(pickBtn, matchWrap().apply { topMargin = dp(6) })
 
         // learned skills + card file
         val cl = card(col, "Learned")
@@ -492,6 +515,15 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------ Learned section
     private var learnedBox: LinearLayout? = null
 
+    private val zipPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ok = try {
+            contentResolver.openInputStream(uri)?.use { i -> GitHubSync.pickedZip(this).outputStream().use { o -> i.copyTo(o) } }; true
+        } catch (_: Exception) { false }
+        if (!ok) { Toast.makeText(this, "Could not read that file.", Toast.LENGTH_LONG).show(); return@registerForActivityResult }
+        Toast.makeText(this, "Pushing to GitHub...", Toast.LENGTH_SHORT).show()
+        GitHubSync.start(this, "picked") { m -> runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show() } }
+    }
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@registerForActivityResult
         try {

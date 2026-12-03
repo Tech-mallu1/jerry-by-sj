@@ -178,7 +178,7 @@ class JerryService : Service(), JerryListener.Callback {
                 Brain.reset()
                 Brain.configure(Prefs.flag(this, Prefs.NO_CONFIRM, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" },
                     java.io.File(filesDir, "brain_memory.json").absolutePath, Prefs.flag(this, Prefs.PRO_MAIL, true), Prefs.flag(this, Prefs.HUMAN_TALK, true),
-                    Gemini.enabled(this), Gemini.model(this))
+                    Gemini.enabled(this), Gemini.model(this), Prefs.flag(this, Prefs.AI_SEARCH, true))
                 Brain.setContext(Contacts.json(this), Apps.json(this))
             } catch (_: Throwable) {}
             main.post {
@@ -386,11 +386,11 @@ class JerryService : Service(), JerryListener.Callback {
         val needsScreenAccess = JerryAccessibilityService.instance == null && (
             kind in setOf("ui_click", "scroll", "back", "home", "double_tap", "global", "type", "ime_enter",
                 "clear_text", "install", "click_any", "tap_rect", "autoscroll", "colors", "wa_call", "send_typed",
-                "plan", "micam", "tap_at", "click_color", "mark", "shop_app", "dump_screen") ||
+                "plan", "micam", "tap_at", "click_color", "mark", "shop_app", "dump_screen", "claude_type", "claude_limit") ||
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()
-        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "alarm_list", "shop_app", "ask_ai", "dump_screen")
+        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "alarm_list", "shop_app", "ask_ai", "chat_show", "chat_close", "dump_screen", "gh_sync", "claude_type", "claude_limit")
         val useNote = note.isNotBlank() && (ok || kind in noteKinds)
         val msgLang = if (useNote && noteLang.isNotEmpty()) noteLang else lang
         val msg = when {

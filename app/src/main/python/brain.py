@@ -27,6 +27,9 @@ import shopapp
 import shop
 import gemini
 import echo
+import claude
+import qa
+import ghpush
 import ops
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
@@ -1378,8 +1381,15 @@ def handle(text):
     return _route(raw, t, lang)
 
 
-def _ask_ai(question, lang):
-    """The question goes to Gemini (Gemini.kt makes the call); anything secret-looking stays on the phone."""
+def _ask_ai(question, lang, fresh=False):
+    """The question goes to Gemini (Gemini.kt makes the call); anything secret-looking stays on the phone.
+    A question already answered in the saved notes is answered from them (fresh=True asks Gemini again)."""
+    if not fresh and not gemini.is_private(question):
+        hit = qa.find(question)
+        if hit:
+            act = {"kind": "chat_show", "question": question, "show": hit["a"], "speak": "From my notes. " + hit.get("s", ""),
+                   "fail_say": "I couldn't show that."}
+            return _simple_action(act, " ", lang, fail="I couldn't show that.")
     if not _cfg.get("ai"):
         return _out("say", _txt(lang, "Gemini isn't set up. Add your key in Jerry's settings.",
                                 "ജെമിനി സജ്ജമാക്കിയിട്ടില്ല. ക്രമീകരണത്തിൽ കീ ചേർക്കൂ."), lang)
@@ -1410,10 +1420,24 @@ def _route(raw, t, lang):
     if sa:
         return _simple_action(sa["action"], sa["say"], "en", fail=sa["action"]["fail_say"])
 
+    # --- the Claude app / GitHub loop: "type in claude ...", "push the zip to github", "update jerry from claude"
+    cl = claude.parse(raw, t)
+    if cl:
+        return _simple_action(cl["action"], cl["say"], "en", fail=cl["action"]["fail_say"])
+
     # --- "ask gemini what is a firewall": straight to Gemini
     gq = gemini.explicit(raw)
     if gq:
-        return _ask_ai(gq, lang)
+        return _ask_ai(gq, lang, fresh=True)
+
+    # --- the chat window: "close chat", "new chat", "what did you tell me about burp suite", "what did I ask"
+    qc = qa.parse(raw)
+    if qc:
+        if qc.get("reset"):
+            gemini.reset()
+        if "action" in qc:
+            return _simple_action(qc["action"], qc["say"], "en", fail=qc["action"]["fail_say"])
+        return _out("say", qc["say"], "en")
 
     # --- mark commands first: a taught name (or "click <name>") beats every other command
     if not teach.mark_pending():
@@ -2431,11 +2455,16 @@ def describe_screen(nodes, app_label, lang):
 
 # ---- Gemini bridge (called from Gemini.kt) and the echo filter (called from JerryService.kt)
 def ai_request(question, model=""):
-    return gemini.request_json(question, model or _cfg.get("ai_model") or gemini.DEFAULT_MODEL)
+    return gemini.request_json(question, model or _cfg.get("ai_model") or gemini.DEFAULT_MODEL,
+                               search=bool(_cfg.get("ai_search", True)), context=qa.context(question))
 
 
 def ai_response(raw, question=""):
     return gemini.parse_response(raw, question)
+
+
+def ai_full(raw, question=""):
+    return gemini.parse_full(raw, question, remember=qa.remember)
 
 
 def ai_http_error(code, body=""):
@@ -2449,3 +2478,28 @@ def echo_said(text):
 
 def echo_strip(heard):
     return echo.strip_echo(heard)
+
+
+# ---- GitHub / Claude bridges (called from GitHubSync.kt and ClaudeApp.kt)
+def gh_push(zip_path, repo, branch, token):
+    return ghpush.push(zip_path, repo, branch, token)
+
+
+def gh_run(repo, token, sha):
+    return ghpush.run_for(repo, token, sha)
+
+
+def gh_failure(repo, token, run_id, number=""):
+    return ghpush.failure(repo, token, str(run_id), str(number))
+
+
+def gh_update_json(repo, branch, token):
+    return ghpush.update_json(repo, branch, token)
+
+
+def claude_limit_seconds(nodes_json, secs_of_day=0):
+    return int(claude.limit_seconds(nodes_json, int(secs_of_day)))
+
+
+def claude_send_bounds(nodes_json):
+    return claude.send_bounds(nodes_json)

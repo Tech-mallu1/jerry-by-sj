@@ -128,11 +128,33 @@ object Actions {
                         done(true)
                     }
                 }
-                "ask_ai" -> Thread {
-                    val ans = Gemini.ask(ctx, a.optString("question"), a.optString("model"))
-                    note = ans; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(ans)) "ml" else "en"
-                    ui.post { done(true) }
-                }.also { it.isDaemon = true }.start()
+                "gh_sync" -> GitHubSync.start(ctx, a.optString("mode", "push")) { m -> note = m; noteLang = "en"; ui.post { done(true) } }
+                "claude_type" -> ui.post {
+                    ClaudeApp.type(ctx, a.optString("text"), true) { err -> if (err != null) { note = err; noteLang = "en" }; done(err == null) }
+                }
+                "claude_limit" -> {
+                    if (!ClaudeApp.open(ctx)) { note = "I couldn't open the Claude app."; noteLang = "en"; done(false) }
+                    else ui.postDelayed({
+                        val s = ClaudeApp.checkLimit(ctx, false)
+                        note = if (s > 0) "Claude's limit is reached. I'll type continue in ${ClaudeApp.human(s)}." else "I don't see a limit message on Claude's screen."
+                        noteLang = "en"; done(true)
+                    }, 2500)
+                }
+                "ask_ai" -> {
+                    val q = a.optString("question")
+                    ChatWindow.question(ctx, q)
+                    Thread {
+                        val (show, say) = Gemini.askFull(ctx, q, a.optString("model"))
+                        note = say; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(say)) "ml" else "en"
+                        ui.post { if (show.isNotEmpty()) ChatWindow.answer(ctx, show) else ChatWindow.answer(ctx, say); done(true) }
+                    }.also { it.isDaemon = true }.start()
+                }
+                "chat_show" -> {
+                    ChatWindow.question(ctx, a.optString("question")); ChatWindow.answer(ctx, a.optString("show"))
+                    val sp = a.optString("speak"); note = sp; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(sp)) "ml" else "en"
+                    done(true)
+                }
+                "chat_close" -> { ChatWindow.close(); done(true) }
                 "mark" -> a11y(done) { svc ->
                     when (a.optString("op")) {
                         "start" -> MarkOverlay.start(svc)

@@ -56,24 +56,42 @@ def worth_asking(text):
     return True
 
 
-def request_json(text, model=DEFAULT_MODEL):
-    """The call as JSON: {'url', 'body'} for Gemini.kt to POST (the key is added by the app as a header)."""
+_DETAIL = re.compile(r"(?i)\b(how (?:do|to|can|does|should)|explain|in detail|step by step|steps|tutorial|guide|teach me|walk me through|"
+                     r"what is|what are|difference between|why (?:do|does|is|are))\b")
+
+
+def wants_detail(text):
+    """'how to use burp suite', 'explain ...': a fuller answer, read out in full."""
+    return bool(_DETAIL.search(text or ""))
+
+
+def request_json(text, model=DEFAULT_MODEL, search=False, context=""):
+    """The call as JSON: {'url', 'body'} for Gemini.kt to POST (the key is added by the app as a header).
+    search=True lets Gemini look things up on Google first; context is Jerry's own saved notes on related questions."""
     contents = []
     for u, a in _HIST[-MAX_TURNS:]:
         contents.append({"role": "user", "parts": [{"text": u}]})
         contents.append({"role": "model", "parts": [{"text": a}]})
     contents.append({"role": "user", "parts": [{"text": text.strip()[:2000]}]})
-    gen = {"temperature": 0.7, "maxOutputTokens": 700}
+    detail = wants_detail(text)
+    gen = {"temperature": 0.7, "maxOutputTokens": 1500 if detail else 700}
     if "2.5" in model and "pro" not in model:
         gen["thinkingConfig"] = {"thinkingBudget": 0}      # answers in a second or two, not after long thinking
-    body = {"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents, "generationConfig": gen}
+    sysx = SYSTEM
+    if detail:
+        sysx += " This question wants a fuller explanation: cover it properly in plain spoken sentences, about 8 to 14 sentences, in the order he would do things."
+    if context:
+        sysx += " Notes from earlier chats with him (use them to fit his level and avoid repeating, do not mention the notes): " + context[:1200]
+    body = {"systemInstruction": {"parts": [{"text": sysx}]}, "contents": contents, "generationConfig": gen}
+    if search:
+        body["tools"] = [{"google_search": {}}]
     return json.dumps({"url": URL % (model or DEFAULT_MODEL), "body": body}, ensure_ascii=False)
 
 
-def clean(text):
+def clean(text, limit=SPOKEN_LIMIT):
     """Markdown and symbols out, so it reads aloud well; long answers cut at a sentence."""
     t = text or ""
-    t = re.sub(r"```.*?```", " (code omitted) ", t, flags=re.S)
+    t = re.sub(r"```.*?```", " (the code is on the screen) ", t, flags=re.S)
     t = re.sub(r"`([^`]*)`", r"\1", t)
     t = re.sub(r"\*\*?([^*]+)\*\*?", r"\1", t)
     t = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", t)
@@ -83,8 +101,8 @@ def clean(text):
     t = re.sub(r"\s*\n+\s*", ". ", t)
     t = re.sub(r"\.\s*\.", ".", t)
     t = re.sub(r"\s+", " ", t).strip()
-    if len(t) > SPOKEN_LIMIT:
-        cut = t[:SPOKEN_LIMIT]
+    if len(t) > limit:
+        cut = t[:limit]
         i = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))
         t = (cut[:i + 1] if i > 200 else cut) + " That's the short version."
     return t
@@ -140,3 +158,46 @@ def http_error_text(code, body=""):
         return error_text(e.get("code") or code, e.get("status"), e.get("message"))
     except Exception:
         return error_text(code)
+
+
+def display(text):
+    """The answer as text for the screen: markdown marks off, line breaks and list dots kept, code kept."""
+    t = text or ""
+    t = re.sub(r"```[a-zA-Z0-9]*\n?", "", t)
+    t = re.sub(r"\*\*?([^*\n]+)\*\*?", r"\1", t)
+    t = re.sub(r"(?m)^\s{0,3}#{1,6}\s*", "", t)
+    t = re.sub(r"(?m)^\s*[-*]\s+", "\u2022 ", t)
+    t = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", t)
+    t = re.sub(r"\n{3,}", "\n\n", t).strip()
+    return t[:6000]
+
+
+def parse_full(raw, question="", remember=None):
+    """Gemini's reply -> JSON {ok, say, show}: what to speak and what to type on the screen.
+    A good answer is added to the short chat memory and, through remember(question, show, say), to the saved notes."""
+    try:
+        d = json.loads(raw)
+    except Exception:
+        return json.dumps({"ok": False, "say": "Gemini sent something I couldn't read.", "show": ""})
+    if d.get("error"):
+        return json.dumps({"ok": False, "say": error_text(d["error"].get("code"), d["error"].get("status"), d["error"].get("message")), "show": ""})
+    try:
+        parts = d["candidates"][0].get("content", {}).get("parts") or []
+        text = " ".join(p.get("text", "") for p in parts).strip()
+    except Exception:
+        text = ""
+    if not text:
+        fb = (d.get("promptFeedback") or {}).get("blockReason")
+        return json.dumps({"ok": False, "show": "", "say": "Gemini wouldn't answer that one." if fb else "Gemini gave no answer. Try asking in a different way."})
+    detail = wants_detail(question)
+    say = clean(text, 1800 if detail else SPOKEN_LIMIT)
+    show = display(text)
+    if question:
+        _HIST.append((question.strip()[:500], say[:900]))
+        del _HIST[:-MAX_TURNS]
+        if remember:
+            try:
+                remember(question, show, say)
+            except Exception:
+                pass
+    return json.dumps({"ok": True, "say": say, "show": show}, ensure_ascii=False)
