@@ -32,14 +32,13 @@ class JerryService : Service(), JerryListener.Callback {
         /** Air hand "mic" gesture: same as tapping the dot. Starts Jerry if it is not running. */
         fun micOnFromGesture(ctx: Context) {
             val svc = instance
-            if (svc != null) svc.micOn()
+            if (svc != null && svc.active) svc.micOn()
             else try { ContextCompat.startForegroundService(ctx, Intent(ctx, JerryService::class.java)) } catch (_: Throwable) {}
         }
 
         const val ACTION_STOP = "com.techmallu.jerry.STOP"
         private const val CHANNEL = "jerry_session"
         private const val NOTIF_ID = 77
-        private const val IDLE_LIMIT_MS = 5 * 60 * 1000L
 
         @Volatile var instance: JerryService? = null
         @Volatile private var pendingText: String? = null
@@ -81,10 +80,16 @@ class JerryService : Service(), JerryListener.Callback {
     private var busy = false            // between "you finished talking" and "listening again"
     private var lastActivity = 0L
 
+    /** How long Jerry listens with nobody talking before going to sleep (Settings: 30 s .. 5 min). */
+    private fun idleLimit(): Long {
+        val sec = Prefs.str(this, "idle_secs", "60").toLongOrNull() ?: 60L
+        return (sec.coerceIn(20L, 600L)) * 1000L
+    }
+
     private val idleCheck = object : Runnable {
         override fun run() {
             if (!active) return
-            if (!busy && SystemClock.uptimeMillis() - lastActivity > IDLE_LIMIT_MS) {
+            if (!busy && SystemClock.uptimeMillis() - lastActivity > idleLimit()) {
                 val lang = Announcer.pickLang(this@JerryService)
                 speakThen(if (lang == "ml") "ഞാൻ ഉറങ്ങാൻ പോകുന്നു." else "Going to sleep.", lang) { stopSelf() }
                 return
@@ -122,6 +127,7 @@ class JerryService : Service(), JerryListener.Callback {
         main.removeCallbacksAndMessages(null)
         listener.destroy()
         Speaker.stop()
+        Speaker.release()
         overlay?.hide()
         releaseAirIfMine()
         MediaGuard.stop()
@@ -178,7 +184,7 @@ class JerryService : Service(), JerryListener.Callback {
                 Brain.reset()
                 Brain.configure(Prefs.flag(this, Prefs.NO_CONFIRM, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" },
                     java.io.File(filesDir, "brain_memory.json").absolutePath, Prefs.flag(this, Prefs.PRO_MAIL, true), Prefs.flag(this, Prefs.HUMAN_TALK, true),
-                    Prefs.flag(this, Prefs.AI_ON, true))
+                    Prefs.flag(this, Prefs.AI_ON, true), java.io.File(filesDir, "library.db").absolutePath)
                 Brain.setContext(Contacts.json(this), Apps.json(this))
             } catch (_: Throwable) {}
             main.post {
@@ -196,7 +202,13 @@ class JerryService : Service(), JerryListener.Callback {
     fun micOn() = main.post {
         if (!active) return@post
         ListenRules.overrideUntil = SystemClock.uptimeMillis() + 60_000
+        lastActivity = SystemClock.uptimeMillis()
         if (held) resumeFromHold()
+        else {                                   // already awake (maybe stuck or talking): stop talking and listen afresh
+            if (Speaker.isSpeaking) Speaker.stop()
+            busy = false
+            listen()
+        }
     }
 
     /** While Jerry is listening and music or a video starts, switch the mic off (and air hand on) without waiting for the next turn. */
@@ -243,7 +255,7 @@ class JerryService : Service(), JerryListener.Callback {
         if (media || ListenRules.muted(this)) {
             // a rule for this app (or playing media) says: do not listen now, so the video keeps its sound
             held = true
-            listener.pause()
+            listener.destroy()                   // let go of the speech recogniser: no mic use while held
             JerryBus.changeState(JState.THINKING)
             overlay?.setDim(true)
             if (media && AirHandService.instance == null && AirHandService.start(this)) airByMedia = true
@@ -407,7 +419,7 @@ class JerryService : Service(), JerryListener.Callback {
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()
-        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "alarm_list", "shop_app", "ai_mode", "chat_show", "chat_close", "chat_history", "dump_screen", "gh_sync", "claude_type", "claude_limit")
+        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "alarm_list", "shop_app", "ai_mode", "chat_show", "chat_close", "chat_history", "dump_screen", "gh_sync", "claude_type", "claude_limit", "lib_job", "lib_pick", "gmail_job")
         val useNote = note.isNotBlank() && (ok || kind in noteKinds)
         val msgLang = if (useNote && noteLang.isNotEmpty()) noteLang else lang
         val msg = when {

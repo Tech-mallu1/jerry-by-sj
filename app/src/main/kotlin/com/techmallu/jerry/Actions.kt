@@ -155,6 +155,24 @@ object Actions {
                     val sp = a.optString("speak"); note = sp; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(sp)) "ml" else "en"
                     done(true)
                 }
+                "lib_job" -> {
+                    note = ""; 
+                    LibraryJobs.download(ctx, a.optString("job", "all")) { m -> ClaudeApp.say(ctx, m) }
+                    done(true)
+                }
+                "gmail_job" -> {
+                    note = ""
+                    LibraryJobs.gmailScan(ctx) { m -> ClaudeApp.say(ctx, m) }
+                    done(true)
+                }
+                "lib_pick" -> {
+                    ui.post {
+                        try {
+                            ctx.startActivity(android.content.Intent(ctx, LibraryPickActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            done(true)
+                        } catch (_: Throwable) { done(false) }
+                    }
+                }
                 "chat_close" -> { ChatWindow.close(); done(true) }
                 "chat_history" -> { ChatWindow.history(ctx); done(true) }
                 "mark" -> a11y(done) { svc ->

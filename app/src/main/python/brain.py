@@ -31,6 +31,8 @@ import claude
 import aimode
 import qa
 import ghpush
+import library
+import gmailscan
 import ops
 
 from jerry_text import (has_any, has_word, is_ml, norm, phon, rank, score,
@@ -75,6 +77,11 @@ def configure(cfg_json):
         pass
     if _cfg.get("store"):
         memory.init(_cfg["store"])
+    if _cfg.get("lib"):
+        try:
+            library.use(_cfg["lib"])
+        except Exception:
+            pass
     return "ok"
 
 
@@ -1385,6 +1392,11 @@ def handle(text):
 def _ask_ai(question, lang, fresh=False):
     """The question is asked to Google's AI Mode in the Google app (GoogleAi.kt does it on screen); anything secret-looking stays on the phone.
     A question already answered in the saved notes is answered from them (fresh=True asks again)."""
+    if not fresh:
+        lib = library.answer(question)                                   # the books on the phone come before Google
+        if lib:
+            return _simple_action({"kind": "chat_show", "question": question, "show": lib["show"], "speak": lib["say"]},
+                                  " ", lang, fail="I couldn't show that.")
     if gemini.is_private(question):
         return _out("say", _txt(lang, "That looks private, so I won't ask Google about it.",
                                 "അത് സ്വകാര്യമായി തോന്നുന്നു, അതിനാൽ ഗൂഗിളിനോട് ചോദിക്കുന്നില്ല."), lang)
@@ -1424,6 +1436,28 @@ def _route(raw, t, lang):
     cl = claude.parse(raw, t)
     if cl:
         return _simple_action(cl["action"], cl["say"], "en", fail=cl["action"]["fail_say"])
+
+    # --- the library: "meaning of serendipity", "dog in hindi", "search my books for coroutines", "download hindi dictionary"
+    lb = library.parse(raw)
+    if lb:
+        if lb.get("job"):
+            return _simple_action({"kind": "lib_job", "job": lb["job"]}, lb["say"], "en", fail="I couldn't start that download.")
+        if lb.get("pick"):
+            return _simple_action({"kind": "lib_pick"}, lb["say"], "en", fail="I couldn't open the file picker.")
+        if lb.get("show"):
+            return _simple_action({"kind": "chat_show", "question": lb.get("question", ""), "show": lb["show"], "speak": lb["say"]},
+                                  " ", "en", fail="I couldn't show that.")
+        return _out("say", lb["say"], "en")
+
+    # --- the Gmail address scan: "scan my gmail", "how many email addresses", "email address of ..."
+    gm = gmailscan.parse(raw)
+    if gm:
+        if gm.get("job"):
+            return _simple_action({"kind": "gmail_job", "job": gm["job"]}, gm["say"], "en", fail="I couldn't start the scan.")
+        if gm.get("show"):
+            return _simple_action({"kind": "chat_show", "question": gm.get("question", ""), "show": gm["show"], "speak": gm["say"]},
+                                  " ", "en", fail="I couldn't show that.")
+        return _out("say", gm["say"], "en")
 
     # --- "ask gemini what is a firewall": straight to Gemini
     gq = gemini.explicit(raw)
@@ -1900,8 +1934,13 @@ def _route(raw, t, lang):
             return _out("say", ds, lang)
 
     # --- nothing matched: with a Gemini key set, an open question goes to Gemini
-    if _cfg.get("ai") and not _S.get("_depth") and gemini.worth_asking(raw):
-        return _ask_ai(rawc or raw, lang)
+    if not _S.get("_depth") and gemini.worth_asking(raw):
+        if _cfg.get("ai"):
+            return _ask_ai(rawc or raw, lang)
+        lib = library.answer(rawc or raw)                                # AI Mode is off, but the books can still answer
+        if lib:
+            return _simple_action({"kind": "chat_show", "question": rawc or raw, "show": lib["show"], "speak": lib["say"]},
+                                  " ", lang, fail="I couldn't show that.")
 
     _S["misses"] += 1
     if _S["misses"] == 1 and 2 <= len(t.split()) <= 8 and not _S.get("_depth"):
@@ -2510,3 +2549,31 @@ def claude_limit_seconds(nodes_json, secs_of_day=0):
 
 def claude_send_bounds(nodes_json):
     return claude.send_bounds(nodes_json)
+
+
+# ---- library and Gmail address bridges (called from Library.kt / Actions.kt)
+def lib_download(key):
+    return library.download(key)
+
+
+def lib_status():
+    return library.status_json()
+
+
+def lib_add_file(name, path):
+    try:
+        with open(path, "rb") as f:
+            title, n = library.import_file(name, f.read())
+        return "Added %s to my library, %d parts." % (title, n)
+    except ValueError as e:
+        return str(e)
+    except Exception as e:
+        return "I couldn't add that file: %s" % str(e)[:80]
+
+
+def gmail_scan(user, app_password, limit=0):
+    return gmailscan.scan(user, app_password, int(limit))
+
+
+def gmail_state():
+    return gmailscan.state_json()

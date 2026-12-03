@@ -33,6 +33,8 @@ object Prefs {
     const val GBOARD_MIC = "gboard_mic"         // hear me through the Gboard mic key instead of the speech recogniser (experimental)
     const val GH_TOKEN = "gh_token"             // GitHub token (kept only in these settings)
     const val GH_REPO = "gh_repo"               // owner/name, blank = Tech-mallu1/jerry-by-sj
+    const val GM_USER = "gm_user"               // Gmail address for the address scan
+    const val GM_PASS = "gm_pass"               // Gmail app password (kept only on this phone)
     const val GH_BRANCH = "gh_branch"           // blank = main
 
     private fun sp(c: Context) =

@@ -29,7 +29,11 @@ def _is_bubble(low, q):
         return False
     if low == q or (low.startswith(q) and len(low) <= len(q) + 3):
         return True
-    return len(q) >= 40 and len(low) >= 30 and low.startswith(q[:40])
+    if len(q) >= 40 and len(low) >= 30 and low.startswith(q[:40]):
+        return True
+    if low.startswith("earlier i asked") or "now answer my follow-up question" in low:      # the follow-up prompt, shown split or cut short
+        return True
+    return len(low) >= 15 and len(q) > len(low) and low in q                               # one wrapped piece of a long prompt
 
 
 def build_prompt(question, turns_json="[]"):

@@ -29,9 +29,10 @@ object Speaker {
     @Volatile var onBargeIn: (() -> Unit)? = null
 
     /** Names of installed voices for a language ("en" or "ml"), best first. */
+    private val voiceCache = HashMap<String, List<String>>()
     fun voiceNames(lang: String): List<String> {
-        val t = tts ?: return emptyList()
-        return try { ranked(t, lang).map { it.name } } catch (_: Throwable) { emptyList() }
+        val t = tts ?: return voiceCache[lang] ?: emptyList()
+        return try { ranked(t, lang).map { it.name }.also { voiceCache[lang] = it } } catch (_: Throwable) { voiceCache[lang] ?: emptyList() }
     }
 
     private fun ranked(t: TextToSpeech, lang: String): List<android.speech.tts.Voice> =
@@ -84,7 +85,8 @@ object Speaker {
             })
             mlAvailable = available(t, Locale("ml", "IN"))
             ready = true
-            main.post { flushWaiting() }
+            try { voiceNames("en"); voiceNames("ml") } catch (_: Throwable) {}
+            main.post { flushWaiting(); if (pending == 0 && waiting.isEmpty()) scheduleRelease() }
         }
     }
 
@@ -97,6 +99,7 @@ object Speaker {
     /** Speak [text]; [done] runs on the main thread when speech has finished (or failed). */
     fun speak(ctx: Context, text: String, lang: String, done: (() -> Unit)? = null) {
         main.post {
+            main.removeCallbacks(releaseTask)
             init(ctx)
             if (!ready) waiting.add(Triple(text, lang, done)) else doSpeak(text, lang, done)
         }
@@ -180,8 +183,28 @@ object Speaker {
         main.post {
             if (pending > 0) pending--
             val cb = if (id != null) callbacks.remove(id) else null
-            if (pending == 0) { focus(false); BargeIn.stop() }
+            if (pending == 0) { focus(false); BargeIn.stop(); scheduleRelease() }
             cb?.invoke()
+        }
+    }
+
+    /** The speech engine ("Google speech synthesis") stays loaded only a short while after Jerry last spoke. */
+    private const val RELEASE_AFTER_MS = 20_000L
+    private val releaseTask = Runnable { if (pending == 0) release() }
+    private fun scheduleRelease() {
+        main.removeCallbacks(releaseTask)
+        main.postDelayed(releaseTask, RELEASE_AFTER_MS)
+    }
+
+    /** Shut the engine down now; it starts again by itself the next time Jerry speaks. */
+    fun release() {
+        main.post {
+            main.removeCallbacks(releaseTask)
+            if (pending > 0) return@post
+            try { tts?.shutdown() } catch (_: Throwable) {}
+            tts = null
+            ready = false
+            lastInCall = false
         }
     }
 
@@ -192,6 +215,7 @@ object Speaker {
         waiting.clear()
         pending = 0
         focus(false)
+        scheduleRelease()
     }
 
     @Suppress("DEPRECATION")

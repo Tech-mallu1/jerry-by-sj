@@ -198,6 +198,22 @@ class MainActivity : AppCompatActivity() {
             line.addView(btn)
             cv.addView(line, matchWrap())
         }
+        run {
+            val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)) }
+            val btn = text("", 13f, color = C_PRIMARY).apply {
+                gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
+            val steps = listOf("30", "60", "120", "300")
+            fun paint() { val v = Prefs.str(this@MainActivity, "idle_secs", "60").toInt(); btn.text = if (v >= 120) "${v / 60} min" else "$v s" }
+            paint()
+            btn.setOnClickListener {
+                val cur = Prefs.str(this, "idle_secs", "60")
+                Prefs.setStr(this, "idle_secs", steps[(steps.indexOf(cur) + 1) % steps.size]); paint()
+            }
+            line.addView(text("Sleep after silence (mic is released)", 14f, color = C_PRIMARY), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            line.addView(btn)
+            cv.addView(line, matchWrap())
+        }
 
         // per-app listening rules
         val cr = card(col, "Listening rules (per app)")
@@ -312,6 +328,61 @@ class MainActivity : AppCompatActivity() {
         }
         pickBtn.setOnClickListener { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
         cgh.addView(pickBtn, matchWrap().apply { topMargin = dp(6) })
+
+        val clib = card(col, "Library (dictionaries and books)")
+        clib.addView(text("Jerry keeps dictionaries and books on this phone and answers from them before asking Google. Say \"meaning of serendipity\", " +
+            "\"dog in Hindi\", \"search my books for coroutines\". Downloads need internet and only use free sources: Wordset English dictionary, FreeDict " +
+            "English-Hindi (small, rough), Python 3.12 docs, Kotlin docs. Add your own txt, md, html, epub or zip files with the button.", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        val libState = text("", 12f, color = C_PRIMARY)
+        clib.addView(libState, matchWrap())
+        fun libBtn(label: String, onTap: () -> Unit) {
+            val b = text(label, 13f, color = C_PRIMARY).apply {
+                gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            b.setOnClickListener { onTap() }
+            clib.addView(b, matchWrap().apply { topMargin = dp(6) })
+        }
+        fun refreshLib() {
+            Thread {
+                val s = try { org.json.JSONObject(LibraryJobs.status()) } catch (_: Throwable) { null }
+                runOnUiThread {
+                    if (s == null) { libState.text = "Library not started yet. Start Jerry once."; return@runOnUiThread }
+                    val j = s.optJSONObject("job")
+                    val bks = s.optJSONArray("books")
+                    val names = (0 until (bks?.length() ?: 0)).joinToString(", ") { bks!!.getString(it) }
+                    libState.text = "English words: ${s.optInt("en")}   Hindi words: ${s.optInt("hi")}\nBooks: ${if (names.isEmpty()) "none" else names}\nEmail addresses: ${s.optInt("emails")}" +
+                        (if (j != null && j.optString("job").isNotEmpty()) "\nWorking: ${j.optString("job")} - ${j.optString("phase")} ${j.optInt("done")}/${j.optInt("total")}" else "")
+                }
+            }.start()
+        }
+        fun dl(key: String) {
+            Toast.makeText(this, "Downloading, I'll tell you when it's ready.", Toast.LENGTH_SHORT).show()
+            LibraryJobs.download(this, key) { m -> runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); refreshLib() } }
+        }
+        libBtn("Download English dictionary") { dl("english") }
+        libBtn("Download Hindi dictionary") { dl("hindi") }
+        libBtn("Download Python docs") { dl("python") }
+        libBtn("Download Kotlin docs") { dl("kotlin") }
+        libBtn("Download everything above") { dl("all") }
+        libBtn("Add my own book or file") { bookPicker.launch(arrayOf("*/*")) }
+        libBtn("Refresh status") { refreshLib() }
+        refreshLib()
+
+        val cgm = card(col, "Gmail address scan")
+        cgm.addView(text("Reads only the headers (From, To, Cc) of your Gmail through IMAP and saves every email address on this phone. Needs 2-step verification and an " +
+            "app password: Google account > Security > App passwords. Use the app password here, never your normal password. Turn on IMAP in Gmail settings. " +
+            "Say \"scan my Gmail\", \"how many email addresses\" or \"email address of Ravi\".", 12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        cgm.addView(box("Gmail address", Prefs.GM_USER, false), matchWrap())
+        cgm.addView(box("App password (16 letters)", Prefs.GM_PASS, true), matchWrap())
+        val scanBtn = text("Scan Gmail now", 13f, color = C_PRIMARY).apply {
+            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        scanBtn.setOnClickListener {
+            Toast.makeText(this, "Scanning, this can take a few minutes.", Toast.LENGTH_SHORT).show()
+            LibraryJobs.gmailScan(this) { m -> runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); refreshLib() } }
+        }
+        cgm.addView(scanBtn, matchWrap().apply { topMargin = dp(6) })
 
         // learned skills + card file
         val cl = card(col, "Learned")
@@ -512,6 +583,15 @@ class MainActivity : AppCompatActivity() {
         if (!ok) { Toast.makeText(this, "Could not read that file.", Toast.LENGTH_LONG).show(); return@registerForActivityResult }
         Toast.makeText(this, "Pushing to GitHub...", Toast.LENGTH_SHORT).show()
         GitHubSync.start(this, "picked") { m -> runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show() } }
+    }
+    private val bookPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        Thread {
+            for (u in uris) {
+                while (LibraryJobs.busy()) Thread.sleep(400)
+                LibraryJobs.addFile(applicationContext, u) { m -> runOnUiThread { Toast.makeText(this, m, Toast.LENGTH_LONG).show() } }
+                Thread.sleep(300)
+            }
+        }.also { it.isDaemon = true }.start()
     }
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@registerForActivityResult

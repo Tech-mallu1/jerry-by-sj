@@ -26,9 +26,9 @@ object Brain {
     fun reset() { module("brain").callAttr("reset_all") }
 
     fun configure(auto: Boolean, name: String = "Sai", store: String = "", proMail: Boolean = true, human: Boolean = true,
-                  ai: Boolean = false) {
+                  ai: Boolean = false, lib: String = "") {
         module("brain").callAttr("configure", JSONObject().put("auto", auto).put("confirm_screen", !auto).put("name", name)
-            .put("store", store).put("pro_mail", proMail).put("human", human).put("ai", ai).toString())
+            .put("store", store).put("pro_mail", proMail).put("human", human).put("ai", ai).put("lib", lib).toString())
     }
 
     // ---- Google AI Mode (the screen work is in GoogleAi.kt) and the echo filter
@@ -40,6 +40,12 @@ object Brain {
     fun aiModeFinish(question: String, lines: String): String = module("brain").callAttr("aimode_finish", question, lines).toString()
     fun echoSaid(text: String) { try { module("brain").callAttr("echo_said", text) } catch (_: Throwable) {} }
     fun echoStrip(heard: String): String = try { module("brain").callAttr("echo_strip", heard).toString() } catch (_: Throwable) { heard }
+
+    // ---- library (dictionaries, books) and the Gmail address scan: slow, run on a thread
+    fun libDownload(key: String): String = try { module("brain").callAttr("lib_download", key).toString() } catch (e: Throwable) { "That download failed: " + (e.message ?: "") }
+    fun libStatus(): String = try { module("brain").callAttr("lib_status").toString() } catch (_: Throwable) { "{}" }
+    fun libAddFile(name: String, path: String): String = try { module("brain").callAttr("lib_add_file", name, path).toString() } catch (e: Throwable) { "I couldn't add that file." }
+    fun gmailScan(user: String, pass: String): String = try { module("brain").callAttr("gmail_scan", user, pass, 0).toString() } catch (e: Throwable) { "The Gmail scan failed: " + (e.message ?: "") }
 
     // ---- GitHub push / build watch and the Claude app (web calls are in ghpush.py)
     fun ghPush(zip: String, repo: String, branch: String, token: String): String = module("brain").callAttr("gh_push", zip, repo, branch, token).toString()
