@@ -271,3 +271,27 @@ After each successful build on `main`, the workflow writes `update.json` (versio
 - If Android refuses to start Jerry from the background, the wake word starts him through root (`am start-foreground-service`).
 - New build dependency: `com.alphacephei:vosk-android` and `net.java.dev.jna:jna` (both on Maven Central). If the build says it can't resolve them, send me the log.
 - The phrase must be said as "hey Jerry". Noisy rooms can cause a miss or a false wake; tell me which and I will tune it.
+
+## v1.16.0 - Claude + GitHub loop
+- **Type in Claude.** "Type in Claude <message>" (or "tell Claude to continue") opens the Claude app, types it and presses Send.
+- **Push to GitHub.** "Push the zip to GitHub" / "update Jerry from Claude": Jerry takes the newest zip in Downloads (needs root; otherwise use
+  Settings > "Pick a zip and push"), checks it is the Jerry project, uploads only the changed files as one commit on the branch and
+  removes files the zip no longer has (like a forced push). Secrets, build folders and `.git` are never uploaded; `update.json` is kept.
+- **Build watch.** Jerry checks the GitHub Actions run every 20 s (up to 40 min). On success he waits for the new `update.json` and installs
+  the update (read through the API, so no 5-minute raw-file delay). On failure he copies the failed step and error lines to the clipboard
+  and types them into Claude with a request to fix and resend the zip. Then say "update from Claude" when the new zip is ready (it is not looped automatically).
+- **Claude's limit.** After each message sent, Jerry reads Claude's screen; if it says the limit is reached ("resets at 4:30 PM" / "in 2 hours")
+  he sets an exact alarm and types "continue" then. If the phone is locked he only announces it. Also say "Claude limit" to check now.
+- Setup: Settings > "Claude and GitHub": paste a token from github.com/settings/tokens (repo Contents: write, Actions: read). It stays on the phone only.
+- Honest limits: the Claude app's button names are unseen, so Send is found by label then by position; "get the zip from Claude" only tries a visible "Download" button.
+  Send me a "dump screen" from the Claude app if typing or Send misses.
+
+## v1.17.0 - Chat window, saved notes, Google-grounded answers
+- **Chat window.** Gemini answers now appear in a floating panel over any app: your question as a bubble, the answer typed out letter by letter
+  while Jerry reads it. The next question continues in the same panel (Gemini sees the last 6 turns). It hides after 2.5 minutes of quiet, on the cross,
+  or when you say "close chat" / "that's all". "New chat" starts a fresh conversation. Needs "display over other apps" (the orb already uses it).
+- **Fuller answers.** "How to ...", "explain ...", "what is ..." get a longer answer (about 8-14 sentences), read out in full; code is shown on screen, not read.
+- **Google search.** Settings > Gemini > "Look things up on Google first": Gemini uses Google Search for fresher, web-based answers.
+- **Saved notes.** Every answer is saved in Jerry's memory. Asking the same thing again (within 30 days, not for news/price/weather) is answered from the notes
+  ("From my notes ..."); say "ask Gemini ..." to force a fresh answer. Related notes are given to Gemini as context. "What did you tell me about X" and
+  "what did I ask" read them back. This is memory, not training: the model itself does not change.
