@@ -140,13 +140,13 @@ object Actions {
                         noteLang = "en"; done(true)
                     }, 2500)
                 }
-                "ask_ai" -> {
+                "ai_mode" -> {
                     val q = a.optString("question")
                     ChatWindow.question(ctx, q)
                     Thread {
-                        val (show, say) = Gemini.askFull(ctx, q, a.optString("model"))
+                        val (show, say) = GoogleAi.ask(ctx, q)
                         note = say; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(say)) "ml" else "en"
-                        ui.post { if (show.isNotEmpty()) ChatWindow.answer(ctx, show) else ChatWindow.answer(ctx, say); done(true) }
+                        ui.post { ChatWindow.answer(ctx, if (show.isNotEmpty()) show else say); done(show.isNotEmpty()) }
                     }.also { it.isDaemon = true }.start()
                 }
                 "chat_show" -> {

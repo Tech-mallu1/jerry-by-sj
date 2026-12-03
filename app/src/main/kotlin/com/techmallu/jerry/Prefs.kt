@@ -28,13 +28,11 @@ object Prefs {
     const val SILENT_MIC = "silent_mic"         // mute system beeps while listening
     const val WAKE_WORD = "wake_word"           // say "Hey Jerry" to wake Jerry
     const val WAKE_CHARGING = "wake_charging"   // ... but only while charging
-    const val AI_ON = "ai_on"                   // open questions go to Gemini (needs a key)
-    const val AI_SEARCH = "ai_search"           // let Gemini look things up on Google first
-    const val AI_KEY = "ai_key"                 // the Gemini API key (kept only in these settings)
+    const val AI_ON = "ai_on"                   // open questions go to Google AI Mode
+    const val GBOARD_MIC = "gboard_mic"         // hear me through the Gboard mic key instead of the speech recogniser (experimental)
     const val GH_TOKEN = "gh_token"             // GitHub token (kept only in these settings)
     const val GH_REPO = "gh_repo"               // owner/name, blank = Tech-mallu1/jerry-by-sj
     const val GH_BRANCH = "gh_branch"           // blank = main
-    const val AI_MODEL = "ai_model"             // blank = the default model
 
     private fun sp(c: Context) =
         c.applicationContext.getSharedPreferences("jerry", Context.MODE_PRIVATE)

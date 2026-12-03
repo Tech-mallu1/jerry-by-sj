@@ -178,7 +178,7 @@ class JerryService : Service(), JerryListener.Callback {
                 Brain.reset()
                 Brain.configure(Prefs.flag(this, Prefs.NO_CONFIRM, true), Prefs.str(this, "user_name", "Sai").ifBlank { "Sai" },
                     java.io.File(filesDir, "brain_memory.json").absolutePath, Prefs.flag(this, Prefs.PRO_MAIL, true), Prefs.flag(this, Prefs.HUMAN_TALK, true),
-                    Gemini.enabled(this), Gemini.model(this), Prefs.flag(this, Prefs.AI_SEARCH, true))
+                    Prefs.flag(this, Prefs.AI_ON, true))
                 Brain.setContext(Contacts.json(this), Apps.json(this))
             } catch (_: Throwable) {}
             main.post {
@@ -255,8 +255,25 @@ class JerryService : Service(), JerryListener.Callback {
         }
         held = false
         JerryBus.changeState(JState.LISTENING)
+        if (Prefs.flag(this, Prefs.GBOARD_MIC, false) && !gboardOff && GboardDictation.available(this)) {
+            // experimental: hear through Gboard's mic key; after two failures in a row go back to the normal ears
+            listener.pause()
+            GboardDictation.listen(this) { t ->
+                main.post {
+                    if (!active) return@post
+                    when {
+                        t == null -> { if (++gboardFails >= 2) gboardOff = true; JerryBus.heard("(Gboard mic not available, using the normal ears)"); listener.start(Prefs.lang(this)) }
+                        t.isBlank() -> { gboardFails = 0; listen() }
+                        else -> { gboardFails = 0; onFinal(t) }
+                    }
+                }
+            }
+            return
+        }
         listener.start(Prefs.lang(this))
     }
+    private var gboardFails = 0
+    private var gboardOff = false
 
     // ---- rules and chained commands from learned skills
     private val chain = ArrayDeque<String>()
@@ -390,7 +407,7 @@ class JerryService : Service(), JerryListener.Callback {
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()
-        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "alarm_list", "shop_app", "ask_ai", "chat_show", "chat_close", "dump_screen", "gh_sync", "claude_type", "claude_limit")
+        val noteKinds = setOf("health", "bus", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "alarm_list", "shop_app", "ai_mode", "chat_show", "chat_close", "dump_screen", "gh_sync", "claude_type", "claude_limit")
         val useNote = note.isNotBlank() && (ok || kind in noteKinds)
         val msgLang = if (useNote && noteLang.isNotEmpty()) noteLang else lang
         val msg = when {

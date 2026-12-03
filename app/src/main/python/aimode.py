@@ -1,0 +1,109 @@
+"""Reads Google's AI Mode answer from the Google app's screen (nodes from the accessibility service) and turns it into text to type and speak.
+
+GoogleAi.kt opens AI Mode, types the question, and every second or so hands the screen's nodes here. The answer is the paragraph text
+between the tab row at the top and the "Ask anything" bar at the bottom; each time the page is scrolled, only lines not seen before are added."""
+import json
+import re
+
+import gemini
+import qa
+
+TOP = 0.165        # fraction of the screen height: above this are the tab row and header
+BOTTOM = 0.835     # below this are the Ask anything bar and the navigation tabs
+_NOISE = {"ai mode", "all", "shopping", "images", "videos", "short videos", "news", "maps", "more", "ask anything", "search", "home",
+          "notifications", "activity", "thinking", "searching", "show all", "show more", "copy", "share", "good response", "bad response",
+          "sources", "listen", "feedback", "related", "dive deeper", "send", "submit", "microphone", "voice search", "add", "new chat", "history"}
+_NOISE_RX = re.compile(r"(?i)^(ai responses? may include mistakes.*|learn more|\d+ sites?|\+\d+|"
+                       r"(?:reddit|youtube|quora|wikipedia|amazon|flipkart|croma|medium|github|x|facebook|instagram)\b.{0,30}(?:\+\d+)?)$")
+_CHIP = re.compile(r"^.{2,40}\s·\s.{0,40}$")
+
+
+def _norm(s):
+    return re.sub(r"\s+", " ", (s or "").strip().lower())
+
+
+def extract(nodes_json, question="", screen_h=0):
+    """-> JSON list of the answer's lines in reading order, from one screen's nodes."""
+    try:
+        nodes = json.loads(nodes_json)
+    except Exception:
+        return "[]"
+    h = int(screen_h) or max([n["b"][3] for n in nodes if n.get("b")] or [2400])
+    q = _norm(question)
+    qy = -1                                            # the newest bubble holding the question: only what comes after it is the answer
+    if q:
+        for n in nodes:
+            b = n.get("b"); low = _norm((n.get("t") or n.get("d") or ""))
+            if b and not n.get("e") and low and (low == q or (low.startswith(q) and len(low) <= len(q) + 3)):
+                qy = max(qy, b[1])
+    rows = []
+    for n in nodes:
+        b = n.get("b")
+        t = (n.get("t") or "").strip() or ((n.get("d") or "").strip() if not n.get("c") else "")
+        if not b or not t or n.get("e"):
+            continue
+        cy = (b[1] + b[3]) / 2.0
+        if qy >= 0 and b[1] <= qy:
+            continue
+        if cy < TOP * h or cy > BOTTOM * h:
+            continue
+        low = _norm(t)
+        if low in _NOISE or _NOISE_RX.match(t) or _CHIP.match(t) or low == q or (q and low.startswith(q) and len(low) <= len(q) + 3):
+            continue
+        if len(low) < 2:
+            continue
+        rows.append((b[1], b[0], t))
+    rows.sort()
+    out = []
+    for _y, _x, t in rows:
+        if not out or _norm(out[-1]) != _norm(t):
+            out.append(t)
+    return json.dumps(out, ensure_ascii=False)
+
+
+def merge(acc, lines):
+    """Adds the lines not seen yet (compared ignoring spacing and case) to acc, keeping order. A line that is the longer, finished form of one
+    already kept (the answer was still being written) replaces it. Returns how many lines were new or longer."""
+    keys = [_norm(x) for x in acc]
+    new = 0
+    for ln in lines:
+        k = _norm(ln)
+        if not k or k in keys:
+            continue
+        grown = next((i for i, o in enumerate(keys) if len(o) >= 20 and k.startswith(o)), -1)
+        if grown >= 0:
+            acc[grown], keys[grown] = ln, k
+        elif any(len(k) >= 20 and o.startswith(k) for o in keys):
+            continue                                  # an older, shorter view of a line we already hold
+        else:
+            acc.append(ln); keys.append(k)
+        new += 1
+    return new
+
+
+def merge_json(acc_json, lines_json):
+    try:
+        acc, lines = json.loads(acc_json), json.loads(lines_json)
+    except Exception:
+        return json.dumps({"acc": [], "new": 0})
+    n = merge(acc, lines)
+    return json.dumps({"acc": acc, "new": n}, ensure_ascii=False)
+
+
+def finish(question, lines_json):
+    """-> JSON {ok, say, show}; a real answer is saved in Jerry's notes."""
+    try:
+        lines = json.loads(lines_json)
+    except Exception:
+        lines = []
+    lines = [x for x in lines if isinstance(x, str) and x.strip()]
+    if not lines or sum(len(x) for x in lines) < 25:
+        return json.dumps({"ok": False, "show": "", "say": "I couldn't read an answer from Google AI Mode."})
+    text = "\n\n".join(lines)
+    show = gemini.display(text)
+    say = gemini.clean(text)
+    try:
+        qa.remember(question, show, say)
+    except Exception:
+        pass
+    return json.dumps({"ok": True, "say": say, "show": show}, ensure_ascii=False)

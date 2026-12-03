@@ -26,16 +26,18 @@ object Brain {
     fun reset() { module("brain").callAttr("reset_all") }
 
     fun configure(auto: Boolean, name: String = "Sai", store: String = "", proMail: Boolean = true, human: Boolean = true,
-                  ai: Boolean = false, aiModel: String = "", aiSearch: Boolean = true) {
+                  ai: Boolean = false) {
         module("brain").callAttr("configure", JSONObject().put("auto", auto).put("confirm_screen", !auto).put("name", name)
-            .put("store", store).put("pro_mail", proMail).put("human", human).put("ai", ai).put("ai_model", aiModel).put("ai_search", aiSearch).toString())
+            .put("store", store).put("pro_mail", proMail).put("human", human).put("ai", ai).toString())
     }
 
-    // ---- Gemini (the web call is in Gemini.kt) and the echo filter
-    fun aiRequest(question: String, model: String): String = module("brain").callAttr("ai_request", question, model).toString()
-    fun aiResponse(raw: String, question: String): String = module("brain").callAttr("ai_response", raw, question).toString()
-    fun aiFull(raw: String, question: String): String = module("brain").callAttr("ai_full", raw, question).toString()
-    fun aiHttpError(code: Int, body: String): String = module("brain").callAttr("ai_http_error", code, body).toString()
+    // ---- Google AI Mode (the screen work is in GoogleAi.kt) and the echo filter
+    fun aiModeExtract(nodes: String, question: String, screenH: Int): String = try { module("brain").callAttr("aimode_extract", nodes, question, screenH).toString() } catch (_: Throwable) { "[]" }
+    fun aiModeMerge(acc: String, lines: String): String = try { module("brain").callAttr("aimode_merge", acc, lines).toString() } catch (_: Throwable) { "{\"acc\":[],\"new\":0}" }
+    fun aiModeFinish(question: String, lines: String): String = module("brain").callAttr("aimode_finish", question, lines).toString()
+    fun echoSaid(text: String) { try { module("brain").callAttr("echo_said", text) } catch (_: Throwable) {} }
+    fun echoStrip(heard: String): String = try { module("brain").callAttr("echo_strip", heard).toString() } catch (_: Throwable) { heard }
+
     // ---- GitHub push / build watch and the Claude app (web calls are in ghpush.py)
     fun ghPush(zip: String, repo: String, branch: String, token: String): String = module("brain").callAttr("gh_push", zip, repo, branch, token).toString()
     fun ghRun(repo: String, token: String, sha: String): String = module("brain").callAttr("gh_run", repo, token, sha).toString()
@@ -43,8 +45,6 @@ object Brain {
     fun ghUpdateJson(repo: String, branch: String, token: String): String = module("brain").callAttr("gh_update_json", repo, branch, token).toString()
     fun claudeLimitSeconds(nodes: String, secsOfDay: Int): Long = try { module("brain").callAttr("claude_limit_seconds", nodes, secsOfDay).toLong() } catch (_: Throwable) { 0L }
     fun claudeSendBounds(nodes: String): String = try { module("brain").callAttr("claude_send_bounds", nodes).toString() } catch (_: Throwable) { "" }
-    fun echoSaid(text: String) { try { module("brain").callAttr("echo_said", text) } catch (_: Throwable) {} }
-    fun echoStrip(heard: String): String = try { module("brain").callAttr("echo_strip", heard).toString() } catch (_: Throwable) { heard }
 
     /** Tell the brain which app is in front, whether media plays and the battery level (for rules). */
     fun setState(pkg: String, media: Boolean, battery: Int) {

@@ -110,6 +110,35 @@ class JerryAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Clicks a key in the on-screen keyboard's own window (its description or text contains one of [labels], ignoring case). */
+    fun clickIme(labels: List<String>): Boolean {
+        val ws = try { windows } catch (_: Exception) { null } ?: return false
+        for (w in ws) {
+            if (w.type != AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
+            val r = try { w.root } catch (_: Exception) { null } ?: continue
+            try {
+                val stack = ArrayDeque<AccessibilityNodeInfo>(); stack.add(r)
+                var guard = 0
+                while (stack.isNotEmpty() && guard++ < 600) {
+                    val n = stack.removeLast()
+                    val txt = ((n.contentDescription?.toString() ?: "") + " " + (n.text?.toString() ?: "")).lowercase()
+                    if (labels.any { txt.contains(it.lowercase()) }) {
+                        var c: AccessibilityNodeInfo? = n
+                        var hops = 0
+                        while (c != null && hops++ < 4) {
+                            if (c.isClickable && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                            c = c.parent
+                        }
+                        val b = Rect(); n.getBoundsInScreen(b)
+                        if (!b.isEmpty && tap(b.centerX().toFloat(), b.centerY().toFloat())) return true
+                    }
+                    for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+                }
+            } catch (_: Exception) {}
+        }
+        return false
+    }
+
     /** Where the on-screen keyboard is, if it is showing (taps there are never recorded). */
     fun imeRect(): Rect? {
         for (w in windows) {

@@ -119,6 +119,11 @@ object ChatWindow {
         }
     }
 
+    fun isOpen() = root != null
+
+    /** An answer has been shown in this panel, so a new question is a follow-up. */
+    fun hasAnswer() = (list?.childCount ?: 0) >= 2
+
     fun close() {
         ui.post {
             finishTyping()

@@ -268,14 +268,18 @@ class MainActivity : AppCompatActivity() {
         }
         ca.addView(rootBtn, matchWrap().apply { topMargin = dp(8) })
 
-        // Gemini: answers for open questions
-        val cg = card(col, "Gemini (answers open questions)")
-        cg.addView(text("Anything Jerry has no command for is asked to Gemini, and the answer is read out. Also say \"ask Gemini ...\". " +
-            "Get a free key at aistudio.google.com (your Google AI Pro plan does not cover the API). The key stays on this phone. " +
-            "Free-tier questions may be used by Google to improve its products, so Jerry never sends passwords, OTPs or card numbers.", 12f, color = C_SECONDARY)
+        // Google AI Mode: answers for open questions
+        val cg = card(col, "Google AI Mode (answers open questions)")
+        cg.addView(text("Anything Jerry has no command for is typed into AI Mode in the Google app. Jerry reads the whole answer from the screen, " +
+            "types it in a chat window while reading it out, and keeps it in his notes. Also say \"ask Google AI mode ...\". " +
+            "Needs the accessibility service and the Google app signed in. No API and no key. Jerry never asks about passwords, OTPs or card numbers.", 12f, color = C_SECONDARY)
             .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
-        switch(cg, "Use Gemini for questions", Prefs.AI_ON, true) { Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show() }
-        switch(cg, "Look things up on Google first (fresher answers)", Prefs.AI_SEARCH, true) { Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show() }
+        switch(cg, "Use Google AI Mode for questions", Prefs.AI_ON, true) { Toast.makeText(this, "Applies the next time Jerry starts.", Toast.LENGTH_SHORT).show() }
+        switch(cg, "Hear me with the Gboard mic (experimental)", Prefs.GBOARD_MIC, false) {
+            Toast.makeText(this, "Needs Gboard as your keyboard. If its mic key isn't found Jerry falls back to the normal ears.", Toast.LENGTH_LONG).show()
+        }
+
+        // GitHub + Claude loop
         fun box(hint: String, key: String, secret: Boolean) = EditText(this).apply {
             this.hint = hint
             setText(Prefs.str(this@MainActivity, key, ""))
@@ -287,22 +291,6 @@ class MainActivity : AppCompatActivity() {
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             })
         }
-        cg.addView(box("Paste your Gemini API key", Prefs.AI_KEY, true), matchWrap())
-        cg.addView(box("Model (blank = gemini-2.5-flash)", Prefs.AI_MODEL, false), matchWrap())
-        val testBtn = text("Test Gemini", 13f, color = C_PRIMARY).apply {
-            gravity = Gravity.CENTER; setBackgroundResource(R.drawable.bg_button); setPadding(dp(12), dp(6), dp(12), dp(6))
-        }
-        testBtn.setOnClickListener {
-            if (Prefs.str(this, Prefs.AI_KEY, "").isBlank()) { Toast.makeText(this, "Paste the key first.", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-            testBtn.text = "Asking..."
-            Thread {
-                val ans = Gemini.ask(this, "Say hello in one short sentence.", Gemini.model(this))
-                runOnUiThread { testBtn.text = "Test Gemini"; AlertDialog.Builder(this).setMessage(ans).setPositiveButton("OK", null).show() }
-            }.also { it.isDaemon = true }.start()
-        }
-        cg.addView(testBtn, matchWrap())
-
-        // GitHub + Claude loop
         val cgh = card(col, "Claude and GitHub (build and update loop)")
         cgh.addView(text("Say \"type in Claude ...\" to write in the Claude app. Say \"push the zip to GitHub\" (or \"update Jerry from Claude\") and Jerry uploads the newest zip " +
             "from Downloads, watches the build, then updates itself. If the build fails he sends the error to Claude. If Claude's limit is reached he types continue when it is back. " +

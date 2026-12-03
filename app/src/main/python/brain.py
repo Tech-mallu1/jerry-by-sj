@@ -28,6 +28,7 @@ import shop
 import gemini
 import echo
 import claude
+import aimode
 import qa
 import ghpush
 import ops
@@ -1382,23 +1383,22 @@ def handle(text):
 
 
 def _ask_ai(question, lang, fresh=False):
-    """The question goes to Gemini (Gemini.kt makes the call); anything secret-looking stays on the phone.
-    A question already answered in the saved notes is answered from them (fresh=True asks Gemini again)."""
-    if not fresh and not gemini.is_private(question):
+    """The question is asked to Google's AI Mode in the Google app (GoogleAi.kt does it on screen); anything secret-looking stays on the phone.
+    A question already answered in the saved notes is answered from them (fresh=True asks again)."""
+    if gemini.is_private(question):
+        return _out("say", _txt(lang, "That looks private, so I won't ask Google about it.",
+                                "അത് സ്വകാര്യമായി തോന്നുന്നു, അതിനാൽ ഗൂഗിളിനോട് ചോദിക്കുന്നില്ല."), lang)
+    if not _cfg.get("ai"):
+        return _out("say", _txt(lang, "Google AI Mode is switched off. Turn it on in Jerry's settings.",
+                                "ഗൂഗിൾ AI മോഡ് ഓഫാണ്. ക്രമീകരണത്തിൽ ഓണാക്കൂ."), lang)
+    if not fresh:
         hit = qa.find(question)
         if hit:
             act = {"kind": "chat_show", "question": question, "show": hit["a"], "speak": "From my notes. " + hit.get("s", ""),
                    "fail_say": "I couldn't show that."}
             return _simple_action(act, " ", lang, fail="I couldn't show that.")
-    if not _cfg.get("ai"):
-        return _out("say", _txt(lang, "Gemini isn't set up. Add your key in Jerry's settings.",
-                                "ജെമിനി സജ്ജമാക്കിയിട്ടില്ല. ക്രമീകരണത്തിൽ കീ ചേർക്കൂ."), lang)
-    if gemini.is_private(question):
-        return _out("say", _txt(lang, "That looks private, so I won't send it to Gemini.",
-                                "അത് സ്വകാര്യമായി തോന്നുന്നു, അതിനാൽ ജെമിനിക്ക് അയക്കുന്നില്ല."), lang)
-    act = {"kind": "ask_ai", "question": question, "model": _cfg.get("ai_model") or gemini.DEFAULT_MODEL,
-           "fail_say": "I couldn't reach Gemini."}
-    return _simple_action(act, _txt(lang, "One moment.", "ഒരു നിമിഷം."), lang, fail="I couldn't reach Gemini.")
+    act = {"kind": "ai_mode", "question": question, "fail_say": "I couldn't ask Google AI Mode."}
+    return _simple_action(act, _txt(lang, "Asking Google AI Mode.", "ഗൂഗിൾ AI മോഡിനോട് ചോദിക്കുന്നു."), lang, fail="I couldn't ask Google AI Mode.")
 
 
 def _route(raw, t, lang):
@@ -2453,22 +2453,17 @@ def describe_screen(nodes, app_label, lang):
     return _out("say", s.strip(), lang)
 
 
-# ---- Gemini bridge (called from Gemini.kt) and the echo filter (called from JerryService.kt)
-def ai_request(question, model=""):
-    return gemini.request_json(question, model or _cfg.get("ai_model") or gemini.DEFAULT_MODEL,
-                               search=bool(_cfg.get("ai_search", True)), context=qa.context(question))
+# ---- Google AI Mode bridge (called from GoogleAi.kt) and the echo filter (called from JerryService.kt)
+def aimode_extract(nodes_json, question="", screen_h=0):
+    return aimode.extract(nodes_json, question, screen_h)
 
 
-def ai_response(raw, question=""):
-    return gemini.parse_response(raw, question)
+def aimode_merge(acc_json, lines_json):
+    return aimode.merge_json(acc_json, lines_json)
 
 
-def ai_full(raw, question=""):
-    return gemini.parse_full(raw, question, remember=qa.remember)
-
-
-def ai_http_error(code, body=""):
-    return gemini.http_error_text(int(code), body)
+def aimode_finish(question, lines_json):
+    return aimode.finish(question, lines_json)
 
 
 def echo_said(text):
