@@ -105,9 +105,21 @@ def last_say(n=5):
     return "Your latest questions were: " + "; ".join(e["q"] for e in items) + "."
 
 
+def list_json(limit=40):
+    import json
+    items = sorted(_store().values(), key=lambda e: -e.get("t", 0))[:limit]
+    return json.dumps([{"q": e.get("q", ""), "a": e.get("a", ""), "t": e.get("t", 0)} for e in items], ensure_ascii=False)
+
+
+_HISTORY = re.compile(r"(?i)^\s*(?:open|show|see|view|list)\s+(?:my\s+|the\s+)?(?:chat\s+)?(?:history|chats|saved\s+chats|old\s+chats|past\s+chats)\s*$|"
+                      r"^\s*(?:continue|resume)\s+(?:an?\s+)?(?:old|previous|earlier|saved|last)\s+(?:chat|conversation)\s*$")
+
+
 def parse(raw):
     """-> {'say', 'action'} / {'say'} for the chat window commands, or None."""
     s = re.sub(r"(?i)^(?:hey |ok |okay )?jerry[ ,]+", "", (raw or "").strip())
+    if _HISTORY.match(s):
+        return {"say": " ", "action": {"kind": "chat_history", "fail_say": "I couldn't open the history."}}
     if _NEW.match(s):
         return {"say": " ", "action": {"kind": "chat_close", "clear": True, "fail_say": "Okay."}, "reset": True}
     if _CLOSE.match(s):

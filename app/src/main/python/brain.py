@@ -1398,7 +1398,7 @@ def _ask_ai(question, lang, fresh=False):
                    "fail_say": "I couldn't show that."}
             return _simple_action(act, " ", lang, fail="I couldn't show that.")
     act = {"kind": "ai_mode", "question": question, "fail_say": "I couldn't ask Google AI Mode."}
-    return _simple_action(act, _txt(lang, "Asking Google AI Mode.", "ഗൂഗിൾ AI മോഡിനോട് ചോദിക്കുന്നു."), lang, fail="I couldn't ask Google AI Mode.")
+    return _simple_action(act, " ", lang, fail="I couldn't ask Google AI Mode.")          # silent: the chat window shows it is working
 
 
 def _route(raw, t, lang):
@@ -2460,6 +2460,14 @@ def aimode_extract(nodes_json, question="", screen_h=0):
 
 def aimode_merge(acc_json, lines_json):
     return aimode.merge_json(acc_json, lines_json)
+
+
+def aimode_prompt(question, turns_json="[]"):
+    return aimode.build_prompt(question, turns_json)
+
+
+def qa_list(limit=40):
+    return qa.list_json(int(limit))
 
 
 def aimode_finish(question, lines_json):

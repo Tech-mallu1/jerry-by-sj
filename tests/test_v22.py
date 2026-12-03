@@ -93,3 +93,29 @@ def test_extract_ignores_older_answer_above_the_question():
     nodes = [N("Old answer paragraph from the first question here.", 300), N("what is nmap", 520),
              N("Nmap is a network scanner used to find open ports.", 640)]
     assert json.loads(aimode.extract(json.dumps(nodes), "what is nmap", 1280)) == ["Nmap is a network scanner used to find open ports."]
+
+
+def test_silent_start():
+    r = json.loads(brain.handle("who is the president of usa"))
+    assert r["action"]["kind"] == "ai_mode" and not r["say"].strip()
+
+
+def test_build_prompt_and_bubble_tolerance():
+    assert aimode.build_prompt("and his age", "[]") == "and his age"
+    p = aimode.build_prompt("and his age", json.dumps([["who is the president", "Donald Trump is the president."]]))
+    assert "Earlier I asked" in p and "Donald Trump" in p and p.endswith("and his age")
+    nodes = [N(p[:70], 300), N("He is 79 years old as of 2026, according to public records.", 520)]
+    assert json.loads(aimode.extract(json.dumps(nodes), p, 1280)) == ["He is 79 years old as of 2026, according to public records."]
+
+
+def test_chrome_chrome_ignored():
+    nodes = [N("google.com/search?udm=50&q=x", 160), N("Sign in", 200), N("Nmap is a network scanner used to find open ports.", 640)]
+    assert json.loads(aimode.extract(json.dumps(nodes), "what is nmap", 1280)) == ["Nmap is a network scanner used to find open ports."]
+
+
+def test_history_list_and_command():
+    qa.remember("what is nmap", "A1", "s1", now=2000); qa.remember("what is xss", "A2", "s2", now=3000)
+    items = json.loads(qa.list_json())
+    assert [i["q"] for i in items] == ["what is xss", "what is nmap"] and items[0]["a"] == "A2"
+    assert json.loads(brain.handle("open history"))["action"]["kind"] == "chat_history"
+    assert qa.parse("show my chats")["action"]["kind"] == "chat_history"

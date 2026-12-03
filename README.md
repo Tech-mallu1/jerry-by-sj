@@ -304,3 +304,14 @@ After each successful build on `main`, the workflow writes `update.json` (versio
   It does not work together with "Hey Jerry" while a dictation is open, nor with talking over Jerry. The normal ears already use Google's recogniser,
   so try it and tell me if it hears you better.
 
+
+## v1.19.0 - Quiet, in the background, with history
+- **Silent start.** Jerry no longer says "Asking Google AI Mode". The chat panel shows your question; he speaks when the answer is ready.
+- **Fixed (from your video):** the question opened in **Chrome**, not the Google app, and Jerry gave up even though the answer was on screen. Any page that shows "AI Mode"
+  now works (Google app first, then Chrome). Chrome's address bar and "Sign in" are ignored when reading.
+- **Background.** Before opening the page Jerry takes a picture of your screen and lays it over everything (touches pass through), with the chat panel above it. You keep seeing
+  your own screen; behind it Chrome loads AI Mode, Jerry reads and scrolls the answer, then your previous app (or the home screen) is brought back and the picture is removed.
+  Needs Android 11+ for the screen picture (otherwise a dark cover is used). Chrome keeps a tab per question; close them now and then.
+- **History.** The panel has a "History" button (or say "open history"): saved questions, newest first. Tap one and its question and answer come back in the panel.
+  The next question carries on from it: Jerry sends the last two answers from the panel to AI Mode as context ("Earlier I asked ... the answer was ... Now answer my follow-up ..."),
+  because every question is a fresh page in the background. Answers can be a little less connected than in one unbroken AI Mode chat.

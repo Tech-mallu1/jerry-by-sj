@@ -142,9 +142,10 @@ object Actions {
                 }
                 "ai_mode" -> {
                     val q = a.optString("question")
+                    val prompt = Brain.aiModePrompt(q, ChatWindow.turnsJson())        // carries the earlier chat as context
                     ChatWindow.question(ctx, q)
                     Thread {
-                        val (show, say) = GoogleAi.ask(ctx, q)
+                        val (show, say) = GoogleAi.ask(ctx, q, prompt)
                         note = say; noteLang = if (Regex("[\\u0D00-\\u0D7F]").containsMatchIn(say)) "ml" else "en"
                         ui.post { ChatWindow.answer(ctx, if (show.isNotEmpty()) show else say); done(show.isNotEmpty()) }
                     }.also { it.isDaemon = true }.start()
@@ -155,6 +156,7 @@ object Actions {
                     done(true)
                 }
                 "chat_close" -> { ChatWindow.close(); done(true) }
+                "chat_history" -> { ChatWindow.history(ctx); done(true) }
                 "mark" -> a11y(done) { svc ->
                     when (a.optString("op")) {
                         "start" -> MarkOverlay.start(svc)

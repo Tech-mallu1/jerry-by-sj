@@ -860,6 +860,26 @@ class JerryAccessibilityService : AccessibilityService() {
         main.postDelayed(step, 1400)
     }
 
+    /** A copy of the screen as it is now (Android 11+), or null. Used for the see-through curtain while Jerry works in the background. */
+    fun screenshot(cb: (Bitmap?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) { cb(null); return }
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, ContextCompat.getMainExecutor(this),
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(r: AccessibilityService.ScreenshotResult) {
+                        var out: Bitmap? = null
+                        try {
+                            val hw = Bitmap.wrapHardwareBuffer(r.hardwareBuffer, r.colorSpace)
+                            out = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                            try { r.hardwareBuffer.close() } catch (_: Exception) {}
+                        } catch (_: Exception) {}
+                        cb(out)
+                    }
+                    override fun onFailure(errorCode: Int) { cb(null) }
+                })
+        } catch (_: Exception) { cb(null) }
+    }
+
     // ------------------------------------------------------------ colours
     /** Takes a screenshot (Android 11+) and returns {"grid":[[r,g,b]..],"center":[r,g,b]} or null. */
     fun sampleColors(cb: (String?) -> Unit) {

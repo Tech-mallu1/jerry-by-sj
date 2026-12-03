@@ -16,19 +16,28 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONArray
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * A floating chat panel over any app. Your question appears as a bubble, the answer is typed out letter by letter while Jerry reads it,
- * and the next question continues in the same panel. It hides itself after a quiet while, or when you say "close chat" or tap the cross.
+ * and the next question continues in the same panel. "History" lists the saved chats; tapping one brings it back so you can carry on.
+ * It hides itself after a quiet while, or when you say "close chat" or tap the cross.
  * (Every question and answer is also saved in Jerry's notes by the brain.)
  */
 object ChatWindow {
     private val ui = Handler(Looper.getMainLooper())
     private var wm: WindowManager? = null
     private var root: LinearLayout? = null
+    private var params: WindowManager.LayoutParams? = null
     private var list: LinearLayout? = null
     private var scroll: ScrollView? = null
     private var typing: Runnable? = null
+    private var pendingFull: Pair<TextView, String>? = null
+    private var lastQ = ""
+    private val turns = ArrayList<Pair<String, String>>()       // what was said in this panel, for follow-up context
     private const val IDLE_MS = 150_000L
     private val hideLater = Runnable { close() }
 
@@ -41,14 +50,18 @@ object ChatWindow {
         val m = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val panel = LinearLayout(app).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(Color.parseColor("#EE15181F")); cornerRadius = dp(app, 18).toFloat(); setStroke(dp(app, 1), Color.parseColor("#44FFFFFF")) }
+            background = GradientDrawable().apply { setColor(Color.parseColor("#F015181F")); cornerRadius = dp(app, 18).toFloat(); setStroke(dp(app, 1), Color.parseColor("#44FFFFFF")) }
             setPadding(dp(app, 12), dp(app, 8), dp(app, 12), dp(app, 10))
         }
         val bar = LinearLayout(app).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         bar.addView(TextView(app).apply { text = "Jerry"; setTextColor(Color.WHITE); textSize = 14f; typeface = Typeface.DEFAULT_BOLD },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bar.addView(TextView(app).apply {
-            text = "✕"; setTextColor(Color.WHITE); textSize = 18f; setPadding(dp(app, 14), dp(app, 4), dp(app, 4), dp(app, 4))
+            text = "History"; setTextColor(Color.parseColor("#9DB7FF")); textSize = 13f; setPadding(dp(app, 10), dp(app, 6), dp(app, 10), dp(app, 6))
+            setOnClickListener { history(app) }
+        })
+        bar.addView(TextView(app).apply {
+            text = "✕"; setTextColor(Color.WHITE); textSize = 18f; setPadding(dp(app, 12), dp(app, 4), dp(app, 4), dp(app, 4))
             setOnClickListener { close() }
         })
         panel.addView(bar)
@@ -62,7 +75,7 @@ object ChatWindow {
             gravity = Gravity.BOTTOM; x = 0; y = dp(app, 12)
             horizontalMargin = 0.03f
         }
-        return try { m.addView(panel, lp); wm = m; root = panel; list = l; scroll = sv; true } catch (_: Throwable) { false }
+        return try { m.addView(panel, lp); wm = m; root = panel; params = lp; list = l; scroll = sv; true } catch (_: Throwable) { false }
     }
 
     private fun bubble(ctx: Context, text: String, mine: Boolean): TextView {
@@ -82,27 +95,27 @@ object ChatWindow {
     private fun toBottom() { scroll?.post { scroll?.fullScroll(View.FOCUS_DOWN) } }
     private fun touch() { ui.removeCallbacks(hideLater); ui.postDelayed(hideLater, IDLE_MS) }
 
-    /** Your question, shown at once. */
-    fun question(ctx: Context, q: String) {
-        ui.post {
-            if (!ensure(ctx)) return@post
-            finishTyping()
-            bubble(ctx, q, true); toBottom(); touch()
-        }
-    }
-
-    private var pendingFull: Pair<TextView, String>? = null
-
     private fun finishTyping() {
         typing?.let { ui.removeCallbacks(it) }; typing = null
         pendingFull?.let { (tv, full) -> tv.text = full }; pendingFull = null
     }
 
-    /** The answer, typed out. About 45 letters a second, so it keeps ahead of the voice and can be read as it appears. */
+    /** Your question, shown at once. */
+    fun question(ctx: Context, q: String) {
+        ui.post {
+            if (!ensure(ctx)) return@post
+            finishTyping()
+            lastQ = q
+            bubble(ctx, q, true); toBottom(); touch()
+        }
+    }
+
+    /** The answer, typed out. About 50 letters a second, so it keeps ahead of the voice and can be read as it appears. */
     fun answer(ctx: Context, text: String) {
         ui.post {
             if (!ensure(ctx)) return@post
             finishTyping()
+            if (lastQ.isNotEmpty()) { turns.add(Pair(lastQ, text)); while (turns.size > 6) turns.removeAt(0) }
             val tv = bubble(ctx, "", false)
             pendingFull = Pair(tv, text)
             var i = 0
@@ -119,17 +132,66 @@ object ChatWindow {
         }
     }
 
+    /** What was said in this panel so far, as [[question, answer], ...] for the brain to build follow-up context. */
+    fun turnsJson(): String {
+        val a = JSONArray()
+        synchronized(turns) { for ((q, t) in turns) a.put(JSONArray().put(q).put(t)) }
+        return a.toString()
+    }
+
+    /** The list of saved chats. */
+    fun history(ctx: Context) {
+        ui.post {
+            if (!ensure(ctx)) return@post
+            finishTyping()
+            list?.removeAllViews()
+            val items = try { JSONArray(Brain.qaList()) } catch (_: Throwable) { JSONArray() }
+            val head = bubble(ctx, if (items.length() == 0) "No saved chats yet." else "Saved chats. Tap one to carry on from it.", false)
+            head.setTextIsSelectable(false)
+            val fmt = SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
+            for (i in 0 until items.length()) {
+                val o = items.getJSONObject(i)
+                val q = o.optString("q"); val a = o.optString("a")
+                val row = bubble(ctx, q + "\n" + fmt.format(Date(o.optLong("t") * 1000)), true)
+                row.setTextIsSelectable(false)
+                row.setOnClickListener { load(ctx, q, a) }
+            }
+            scroll?.post { scroll?.fullScroll(View.FOCUS_UP) }
+            touch()
+        }
+    }
+
+    /** Brings an old chat back into the panel; the next question continues from it. */
+    fun load(ctx: Context, q: String, a: String) {
+        ui.post {
+            if (!ensure(ctx)) return@post
+            finishTyping()
+            list?.removeAllViews()
+            turns.clear(); turns.add(Pair(q, a)); lastQ = ""
+            bubble(ctx, q, true); bubble(ctx, a, false)
+            toBottom(); touch()
+        }
+    }
+
     fun isOpen() = root != null
 
-    /** An answer has been shown in this panel, so a new question is a follow-up. */
-    fun hasAnswer() = (list?.childCount ?: 0) >= 2
+    fun setVisible(v: Boolean) { ui.post { root?.visibility = if (v) View.VISIBLE else View.INVISIBLE } }
 
-    fun close() {
+    /** Puts the panel above any overlay added after it (the curtain). */
+    fun raise() {
+        ui.post {
+            val r = root ?: return@post; val lp = params ?: return@post
+            try { wm?.removeView(r); wm?.addView(r, lp) } catch (_: Throwable) {}
+        }
+    }
+
+    fun close(clear: Boolean = true) {
         ui.post {
             finishTyping()
             ui.removeCallbacks(hideLater)
             root?.let { try { wm?.removeView(it) } catch (_: Throwable) {} }
-            root = null; list = null; scroll = null
+            root = null; list = null; scroll = null; params = null
+            if (clear) { turns.clear(); lastQ = "" }
         }
     }
 }

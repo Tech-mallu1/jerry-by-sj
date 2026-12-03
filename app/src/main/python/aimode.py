@@ -10,16 +10,39 @@ import qa
 
 TOP = 0.165        # fraction of the screen height: above this are the tab row and header
 BOTTOM = 0.835     # below this are the Ask anything bar and the navigation tabs
-_NOISE = {"ai mode", "all", "shopping", "images", "videos", "short videos", "news", "maps", "more", "ask anything", "search", "home",
+_NOISE = {"sign in", "sign in to google", "ai mode", "all", "shopping", "images", "videos", "short videos", "news", "maps", "more", "ask anything", "search", "home",
           "notifications", "activity", "thinking", "searching", "show all", "show more", "copy", "share", "good response", "bad response",
           "sources", "listen", "feedback", "related", "dive deeper", "send", "submit", "microphone", "voice search", "add", "new chat", "history"}
 _NOISE_RX = re.compile(r"(?i)^(ai responses? may include mistakes.*|learn more|\d+ sites?|\+\d+|"
                        r"(?:reddit|youtube|quora|wikipedia|amazon|flipkart|croma|medium|github|x|facebook|instagram)\b.{0,30}(?:\+\d+)?)$")
+_URLBAR = re.compile(r"(?i)^(?:https?://)?(?:www\.)?google\.[a-z.]+/search.*$")
 _CHIP = re.compile(r"^.{2,40}\s·\s.{0,40}$")
 
 
 def _norm(s):
     return re.sub(r"\s+", " ", (s or "").strip().lower())
+
+
+def _is_bubble(low, q):
+    """The question's own bubble on the page (a long follow-up prompt may be shown cut short)."""
+    if not q or not low:
+        return False
+    if low == q or (low.startswith(q) and len(low) <= len(q) + 3):
+        return True
+    return len(q) >= 40 and len(low) >= 30 and low.startswith(q[:40])
+
+
+def build_prompt(question, turns_json="[]"):
+    """What to type into AI Mode. After earlier turns in the same chat window (or a reopened saved chat) the last answers are sent as
+    context, because every question opens a fresh AI Mode page in the background."""
+    try:
+        turns = [t for t in json.loads(turns_json) if isinstance(t, list) and len(t) == 2][-2:]
+    except Exception:
+        turns = []
+    if not turns:
+        return question
+    ctx = " ".join('Earlier I asked: "%s" and the answer was: "%s".' % (q.strip()[:200], re.sub(r"\s+", " ", a).strip()[:350]) for q, a in turns)
+    return "%s Now answer my follow-up question: %s" % (ctx, question)
 
 
 def extract(nodes_json, question="", screen_h=0):
@@ -34,7 +57,7 @@ def extract(nodes_json, question="", screen_h=0):
     if q:
         for n in nodes:
             b = n.get("b"); low = _norm((n.get("t") or n.get("d") or ""))
-            if b and not n.get("e") and low and (low == q or (low.startswith(q) and len(low) <= len(q) + 3)):
+            if b and not n.get("e") and low and _is_bubble(low, q):
                 qy = max(qy, b[1])
     rows = []
     for n in nodes:
@@ -48,7 +71,7 @@ def extract(nodes_json, question="", screen_h=0):
         if cy < TOP * h or cy > BOTTOM * h:
             continue
         low = _norm(t)
-        if low in _NOISE or _NOISE_RX.match(t) or _CHIP.match(t) or low == q or (q and low.startswith(q) and len(low) <= len(q) + 3):
+        if low in _NOISE or _NOISE_RX.match(t) or _CHIP.match(t) or _URLBAR.match(t) or _is_bubble(low, q) or low == q:
             continue
         if len(low) < 2:
             continue
