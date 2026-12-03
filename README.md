@@ -351,3 +351,7 @@ Tests: 238 pass (`tests/test_v23.py`). Delete the old `Gemini.kt` if it is still
 ## v1.21.1
 - Fixed: the second (follow-up) question in the chat window started with the first answer. The context sent to AI Mode was being read back as part of the new answer; it is now cut away (test added).
 - Long-press / assistant gesture: if Jerry was already running but quiet or stuck, the gesture did nothing. Now it always stops any speech and starts listening; a stopped Jerry is started fresh.
+
+## v1.22.0 - short answers and a voice lock
+- **One-word answers.** Who / whom / when / where / which / how many / how old / name-of / capital-of questions now get just the answer ("Donald Trump"); the prompt tells AI Mode to reply in one to five words and only the first line is kept. Explain, how, what, why, difference and similar questions keep full descriptions. (`aimode.style`, tests in `test_v23.py`.)
+- **Voice lock.** Say "learn my voice" and speak three different sentences (or use Settings > Voice lock). Then say "only listen to my voice"; "listen to everyone" turns it off, "forget my voice" deletes it. Jerry compares each sentence's voice print (Vosk speaker model `vosk-model-spk-0.4`, about 13 MB, downloaded once; also needs the Hey Jerry model) with yours and ignores other voices. Strict / Normal / Loose matching in Settings. Sentences with no recorded sound to check are let through. The wake word itself still reacts to anyone, only commands are filtered. Everything is on the phone.

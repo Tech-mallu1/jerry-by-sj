@@ -207,3 +207,29 @@ def test_followup_prompt_is_not_part_of_the_answer():
                       "JD Vance is the Vice President of the United States.", "AI responses may include mistakes."])
     r = json.loads(aimode.page_lines(json.dumps({"t": page}), prompt))
     assert r["lines"] == ["JD Vance is the Vice President of the United States."], r
+
+
+def test_answer_style_short_vs_full():
+    import aimode
+    for q in ["who is the president of usa", "who won the world cup in 2022", "when did india get independence", "what is the capital of france",
+              "how many moons does mars have", "name of the prime minister of india", "and who is his wife"]:
+        assert aimode.style(q) == "short", q
+    for q in ["how do i use burp suite", "what is a firewall", "explain how dns works", "why is the sky blue", "who invented the telephone and explain how it works",
+              "what is the difference between tcp and udp"]:
+        assert aimode.style(q) == "full", q
+    assert aimode.build_prompt("who is the president of usa").endswith(aimode.SHORT_RULE)
+    assert aimode.SHORT_RULE not in aimode.build_prompt("how do i use burp suite")
+    r = json.loads(aimode.finish("who is the president of usa", json.dumps(["Donald Trump.", "He took office in January 2025 and is the 47th president."])))
+    assert r["ok"] and r["say"].strip(". ") == "Donald Trump" and "January" not in r["show"]
+    r = json.loads(aimode.finish("how do i use burp suite", json.dumps(["Burp Suite is a proxy based web testing tool used to intercept requests."])))
+    assert r["ok"] and "intercept" in r["say"]
+
+
+def test_voice_lock_commands():
+    assert H("learn my voice")["action"]["kind"] == "voice_learn"
+    assert H("only listen to my voice")["action"]["kind"] == "voice_lock_on"
+    assert H("listen to everyone")["action"]["kind"] == "voice_lock_off"
+    assert H("forget my voice")["action"]["kind"] == "voice_forget"
+    assert "another sentence" in H("voice sample taken 1 of 3")["say"]
+    assert "Done" in H("voice sample taken 3 of 3")["say"]
+    assert "too short" in H("voice sample too short")["say"]
