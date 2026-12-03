@@ -326,3 +326,28 @@ After each successful build on `main`, the workflow writes `update.json` (versio
 - **Animations:** the panel slides and fades in/out, each bubble fades up, a "Thinking..." bubble with moving dots shows while waiting and turns into the answer,
   and the typing is smooth (33 ms steps, faster for long answers) with one scroll per step.
 - Not verified on a phone: Google's page layout for AI Mode in a WebView. If Jerry always falls back to the screen way, send me a screenshot of what "Ask in Jerry's browser" shows.
+
+## v1.21.0 - mic released after use, dictionaries and books, Gmail address scan
+
+**Mic and "Google speech synthesis"**
+- The speech engine now shuts down 20 seconds after Jerry last spoke (and when the service stops); it restarts by itself when needed.
+- The speech recogniser is released while the mic is held off (media playing / per-app rules). New setting "Sleep after silence" (30 s, 1, 2, 5 min; default 1 min) ends the session, which frees the mic.
+- The "Hey Jerry" wake word listens all the time by design (that is what the mic icon is). Turn it off, or set it to charging only, if you don't want that.
+
+**Library** (`library.py`, one file `library.db` on the phone)
+- Say: `download English dictionary`, `download Hindi dictionary`, `download Python book`, `download Kotlin book`, `download all dictionaries`; or use the buttons in Settings > Library.
+- Sources (free only): Wordset English dictionary (falls back to Webster's 1913), FreeDict English-Hindi (small and rough; also works Hindi to English), Python 3.12 docs (plain text), Kotlin docs (JetBrains, Apache 2.0). Everything downloads on the phone at run time; links are discovered from the sites themselves.
+- Say: `meaning of serendipity`, `dog in Hindi`, `what does नमस्ते mean`, `search my books for coroutines`, `library status`, `add a book`, `remove book <name>`.
+- Questions that your books clearly answer are answered from them first ("From my books ...") before Google AI Mode; works even with AI Mode off.
+- Add your own txt / md / html / epub / zip files (Settings > Library > Add my own book, or say `add a book`). PDF is not read directly. Please add only books you may legally keep.
+
+**Gmail address scan** (`gmailscan.py`)
+- Settings > Gmail address scan: your Gmail address and a Google *app password* (2-step verification on, IMAP on). Stored only on the phone.
+- Reads headers only (From/To/Cc/Bcc/Reply-To), changes nothing in the mailbox, resumes where it stopped, only reads new mail on later scans.
+- Say: `scan my Gmail`, `how many email addresses`, `email address of Ravi`, `list email addresses`.
+
+Tests: 238 pass (`tests/test_v23.py`). Delete the old `Gemini.kt` if it is still in your repository.
+
+## v1.21.1
+- Fixed: the second (follow-up) question in the chat window started with the first answer. The context sent to AI Mode was being read back as part of the new answer; it is now cut away (test added).
+- Long-press / assistant gesture: if Jerry was already running but quiet or stuck, the gesture did nothing. Now it always stops any speech and starts listening; a stopped Jerry is started fresh.
