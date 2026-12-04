@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Jerry</string>
-    <string name="a11y_description">Lets Jerry read the screen and tap, scroll and type when you ask it to by voice. Jerry always asks you to confirm before it acts.</string>
-    <string name="notif_channel_session">Jerry listening</string>
-    <string name="notif_title">Jerry is listening</string>
-    <string name="notif_text">Tap the orb or say "stop listening" to end.</string>
-    <string name="notif_stop">Stop</string>
-</resources>
