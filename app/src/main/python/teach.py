@@ -373,7 +373,7 @@ def marks():
     for label, lst in _D["items"].items():
         for smp in lst:
             if smp.get("mark"):
-                out.append({"label": label, "pkg": smp["pkg"], "x": smp["x"], "y": smp["y"]})
+                out.append({"label": label, "pkg": smp["pkg"], "x": smp["x"], "y": smp["y"], "sw": smp.get("sw", 0), "sh": smp.get("sh", 0)})
     return out
 
 
@@ -438,7 +438,7 @@ def override_target(raw):
     """With 'mark commands first' on: an utterance that is (or clicks) a taught name wins over every other command."""
     if not override_on() or not _D["items"]:
         return ""
-    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
+    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^((?:hey|ok|okay|eda|edi) )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
     low = re.sub(r"\s+", " ", low).strip()
     m = _VERB.match(low)
     if not m:
@@ -449,13 +449,13 @@ def override_target(raw):
 
 def resolve_alias(raw):
     """A phrase taught with 'when I say X click Y' -> the label to click, or ''."""
-    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
+    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^((?:hey|ok|okay|eda|edi) )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
     return _D["aliases"].get(re.sub(r"\s+", " ", low).strip(), "")
 
 
 def parse(raw, t):
     """Voice commands for teach mode -> {'say': ..., 'action': {...}?} or None."""
-    s = re.sub(r"(?i)^(hey |ok |okay )?(jerry)\b[ ,]*", "", (raw or "").strip()).strip()
+    s = re.sub(r"(?i)^((?:hey|ok|okay|eda|edi) )?(jerry)\b[ ,]*", "", (raw or "").strip()).strip()
     low = re.sub(r"[.!?]+$", "", s.lower()).strip()
     if not low:
         return None

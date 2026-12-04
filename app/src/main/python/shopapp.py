@@ -80,13 +80,13 @@ def _parse_price(low):
 
 def dump_parse(raw):
     """'dump screen' -> True: copy what Jerry sees on the screen so it can be pasted to the developer."""
-    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower()).strip()
+    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^((?:hey|ok|okay|eda|edi) )?jerry\b[ ,]*", "", (raw or "").strip()).lower()).strip()
     return bool(re.fullmatch(r"(?:please )?(?:dump|copy|save|export)\s+(?:the\s+)?screen(?:\s+(?:details|info|nodes|data|dump))?|screen dump", low))
 
 
 def parse(raw, t):
     """'checkout realme p4x 5g in flipkart' -> {'say', 'action'} or None."""
-    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
+    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^((?:hey|ok|okay|eda|edi) )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
     low = re.sub(r"\s+", " ", low).strip()
     if _PRICE_WORDS.search(low):
         return _parse_price(low)
@@ -277,7 +277,7 @@ def choose(raw):
     p = _P["pending"]
     if not p:
         return None
-    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^(hey |ok |okay )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
+    low = re.sub(r"[.!?,]+", " ", re.sub(r"(?i)^((?:hey|ok|okay|eda|edi) )?jerry\b[ ,]*", "", (raw or "").strip()).lower())
     low = re.sub(r"\s+", " ", low).strip()
     if re.match(r"^(?:cancel|stop|never mind|forget it|no thanks)\b", low):
         reset()

@@ -27,7 +27,7 @@ def _step(op, **kw):
 
 def person_name(t):
     low = re.sub(r"[.!?,]+", " ", (t or "").lower()).strip()
-    low = re.sub(r"^(?:hey |ok |okay )?jerry\b[ ,]*", "", low).strip()
+    low = re.sub(r"^(?:(?:hey|ok|okay|eda|edi) )?jerry\b[ ,]*", "", low).strip()
     low = re.sub(r"\s+", " ", low)
     for rx in _PATS:
         m = rx.search(low)

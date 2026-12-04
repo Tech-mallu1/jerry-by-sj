@@ -29,7 +29,7 @@ import java.net.URL
 import java.util.zip.ZipInputStream
 
 /**
- * "Hey Jerry": a small offline speech model (Vosk) listens for just that phrase while Jerry is not already listening.
+ * "Jerry" / "eda Jerry": a small offline speech model (Vosk) listens for just that phrase while Jerry is not already listening.
  * Nothing leaves the phone while it waits. The model (about 40 MB) is downloaded once, when you switch the wake word on.
  */
 object WakeWord {
@@ -64,7 +64,7 @@ object WakeWord {
                         val n = ins.read(buf); if (n < 0) break
                         out.write(buf, 0, n); got += n
                         val pct = (got * 100 / total).toInt() / 10 * 10
-                        if (pct != lastPct) { lastPct = pct; say("Downloading the Hey Jerry model: $pct%") }
+                        if (pct != lastPct) { lastPct = pct; say("Downloading the wake-word model: $pct%") }
                     }
                 } }
                 say("Unpacking...")
@@ -95,18 +95,19 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val n = notification()
         if (Build.VERSION.SDK_INT >= 29) startForeground(78, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(78, n)
+        Bubble.show(this)                                   // the transparent mic bubble stays on screen while the wake word is on
         if (!run) { run = true; thread = Thread { loop() }.also { it.isDaemon = true; it.start() } }
         return START_STICKY
     }
 
-    override fun onDestroy() { run = false; super.onDestroy() }
+    override fun onDestroy() { run = false; if (!JerryService.isActive()) Bubble.hide(); super.onDestroy() }
 
     private fun notification(): Notification {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("jerry_wake", "Hey Jerry", NotificationManager.IMPORTANCE_MIN))
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("jerry_wake", "Jerry wake word", NotificationManager.IMPORTANCE_MIN))
         val open = PendingIntent.getActivity(this, 3, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, "jerry_wake").setSmallIcon(R.drawable.ic_stat_jerry)
-            .setContentTitle("Hey Jerry is on").setContentText("Say \"Hey Jerry\" to wake me").setContentIntent(open)
+            .setContentTitle("Jerry is listening for his name").setContentText("Say \"Jerry\" or \"eda Jerry\" to wake me").setContentIntent(open)
             .setOngoing(true).setPriority(NotificationCompat.PRIORITY_MIN).build()
     }
 
@@ -114,6 +115,7 @@ class WakeWordService : Service() {
     private fun mustWait(): Boolean {
         if (SystemClock.uptimeMillis() < quietUntil) return true
         if (JerryService.isActive()) return true
+        if (ListenRules.strictPlayerMuted(this)) return true          // video / music player in front: the mic stays shut
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (am.mode != AudioManager.MODE_NORMAL) return true
         if (Prefs.flag(this, Prefs.WAKE_CHARGING, false)) {
@@ -138,7 +140,7 @@ class WakeWordService : Service() {
         try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
             model = Model(WakeWord.modelDir(this).absolutePath)
-            rec = Recognizer(model, 16000f, "[\"hey jerry\", \"jerry\", \"[unk]\"]")
+            rec = Recognizer(model, 16000f, "[\"jerry\", \"[unk]\"]")      // "eda Jerry" / "Jerry": the "eda" part is just [unk]
             val buf = ShortArray(1600)                                  // 100 ms
             while (run) {
                 if (mustWait()) {
@@ -150,10 +152,11 @@ class WakeWordService : Service() {
                 if (n <= 0) { Thread.sleep(40); continue }
                 val text = if (rec.acceptWaveForm(buf, n)) JSONObject(rec.result).optString("text")
                            else JSONObject(rec.partialResult).optString("partial")
-                if (text.contains("hey jerry")) {                        // the whole phrase: "jerry" alone is not enough
+                if (JERRY.containsMatchIn(text)) {
                     rec.reset()
+                    val cmd = captureCommand(model, ar, buf)             // "Jerry open YouTube": take the rest of the sentence now
                     quietUntil = SystemClock.uptimeMillis() + 4_000
-                    wake()
+                    wake(cmd)
                 }
             }
         } catch (_: Throwable) {
@@ -164,8 +167,36 @@ class WakeWordService : Service() {
         }
     }
 
-    private fun wake() {
-        try { ContextCompat.startForegroundService(this, Intent(this, JerryService::class.java)) }
-        catch (_: Throwable) { Priv.su("am start-foreground-service -n $packageName/.JerryService") }   // root is not held back by background limits
+    /** After the name: a second, free-vocabulary recogniser listens up to 6 s for the command and returns it ("" if none). */
+    private fun captureCommand(model: Model, ar: AudioRecord, buf: ShortArray): String {
+        var free: Recognizer? = null
+        try {
+            free = Recognizer(model, 16000f)
+            val end = SystemClock.uptimeMillis() + 6_000
+            var last = ""
+            var spoke = 0L
+            while (run && SystemClock.uptimeMillis() < end) {
+                val n = ar.read(buf, 0, buf.size)
+                if (n <= 0) continue
+                if (free.acceptWaveForm(buf, n)) { last = JSONObject(free.result).optString("text"); break }
+                val part = JSONObject(free.partialResult).optString("partial")
+                if (part.isNotEmpty()) { last = part; spoke = SystemClock.uptimeMillis() }
+                else if (spoke == 0L && SystemClock.uptimeMillis() > end - 4_500) break      // nothing said after the name
+            }
+            if (last.isEmpty()) last = JSONObject(free.finalResult).optString("text")
+            return last.replace(Regex("^(?:(?:hey|eda|a) )?jerry\\s*"), "").trim()
+        } catch (_: Throwable) {
+            return ""
+        } finally {
+            try { free?.close() } catch (_: Throwable) {}
+        }
     }
+
+    private fun wake(cmd: String) {
+        val i = Intent(this, JerryService::class.java).putExtra("cmd", cmd)
+        try { ContextCompat.startForegroundService(this, i) }
+        catch (_: Throwable) { Priv.su("am start-foreground-service -n $packageName/.JerryService --es cmd '${cmd.replace("'", "")}'") }   // root is not held back by background limits
+    }
+
+    private val JERRY = Regex("\\bjerry\\b")
 }

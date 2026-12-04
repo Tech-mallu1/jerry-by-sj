@@ -97,6 +97,7 @@ object Actions {
                 "back" -> a11y(done) { done(it.back()) }
                 "home" -> a11y(done) { done(it.home()) }
                 "double_tap" -> a11y(done) { done(it.doubleTap()) }
+                "edge_swipe" -> a11y(done) { done(it.edgeSwipe(a.optString("corner", "right"), a.optBoolean("expanded"))) }
                 "global" -> a11y(done) { done(it.globalOp(a.getString("op"))) }
                 "type" -> a11y(done) {
                     val ok = it.typeText(a.getString("text"))

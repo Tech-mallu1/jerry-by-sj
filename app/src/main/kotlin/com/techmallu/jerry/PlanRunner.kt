@@ -148,6 +148,11 @@ object PlanRunner {
                 }
                 if (st.optBoolean("clear_blocker", true)) clearBlocker(svc, pkg, labels, 2, false) { begin() } else begin()
             }
+            "mark" -> {
+                if (svc == null) { go(false); return }
+                val ok = svc.tapMark(st.optInt("x"), st.optInt("y"), st.optInt("sw"), st.optInt("sh"))
+                ui.postDelayed({ go(ok) }, 600)
+            }
             "ocr_click" -> {
                 if (svc == null) { go(false); return }
                 val words = ArrayList<String>()

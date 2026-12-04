@@ -16,7 +16,7 @@ _STATUS = re.compile(r"(?i)^\s*(?:check|what(?:'s| is)|how(?:'s| is)|tell me)?\s
 
 def parse(raw, t=""):
     """-> {'say', 'action'} or None"""
-    s = re.sub(r"(?i)^(?:hey |ok |okay )?jerry[ ,]+", "", (raw or "").strip())
+    s = re.sub(r"(?i)^(?:(?:hey|ok|okay|eda|edi) )?jerry[ ,]+", "", (raw or "").strip())
     if _STATUS.match(s):
         return {"say": " ", "action": {"kind": "gh_sync", "mode": "status", "fail_say": "I couldn't check the build."}}
     if _FROM_CLAUDE.match(s):

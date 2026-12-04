@@ -117,7 +117,7 @@ _HISTORY = re.compile(r"(?i)^\s*(?:open|show|see|view|list)\s+(?:my\s+|the\s+)?(
 
 def parse(raw):
     """-> {'say', 'action'} / {'say'} for the chat window commands, or None."""
-    s = re.sub(r"(?i)^(?:hey |ok |okay )?jerry[ ,]+", "", (raw or "").strip())
+    s = re.sub(r"(?i)^(?:(?:hey|ok|okay|eda|edi) )?jerry[ ,]+", "", (raw or "").strip())
     if _HISTORY.match(s):
         return {"say": " ", "action": {"kind": "chat_history", "fail_say": "I couldn't open the history."}}
     if _NEW.match(s):

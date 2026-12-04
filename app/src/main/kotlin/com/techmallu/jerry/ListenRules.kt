@@ -52,9 +52,42 @@ object ListenRules {
         return keyCache.getOrPut(pkg) { Brain.appKey(pkg).ifBlank { "other" } }
     }
 
+    // ------------------------------------------------------------ strict rule for video / music players
+    private val PLAYER_HINTS = listOf("youtube", "vlc", "mxtech", "mxplayer", "skyarc", "sky.arc", "meow", "hotstar", "netflix",
+        "primevideo", "amazon.avod", "jio.media", "sonyliv", "zee5", "mediaplayer", "videoplayer", "player", 
+        "miui.video", "spotify", "music", "jiosaavn", "gaana", "wynk", "kmplayer",
+        "bsplayer", "nplayer", "xplayer", "exoplayer", "twitch", "tiktok")
+    private var pkgAt = 0L
+    private var pkgCache = ""
+
+    private fun frontPkg(): String {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - pkgAt > 1_000) {
+            pkgCache = try { JerryAccessibilityService.instance?.foregroundPkg() ?: "" } catch (_: Exception) { "" }
+            pkgAt = now
+        }
+        return pkgCache
+    }
+
+    /** The app in front is a video / music player (known name, or a package that looks like one). */
+    fun isPlayerPkg(pkg: String): Boolean {
+        val p = pkg.lowercase()
+        if (p.isEmpty()) return false
+        return PLAYER_HINTS.any { p.contains(it) }
+    }
+
+    /** Strict rule: a player is in front and sound or video is playing, so neither Jerry nor the wake-word may touch the mic. */
+    fun strictPlayerMuted(ctx: Context): Boolean {
+        if (!Prefs.flag(ctx, Prefs.STRICT_MEDIA, true)) return false
+        val pkg = frontPkg()
+        if (pkg.isEmpty() || pkg == ctx.packageName) return false
+        return isPlayerPkg(pkg) && MediaGuard.mediaActive(ctx)
+    }
+
     /** True when Jerry should keep the mic off right now. */
     fun muted(ctx: Context): Boolean {
         if (android.os.SystemClock.uptimeMillis() < overrideUntil) return false
+        if (strictPlayerMuted(ctx)) return true
         val svc = JerryAccessibilityService.instance ?: return false
         val pkg = try { svc.foregroundPkg() } catch (_: Exception) { "" }
         if (pkg.isEmpty() || pkg == ctx.packageName) return false

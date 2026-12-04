@@ -36,7 +36,7 @@ def _is_bubble(low, q):
     return len(low) >= 15 and len(q) > len(low) and low in q                               # one wrapped piece of a long prompt
 
 
-_SHORT = re.compile(r"(?i)^\s*(?:(?:hey |ok |okay )?jerry[, ]*)?(?:(?:and|so|then|now)\s+)?(?:"
+_SHORT = re.compile(r"(?i)^\s*(?:(?:(?:hey|ok|okay|eda|edi) )?jerry[, ]*)?(?:(?:and|so|then|now)\s+)?(?:"
                     r"who(?:'s| is| was| are| were| won| wrote| invented| discovered| created| founded| directed| played| sang| owns| made)?\b|"
                     r"whom\b|whose\b|when\b|where\b|which\b|how\s+(?:many|much|old|tall|long|far|big|fast|high|deep|heavy)\b|"
                     r"what(?:'s| is| was| are)?\s+(?:the\s+)?(?:name|capital|currency|population|date|year|price|score|total|size|height|speed|distance|time)\b|"

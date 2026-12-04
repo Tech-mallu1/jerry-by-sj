@@ -14,7 +14,7 @@ import java.util.zip.ZipInputStream
  * Voice lock: with it on, Jerry ignores every sentence that is not in the owner's voice.
  * How: Vosk's small speaker model turns the sound of each sentence into a 128-number "voice print"; it is compared with the print
  * learned from three of your sentences (cosine distance). The sound never leaves the phone. Needs the speaker model (about 13 MB,
- * downloaded once) and the Hey Jerry speech model. If a sentence has no recorded sound to check, it is let through.
+ * downloaded once) and the wake-word speech model. If a sentence has no recorded sound to check, it is let through.
  */
 object VoiceLock {
     private const val NAME = "vosk-model-spk-0.4"
@@ -62,7 +62,7 @@ object VoiceLock {
             if (needLearn) { startLearning(ctx); if (relearn) Prefs.setFlag(ctx, K_ON, true) }
         }
         if (modelReady(ctx)) { go(); return }
-        if (!WakeWord.ready(ctx)) { say("I first need the Hey Jerry speech model. Switch Hey Jerry on in settings once, then try again."); return }
+        if (!WakeWord.ready(ctx)) { say("I first need the wake-word speech model. Switch the wake word on in settings once, then try again."); return }
         say("Downloading the voice model, about 13 megabytes.")
         download(ctx) { ok -> if (ok) { go(); say(if (needLearn) "The voice model is ready. Say three sentences now." else "The voice model is ready.") }
                               else say("I couldn't download the voice model. Check the internet and try again.") }

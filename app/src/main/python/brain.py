@@ -265,6 +265,14 @@ INSTALL_W = ["install", "download app", "get the app", "ഇൻസ്റ്റാ
 SEARCH_W = ["google", "search for", "search", "look up", "ഗൂഗിൾ", "തിരയ", "സെർച്ച്"]
 DOUBLE_W = ["double tap", "double click", "double-tap", "ഡബിൾ ടാപ്പ്"]
 RECENTS_W = ["recent apps", "recents", "app switcher", "റീസെന്റ്"]
+SWIPE_TR_W = ["swipe from top right", "swipe from the top right", "swipe top right", "swipe down from top right",
+              "top right swipe", "pull down from top right", "control center", "control centre", "quick settings",
+              "quick setting panel", "quick panel"]
+SWIPE_TL_W = ["swipe from top left", "swipe from the top left", "swipe top left", "swipe down from top left",
+              "top left swipe", "pull down from top left"]
+EXPAND_QS_W = ["expanded quick settings", "expand quick settings", "full quick settings", "expanded control center",
+               "expanded control centre", "expand control center", "expanded panel", "expand the panel",
+               "fully expanded"]
 NOTIF_PANEL_W = ["notification panel", "notification shade", "pull down notifications",
                  "open notifications", "show notifications"]
 PHOTO_W = ["take a photo", "take photo", "take a picture", "take picture", "click a photo",
@@ -822,7 +830,7 @@ def _is_end(t):
 
 
 def _strip_wake(t):
-    return re.sub(r"^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", t).strip()
+    return re.sub(r"^((hey|ok|okay|eda|edi|eda da|എടാ|എടി|ഹേയ്) )?(jerry|ജെറി)\b[ ,]*", "", t).strip()
 
 
 def _clean_name(t, extra=()):
@@ -1417,7 +1425,7 @@ def _ask_ai(question, lang, fresh=False):
 
 
 def _route(raw, t, lang):
-    rawc = re.sub(r"(?i)^(hey |ok |okay )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
+    rawc = re.sub(r"(?i)^((?:hey|ok|okay|eda|edi) )?(jerry|ജെറി)\b[ ,]*", "", raw).strip()
     # --- the answer to "which colour / storage?" while a shopping app is open
     if shopapp.pending():
         sc = shopapp.choose(raw)
@@ -1494,6 +1502,11 @@ def _route(raw, t, lang):
         if "action" in qc:
             return _simple_action(qc["action"], qc["say"], "en", fail=qc["action"]["fail_say"])
         return _out("say", qc["say"], "en")
+
+    # --- camera by your own marks: open the camera, then press the marked shutter / video / mode spots
+    mc = _mark_cam(t, lang)
+    if mc:
+        return mc
 
     # --- mark commands first: a taught name (or "click <name>") beats every other command
     if not teach.mark_pending():
@@ -1861,6 +1874,22 @@ def _route(raw, t, lang):
             lang, fail=_txt(lang, "I couldn't start air hand mode. Check camera permission and the hand model.",
                             "എയർ ഹാൻഡ് മോഡ് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
 
+    # --- pull down the top-right (quick settings / control center) or top-left (notifications) panel
+    if has_any(t, EXPAND_QS_W):
+        return _simple_action({"kind": "edge_swipe", "corner": "right", "expanded": True},
+                              _txt(lang, "Expanded quick settings.", "എക്സ്പാൻഡഡ് ക്വിക്ക് സെറ്റിംഗ്സ്."), lang)
+    if has_any(t, SWIPE_TR_W) and not has_any(t, ["turn on", "turn off", "switch on", "switch off", "enable", "disable"]):
+        return _simple_action({"kind": "edge_swipe", "corner": "right", "expanded": False},
+                              _txt(lang, "Quick settings.", "ക്വിക്ക് സെറ്റിംഗ്സ്."), lang)
+    if has_any(t, SWIPE_TL_W):
+        return _simple_action({"kind": "edge_swipe", "corner": "left", "expanded": False},
+                              _txt(lang, "Notifications.", "നോട്ടിഫിക്കേഷൻ."), lang)
+
+    # --- camera by the marks you made in mark mode (photo, video, selfie, portrait ...)
+    cam = _mark_cam(t, lang)
+    if cam:
+        return cam
+
     # --- camera commands (Mi Camera)
     cam = _micam(t, lang, raw)
     if cam:
@@ -1987,6 +2016,83 @@ def _usual_chat_top():
         return top.split(":", 1)[1] if top else ""
     except Exception:
         return ""
+
+
+CAM_MARK_SHOT = ["photo", "take photo", "click photo", "shutter", "capture", "shutter button"]
+CAM_MARK_VIDEO = ["video", "record", "record video", "start recording", "video record"]
+CAM_MARK_STOP = ["stop recording", "stop video", "stop", "video stop"]
+CAM_MARK_VMODE = ["video mode", "video tab"]
+CAM_MARK_FLIP = ["selfie", "flip", "flip camera", "switch camera", "front camera"]
+
+
+def _mk(labels):
+    """The first of these names Sai has marked: {'label','pkg','x','y','sw','sh'} or None."""
+    have = {m["label"]: m for m in teach.marks()}
+    for lb in labels:
+        k = teach.norm_label(lb)
+        if k in have:
+            return have[k]
+    return None
+
+
+def _mark_step(m):
+    return {"op": "mark", "x": m["x"], "y": m["y"], "sw": m.get("sw", 0), "sh": m.get("sh", 0), "labels": [m["label"]]}
+
+
+def _mark_cam(t, lang):
+    """Photo / video / selfie / portrait / other modes, done by pressing the spots marked in mark mode. None if not marked."""
+    if not (has_any(t, PHOTO_W + VIDEO_W + STOP_REC_W + SELFIE_W) or any(has_any(t, w) for w, _ in CAM_MODES)):
+        return None
+    shot = _mk(CAM_MARK_SHOT)
+    vid = _mk(CAM_MARK_VIDEO)
+    pkg = (shot or vid or {}).get("pkg") or "com.android.camera"
+    if has_any(t, STOP_REC_W):
+        st = _mk(CAM_MARK_STOP) or vid
+        if not st:
+            return None
+        return _plan_cam([_mark_step(st)], st["pkg"], lang, _txt(lang, "Video saved.", "വീഡിയോ സേവ് ചെയ്തു."), reopen=False)
+    steps = []
+    selfie = has_any(t, SELFIE_W)
+    video = has_any(t, VIDEO_W) or bool(re.search(r"\bvideo\b", t))
+    mode_mark = None
+    mode_name = ""
+    for words, mode in CAM_MODES:
+        if has_any(t, words):
+            mode_name = mode
+            mode_mark = _mk([mode + " mode", mode])
+            break
+    if mode_name and not mode_mark:
+        return None                                   # that mode has no mark: the old Mi Camera route handles it
+    if selfie:
+        sf = _mk(["selfie video"] if video else ["selfie photo"]) or _mk(CAM_MARK_FLIP)
+        if not sf:
+            return None
+        steps.append(_mark_step(sf))
+    if video:
+        vm = _mk(CAM_MARK_VMODE)
+        if vm:
+            steps.append(_mark_step(vm))
+        if not vid:
+            return None
+        steps.append({"op": "wait", "ms": 600})
+        steps.append(_mark_step(vid))
+        say = _txt(lang, "Recording. Say stop recording when done.", "റെക്കോർഡ് ചെയ്യുന്നു. കഴിഞ്ഞാൽ സ്റ്റോപ്പ് റെക്കോർഡിംഗ് എന്ന് പറയൂ.")
+        return _plan_cam(steps, pkg, lang, say)
+    if mode_mark:
+        steps.append(_mark_step(mode_mark))
+        steps.append({"op": "wait", "ms": 700})
+    if not shot:
+        return None
+    steps.append(_mark_step(shot))
+    return _plan_cam(steps, pkg, lang, _txt(lang, "Photo taken.", "ഫോട്ടോ എടുത്തു."))
+
+
+def _plan_cam(steps, pkg, lang, ok, reopen=True):
+    out = []
+    if reopen:
+        out = [{"op": "open", "pkg": pkg}, {"op": "wait", "ms": 1500}]
+    return _simple_action({"kind": "plan", "pkg": "", "steps": out + steps, "deadline_ms": 30000}, "", lang, ok=ok,
+                          fail=_txt(lang, "I couldn't use the camera marks.", "ക്യാമറ മാർക്കുകൾ ഉപയോഗിക്കാൻ കഴിഞ്ഞില്ല."))
 
 
 def _micam(t, lang, raw=""):

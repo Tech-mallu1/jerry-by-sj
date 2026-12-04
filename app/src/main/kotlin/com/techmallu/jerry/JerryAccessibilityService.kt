@@ -644,6 +644,25 @@ class JerryAccessibilityService : AccessibilityService() {
 
     private fun tap(x: Float, y: Float) = stroke(x, y, x, y, 60)
 
+    /** Pull a panel down from the top edge: corner "right" = quick settings / control center, "left" = notifications. */
+    fun edgeSwipe(corner: String, expanded: Boolean): Boolean {
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.toFloat()
+        val h = dm.heightPixels.toFloat()
+        val x = if (corner == "left") w * 0.12f else w * 0.88f
+        val first = stroke(x, 3f, x, h * 0.40f, 260)
+        if (expanded) main.postDelayed({ stroke(x, h * 0.25f, x, h * 0.80f, 300) }, 650)
+        return first
+    }
+
+    /** Press a spot you marked in mark mode (x, y were taken on a screen of sw x sh pixels). */
+    fun tapMark(x: Int, y: Int, sw: Int, sh: Int): Boolean {
+        val dm = resources.displayMetrics
+        val fx = if (sw > 0) x.toFloat() / sw else x.toFloat() / dm.widthPixels
+        val fy = if (sh > 0) y.toFloat() / sh else y.toFloat() / dm.heightPixels
+        return tap(fx * dm.widthPixels, fy * dm.heightPixels)
+    }
+
     /** Tap the middle of a screen rectangle [l, t, r, b]. */
     fun tapRect(b: IntArray): Boolean = b.size == 4 && tap((b[0] + b[2]) / 2f, (b[1] + b[3]) / 2f)
 

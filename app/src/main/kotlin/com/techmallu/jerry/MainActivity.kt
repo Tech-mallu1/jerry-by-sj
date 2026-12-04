@@ -141,7 +141,9 @@ class MainActivity : AppCompatActivity() {
         val c3 = card(col, "Behaviour")
         switch(c3, "Just do it: don't ask before acting (emails & messages still ask)", Prefs.NO_CONFIRM, true)
         switch(c3, "Silence the mic beeps", Prefs.SILENT_MIC, true)
-        switch(c3, "While a video plays, wait for \"hey Jerry\"", Prefs.MEDIA_WAKE, true)
+        switch(c3, "While a video plays, wait for \"Jerry\"", Prefs.MEDIA_WAKE, true)
+        switch(c3, "Strict: mic fully off in video and music players while they play", Prefs.STRICT_MEDIA, true)
+        switch(c3, "Show the mic bubble faintly (default: fully transparent)", Prefs.BUBBLE_SEE, false)
         switch(c3, "Own microphone, less pausing (Android 13+)", Prefs.OWN_MIC, true)
         switch(c3, "Keep videos playing while Jerry listens", Prefs.KEEP_MEDIA, true)
         switch(c3, "Announce incoming calls", Prefs.ANN_CALLS, true)
@@ -235,13 +237,13 @@ class MainActivity : AppCompatActivity() {
             cr.addView(line, matchWrap())
         }
 
-        // "Hey Jerry" wake word
-        val cw = card(col, "Hey Jerry")
-        cw.addView(text("Say \"Hey Jerry\" to wake Jerry, even with the screen off. A small offline model (about 40 MB, downloaded once) " +
-            "listens only for that phrase; nothing leaves the phone. It uses some battery, so there is a charging-only option.",
+        // "Jerry" wake word
+        val cw = card(col, "Wake word: Jerry")
+        cw.addView(text("Say \"Jerry\" or \"eda Jerry\" to wake Jerry, even with the screen off, and keep talking: \"Jerry open YouTube\" works in one go. A small offline model (about 40 MB, downloaded once) " +
+            "listens only for that name; nothing leaves the phone. It uses some battery, so there is a charging-only option.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
         val wakeStatus = text("", 12f, color = C_PRIMARY)
-        switch(cw, "Wake Jerry with \"Hey Jerry\"", Prefs.WAKE_WORD, false) {
+        switch(cw, "Wake Jerry with \"Jerry\" / \"eda Jerry\"", Prefs.WAKE_WORD, false) {
             if (!WakeWord.enabled(this)) { WakeWord.apply(this); wakeStatus.text = "Off" }
             else if (WakeWord.ready(this)) { WakeWord.apply(this); wakeStatus.text = "On" }
             else if (!has(Manifest.permission.RECORD_AUDIO)) { Toast.makeText(this, "Allow the microphone first.", Toast.LENGTH_SHORT).show() }
@@ -331,7 +333,7 @@ class MainActivity : AppCompatActivity() {
 
         val cvl = card(col, "Voice lock (only my voice)")
         cvl.addView(text("Jerry can answer only your voice and ignore everyone else. Say \"learn my voice\" and then three sentences, or press the button. " +
-            "Say \"listen to everyone\" to turn it off. It needs the Hey Jerry model and a 13 MB voice model (downloaded once). Everything stays on the phone. " +
+            "Say \"listen to everyone\" to turn it off. It needs the wake-word model and a 13 MB voice model (downloaded once). Everything stays on the phone. " +
             "A person next to you can still wake Jerry with the wake word, but their commands are ignored.", 12f, color = C_SECONDARY)
             .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
         val vlState = text("", 12f, color = C_PRIMARY)

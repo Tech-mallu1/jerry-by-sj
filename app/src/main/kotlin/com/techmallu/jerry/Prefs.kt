@@ -18,7 +18,7 @@ object Prefs {
     const val REM_BATTERY = "rem_battery"       // remind to charge below 20%
     const val REM_WATER = "rem_water"           // drink-water reminder every 4 hours
     const val OWN_MIC = "own_mic"               // Jerry records the mic itself (Android 13+), keeps media playing
-    const val MEDIA_WAKE = "media_wake"         // while media plays, only react after "hey Jerry"
+    const val MEDIA_WAKE = "media_wake"         // while media plays, only react after "Jerry"
     const val PRO_MAIL = "pro_mail"             // greeting, blank line, message, sign-off in emails
     const val AIR_BACK_FLIP = "air_back_flip"   // swap palm / back-of-hand detection if "back" fires on the wrong side
     const val MEDIA_AIR = "media_air"           // while media plays: mic off, air hand on; tap the dot to talk
@@ -26,7 +26,9 @@ object Prefs {
     const val HUMAN_TALK = "human_talk"         // varied replies, small talk, "Sure." openers
     const val BARGE_IN = "barge_in"             // talk over Jerry to stop it
     const val SILENT_MIC = "silent_mic"         // mute system beeps while listening
-    const val WAKE_WORD = "wake_word"           // say "Hey Jerry" to wake Jerry
+    const val STRICT_MEDIA = "strict_media"      // mic fully off in video / music players while they play
+    const val BUBBLE_SEE = "bubble_see"          // show the mic bubble faintly (default: fully transparent)
+    const val WAKE_WORD = "wake_word"           // say "Jerry" or "eda Jerry" to wake Jerry
     const val WAKE_CHARGING = "wake_charging"   // ... but only while charging
     const val AI_ON = "ai_on"                   // open questions go to Google AI Mode
     const val AI_WEB = "ai_web"                 // ask AI Mode in Jerry's own hidden browser (falls back to the screen way)

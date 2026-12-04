@@ -36,6 +36,16 @@ class JerryService : Service(), JerryListener.Callback {
             else try { ContextCompat.startForegroundService(ctx, Intent(ctx, JerryService::class.java)) } catch (_: Throwable) {}
         }
 
+        /** The bubble was tapped: mic on if it was off (starting Jerry if needed), mic off if it was on. Never stops Jerry. */
+        fun bubbleTap(ctx: Context) {
+            val svc = instance
+            if (svc != null && svc.active) svc.toggleMic()
+            else {
+                ListenRules.overrideUntil = SystemClock.uptimeMillis() + 5 * 60_000      // you asked for the mic: even inside a player
+                try { ContextCompat.startForegroundService(ctx, Intent(ctx, JerryService::class.java)) } catch (_: Throwable) {}
+            }
+        }
+
         const val ACTION_STOP = "com.techmallu.jerry.STOP"
         private const val CHANNEL = "jerry_session"
         private const val NOTIF_ID = 77
@@ -73,7 +83,6 @@ class JerryService : Service(), JerryListener.Callback {
     private val main = Handler(Looper.getMainLooper())
     private val brainExec: ExecutorService = Executors.newSingleThreadExecutor()
     private lateinit var listener: JerryListener
-    private var overlay: OverlayOrb? = null
 
     @Volatile var active = false
         private set
@@ -116,7 +125,9 @@ class JerryService : Service(), JerryListener.Callback {
         } catch (e: Exception) {
             stopSelf(); return START_NOT_STICKY
         }
-        if (!active) begin()
+        val cmd = intent?.getStringExtra("cmd")?.trim().orEmpty()      // "Jerry open YouTube": the words that came with the wake word
+        if (!active) { if (cmd.isNotEmpty()) pendingText = cmd; begin() }
+        else if (cmd.isNotEmpty()) main.post { onFinal(cmd) }
         return START_NOT_STICKY
     }
 
@@ -128,7 +139,7 @@ class JerryService : Service(), JerryListener.Callback {
         listener.destroy()
         Speaker.stop()
         Speaker.release()
-        overlay?.hide()
+        if (!WakeWord.enabled(this)) Bubble.hide()
         releaseAirIfMine()
         MediaGuard.stop()
         Highlight.hide()
@@ -172,10 +183,8 @@ class JerryService : Service(), JerryListener.Callback {
         lastActivity = SystemClock.uptimeMillis()
         JerryBus.clearSession()
         JerryBus.changeState(JState.THINKING)
-        overlay = OverlayOrb(this) {
-            if (held) { ListenRules.overrideUntil = SystemClock.uptimeMillis() + 60_000; resumeFromHold() }   // tap = talk now
-            else stopSelf()
-        }.also { it.show() }
+        manualMute = false
+        Bubble.show(this)
         MediaGuard.start(this)
         main.postDelayed(mediaWatch, 4_000)
         Speaker.onBargeIn = { main.post { if (active) { listener.preRoll = BargeIn.takePreRoll(); listen() } } }      // you talked over Jerry: stop and listen
@@ -199,8 +208,33 @@ class JerryService : Service(), JerryListener.Callback {
         }
     }
 
+    private var manualMute = false      // you switched the mic off with the bubble: it stays off until you tap again
+
+    fun toggleMic() = main.post {
+        if (!active) return@post
+        lastActivity = SystemClock.uptimeMillis()
+        if (manualMute || held) {                         // mic is off: switch it on, even in YouTube or a player
+            manualMute = false
+            ListenRules.overrideUntil = SystemClock.uptimeMillis() + 5 * 60_000
+            if (held) resumeFromHold() else { if (Speaker.isSpeaking) Speaker.stop(); busy = false; listen() }
+        } else {                                          // mic is on: switch it off
+            manualMute = true
+            ListenRules.overrideUntil = 0L
+            if (Speaker.isSpeaking) Speaker.stop()
+            held = true
+            busy = false
+            listener.destroy()
+            JerryBus.changeState(JState.THINKING)
+            Bubble.dim(true)
+            JerryBus.heard("(mic off: tap the bubble to talk)")
+            main.removeCallbacks(holdTick)
+            main.postDelayed(holdTick, 1_500)
+        }
+    }
+
     fun micOn() = main.post {
         if (!active) return@post
+        manualMute = false
         ListenRules.overrideUntil = SystemClock.uptimeMillis() + 60_000
         lastActivity = SystemClock.uptimeMillis()
         if (held) resumeFromHold()
@@ -236,14 +270,15 @@ class JerryService : Service(), JerryListener.Callback {
         override fun run() {
             if (!active || !held) return
             lastActivity = SystemClock.uptimeMillis()        // sitting quietly is not "idle"
-            if (!ListenRules.muted(this@JerryService) && !mediaHold()) { releaseAirIfMine(); resumeFromHold() }
+            if (manualMute) main.postDelayed(this, 1_500)
+            else if (!ListenRules.muted(this@JerryService) && !mediaHold()) { releaseAirIfMine(); resumeFromHold() }
             else main.postDelayed(this, 1_500)
         }
     }
 
     private fun resumeFromHold() {
         held = false
-        overlay?.setDim(false)
+        Bubble.dim(false)
         main.removeCallbacks(holdTick)
         if (active) listen()
     }
@@ -253,12 +288,12 @@ class JerryService : Service(), JerryListener.Callback {
         busy = false
         lastActivity = SystemClock.uptimeMillis()
         val media = mediaHold()
-        if (media || ListenRules.muted(this)) {
+        if (manualMute || media || ListenRules.muted(this)) {
             // a rule for this app (or playing media) says: do not listen now, so the video keeps its sound
             held = true
             listener.destroy()                   // let go of the speech recogniser: no mic use while held
             JerryBus.changeState(JState.THINKING)
-            overlay?.setDim(true)
+            Bubble.dim(true)
             if (media && AirHandService.instance == null && AirHandService.start(this)) airByMedia = true
             JerryBus.heard(if (media) "(mic off while media plays: air hand is on, tap the dot to talk)"
                            else "(mic off while this plays: tap the orb to talk)")
@@ -331,7 +366,7 @@ class JerryService : Service(), JerryListener.Callback {
 
     @Volatile private var awakeUntil = 0L
 
-    /** While a video or song plays, Jerry ignores everything until it hears "hey Jerry". */
+    /** While a video or song plays, Jerry ignores everything until it hears "Jerry". */
     override fun onFinal(text: String) {
         if (!active) return
         // what was heard may be partly Jerry's own voice: take Jerry's words out, then carry on with what is left
@@ -349,9 +384,9 @@ class JerryService : Service(), JerryListener.Callback {
         val now = SystemClock.uptimeMillis()
         if (Prefs.flag(this, Prefs.MEDIA_WAKE, true) && MediaGuard.mediaActive(this) && now > awakeUntil) {
             val woke = Regex("(?i)\\bjerry\\b|ജെറി").containsMatchIn(text)
-            if (!woke) { JerryBus.heard("(playing: say \"hey Jerry\" first)"); listen(); return }   // not for Jerry: keep quietly listening
+            if (!woke) { JerryBus.heard("(playing: say \"Jerry\" first)"); listen(); return }   // not for Jerry: keep quietly listening
         }
-        awakeUntil = now + 30_000                      // after "hey Jerry" the chat stays open for 30 s
+        awakeUntil = now + 30_000                      // after "Jerry" the chat stays open for 30 s
         chain.clear()
         process(text)
     }

@@ -362,3 +362,11 @@ Tests: 238 pass (`tests/test_v23.py`). Delete the old `Gemini.kt` if it is still
 - **Exact failure reports**: when a plan stops Jerry says which step and button ("I got stuck at step 3, Marketplace").
 - **Skill cards** (`skillcard.py`, schema in the module doc): taught workflows <-> JSON files with guardrails (time limit, only the named app). Say `export skill <name>` or `export skill all` (saves to Downloads), `import skill card` (file picker), `list skill cards`, `delete skill card <name>`. An imported card runs when you say one of its `voice_patterns`. Actions: LAUNCH_PACKAGE, MULTI_MODAL_TAP (RESOURCE_ID, CONTENT_DESC, TEXT, OCR_TEXT selectors), SWIPE, WAIT, TYPE_TEXT, BACK.
 - Not built, on purpose: a 20-60 Hz loop (battery), template-icon matching (OpenCV), a reflex cache keyed by the hash, AppFunctions, CPU governor control.
+
+## v1.24.0
+
+- **Wake word is now "Jerry" / "eda Jerry"** (no more "Hey Jerry"). The words after the name are captured in the same breath, so "eda Jerry open YouTube" runs at once without waiting for Jerry to wake. Inline commands use the English Vosk model.
+- **Strict media mute**: in YouTube, Meow Ultimate, VLC, MX Player, Sky Arc Player and other player apps, while sound or video plays, neither Jerry nor the wake-word listener touches the mic (setting: "Strict"). The bubble overrides it for 5 minutes.
+- **Camera by your marks**: mark spots in mark mode with these names: `photo` (shutter), `video` (record), `selfie` (flip camera), optional `video mode`, `portrait mode` (or `<mode> mode`), `stop recording`. "Take photo / record video / take a selfie / selfie video / portrait / stop recording" opens the camera and presses them.
+- **Transparent bubble**: one shared bubble, fully transparent by default (a setting shows it faintly). Tap = mic on, tap again = mic off. It never ends the session and stays over players.
+- **Quick settings swipes**: "swipe from top right" / "control center" / "quick settings", "expanded quick settings" (pulls twice), "swipe from top left" = notifications.
