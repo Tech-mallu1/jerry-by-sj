@@ -317,7 +317,19 @@ object Actions {
                 }
                 "wa_call" -> waCall(ctx, a, done)
                 "play_video" -> playVideo(ctx, a, done)
-                "plan" -> PlanRunner.run(ctx, a, done)
+                "plan" -> PlanRunner.run(ctx, a) { ok ->
+                    if (!ok && PlanRunner.lastError.isNotEmpty()) { note = PlanRunner.lastError; noteLang = "en" }
+                    done(ok)
+                }
+                "skill_import" -> {
+                    ui.post {
+                        try {
+                            ctx.startActivity(android.content.Intent(ctx, SkillPickActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                            done(true)
+                        } catch (_: Throwable) { done(false) }
+                    }
+                }
+                "skill_export" -> done(SkillPickActivity.saveToDownloads(ctx, a.optString("name", "skills") + ".json", a.optString("json")))
                 "highlight" -> {
                     val b = a.getJSONArray("b")
                     done(Highlight.show(ctx, intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))))

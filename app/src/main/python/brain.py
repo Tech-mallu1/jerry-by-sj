@@ -33,6 +33,8 @@ import qa
 import ghpush
 import library
 import voicelock
+import screenhash
+import skillcard
 import gmailscan
 import ops
 
@@ -1445,6 +1447,18 @@ def _route(raw, t, lang):
             return _simple_action({"kind": "voice_" + vl["kind"]}, vl["say"], "en", fail="I couldn't change the voice lock.")
         return _out("say", vl["say"], "en")
 
+    # --- skill cards: run a saved card by its voice pattern, "export skill <name>", "import skill"
+    sk = skillcard.parse(raw)
+    if sk:
+        if sk.get("kind") == "run":
+            pl = sk["plan"]
+            return _simple_action(pl, " ", "en", fail=pl.get("fail_say"), ok=pl.get("ok_say", "Done."))
+        if sk.get("kind") == "import":
+            return _simple_action({"kind": "skill_import"}, sk["say"], "en", fail="I couldn't open the file picker.")
+        if sk.get("kind") == "export":
+            return _simple_action({"kind": "skill_export", "name": sk["name"], "json": sk["json"]}, sk["say"], "en", fail="I couldn't save the skill card.")
+        return _out("say", sk["say"], "en")
+
     # --- the library: "meaning of serendipity", "dog in hindi", "search my books for coroutines", "download hindi dictionary"
     lb = library.parse(raw)
     if lb:
@@ -2585,3 +2599,28 @@ def gmail_scan(user, app_password, limit=0):
 
 def gmail_state():
     return gmailscan.state_json()
+
+
+# ---- screen hash / state diff / popup blockers / skill cards (called from PlanRunner.kt and the settings screen)
+def screen_hash(snap_json, pkg=""):
+    return screenhash.hash64(snap_json, pkg)
+
+
+def screen_diff(a_json, b_json):
+    return screenhash.diff(a_json, b_json)
+
+
+def screen_blocker(snap_json, pkg, expected_pkg="", labels_json="[]"):
+    try:
+        labels = json.loads(labels_json)
+    except Exception:
+        labels = []
+    return screenhash.blocker(snap_json, pkg, expected_pkg, labels)
+
+
+def skill_export(name):
+    return skillcard.export_json(name)
+
+
+def skill_import(text):
+    return skillcard.import_json(text)

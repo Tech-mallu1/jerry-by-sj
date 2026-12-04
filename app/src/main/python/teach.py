@@ -17,7 +17,7 @@ import re
 import time
 
 _P = {"path": ""}
-_D = {"items": {}, "flows": {}, "aliases": {}, "opts": {"override": True}}
+_D = {"items": {}, "flows": {}, "aliases": {}, "cards": {}, "opts": {"override": True}}
 _S = {"remark": "", "mark": None, "mark_until": 0.0, "on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0}
 
 SEEDS = {
@@ -43,9 +43,10 @@ def init(path):
         _D["items"] = data.get("items", {})
         _D["flows"] = data.get("flows", {})
         _D["aliases"] = data.get("aliases", {})
+        _D["cards"] = data.get("cards", {})
         _D["opts"] = dict({"override": True}, **data.get("opts", {}))
     except Exception:
-        _D["items"], _D["flows"], _D["aliases"], _D["opts"] = {}, {}, {}, {"override": True}
+        _D["items"], _D["flows"], _D["aliases"], _D["cards"], _D["opts"] = {}, {}, {}, {}, {"override": True}
 
 
 def _save():
@@ -59,7 +60,7 @@ def _save():
 
 
 def reset():
-    _D["items"], _D["flows"], _D["aliases"], _D["opts"] = {}, {}, {}, {"override": True}
+    _D["items"], _D["flows"], _D["aliases"], _D["cards"], _D["opts"] = {}, {}, {}, {}, {"override": True}
     _S.update({"mark": None, "mark_until": 0.0, "on": False, "steps": [], "buffer": [], "awaiting": "", "until": 0.0, "last_t": 0.0})
 
 

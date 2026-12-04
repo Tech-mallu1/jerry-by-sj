@@ -41,6 +41,14 @@ object Brain {
     fun echoSaid(text: String) { try { module("brain").callAttr("echo_said", text) } catch (_: Throwable) {} }
     fun echoStrip(heard: String): String = try { module("brain").callAttr("echo_strip", heard).toString() } catch (_: Throwable) { heard }
 
+    // ---- screen hash, state diff, pop-up blockers, skill cards
+    fun screenHash(snap: String, pkg: String): String = try { module("brain").callAttr("screen_hash", snap, pkg).toString() } catch (_: Throwable) { "" }
+    fun screenDiff(a: String, b: String): Double = try { module("brain").callAttr("screen_diff", a, b).toDouble() } catch (_: Throwable) { 100.0 }
+    fun screenBlocker(snap: String, pkg: String, expected: String, labels: String): String =
+        try { module("brain").callAttr("screen_blocker", snap, pkg, expected, labels).toString() } catch (_: Throwable) { "" }
+    fun skillExport(name: String): String = try { module("brain").callAttr("skill_export", name).toString() } catch (_: Throwable) { "" }
+    fun skillImport(text: String): String = try { module("brain").callAttr("skill_import", text).toString() } catch (e: Throwable) { "I couldn't add that skill card." }
+
     // ---- library (dictionaries, books) and the Gmail address scan: slow, run on a thread
     fun libDownload(key: String): String = try { module("brain").callAttr("lib_download", key).toString() } catch (e: Throwable) { "That download failed: " + (e.message ?: "") }
     fun libStatus(): String = try { module("brain").callAttr("lib_status").toString() } catch (_: Throwable) { "{}" }

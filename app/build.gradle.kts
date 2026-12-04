@@ -12,8 +12,8 @@ android {
         applicationId = "com.techmallu.jerry"
         minSdk = 24
         targetSdk = 34
-        versionCode = 53
-        versionName = "1.22.0"
+        versionCode = 54
+        versionName = "1.23.0"
 
         ndk {
             // Chaquopy 17 + Python 3.12 only ships 64-bit ABIs (no armeabi-v7a).
@@ -77,4 +77,7 @@ dependencies {
     // "Hey Jerry": small offline speech model that only listens for that phrase (the model itself is downloaded on first use)
     implementation("net.java.dev.jna:jna:5.13.0@aar")
     implementation("com.alphacephei:vosk-android:0.3.47")
+    // reading words off a screenshot (offline): Latin and Devanagari
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
 }
