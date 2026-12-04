@@ -1,0 +1,113 @@
+import datetime
+import json
+
+import brain
+import psc
+import reminder
+
+
+def H(t):
+    return json.loads(brain.handle(t))
+
+
+NOW = datetime.datetime(2026, 12, 4, 18, 20)
+
+
+def test_reminder_clock_time():
+    r = reminder.parse('remind me to "drink water" at 3:00 pm', NOW)
+    assert r["text"] == "drink water" and r["abs"] and (r["h"], r["m"]) == (15, 0)
+    assert r["at_ms"] > int(NOW.timestamp() * 1000)
+
+
+def test_reminder_relative():
+    r = reminder.parse("remind me to drink water after 5 minutes", NOW)
+    assert r["text"] == "drink water" and not r["abs"] and r["rel_s"] == 300
+    assert r["at_ms"] == int((NOW + datetime.timedelta(minutes=5)).timestamp() * 1000)
+    assert reminder.parse("remind me in half an hour to stretch", NOW)["rel_s"] == 1800
+    assert reminder.parse("remind me to call mom in 2 hours", NOW)["rel_s"] == 7200
+
+
+def test_reminder_bare_hour_means_daytime():
+    r = reminder.parse("remind me to pray at 3", NOW)
+    assert r["h"] == 15
+
+
+def test_reminder_command_routes():
+    a = H("remind me to drink water after 5 minutes")["action"]
+    assert a["kind"] == "reminder" and a["text"] == "drink water" and not a["abs"]
+    assert "drink water" in a["ok_say"]
+    assert H("cancel all reminders")["action"] == {**H("cancel all reminders")["action"], "kind": "reminder_cancel", "query": "*"}
+    assert H("show my reminders")["action"]["kind"] == "reminder_list"
+    assert H("remind me to drink water")["type"] == "say"          # no time: it asks when
+
+
+def test_psc_commands():
+    assert psc.parse("check psc notifications")["mode"] == "check"
+    assert psc.parse("apply psc 175") == {"mode": "apply", "arg": "175"}
+    a = H("check psc notifications")["action"]
+    assert a["kind"] == "psc_run" and a["mode"] == "check"
+    assert psc.parse("what is the weather") is None
+
+
+def test_captcha_voice():
+    assert psc.parse_code("capital Y three capital M three nine five") == "Y3M395"
+    assert psc.parse_code("g e p y a f") == "GEPYAF"
+    assert psc.parse_code("small t capital V h u d q") == "tVHUDQ"
+    psc.need_code(True)
+    r = H("capital Y three capital M three nine five")
+    assert r["action"]["kind"] == "psc_code" and r["action"]["code"] == "Y3M395"
+    assert not psc.waiting_code()
+
+
+def N(t, b, cl="", e=False):
+    return {"t": t, "d": "", "r": "", "cl": cl, "b": b, "c": True, "e": e}
+
+
+def test_login_page():
+    nodes = [N("Registered User Login", [240, 360, 915, 420]), N("User ID", [260, 500, 400, 540]),
+             N("", [260, 550, 680, 625], "android.widget.EditText", True), N("Password", [260, 650, 420, 700]),
+             N("", [260, 705, 680, 783], "android.widget.EditText", True), N("Access Code (Case sensitive)", [260, 810, 750, 850]),
+             N("", [268, 985, 690, 1062], "android.widget.EditText", True), N("Log In", [262, 1086, 510, 1160])]
+    s = json.loads(psc.scan(json.dumps(nodes)))
+    assert s["kind"] == "login" and s["login"]["ok"]
+    assert s["login"]["img"][1] < s["login"]["code"][1]
+    assert s["login"]["refresh"][0] > s["login"]["img"][0]
+
+
+def test_summary_and_list_and_result():
+    summ = [N("Summary of Active Notifications", [70, 420, 690, 455]), N("Statewide - Direct - General", [178, 500, 340, 520]),
+            N("16 Posts", [580, 500, 632, 520]), N("Statewide - Direct - SR", [178, 536, 310, 556]), N("2 Posts", [580, 536, 625, 556])]
+    s = json.loads(psc.scan(json.dumps(summ)))
+    assert s["kind"] == "summary" and [c["n"] for c in s["cats"]] == [16, 2]
+    lst = [N("Statewide - Direct - General Notifications", [42, 440, 758, 475]),
+           N("175/2026", [42, 495, 110, 515]), N("SYSTEMS MANAGER", [128, 482, 262, 500]), N("Kerala State Housing Board", [128, 506, 298, 524]),
+           N("CHECK ELIGIBILITY", [650, 485, 755, 515]), N("Last Date : 16th December 2026", [166, 545, 352, 560]),
+           N("177/2026", [42, 588, 110, 608]), N("MARKETING EXECUTIVE", [128, 575, 285, 593]), N("Kerala Tourism Development Corpn. Ltd.", [128, 600, 377, 616]),
+           N("CHECK ELIGIBILITY", [650, 578, 755, 608]), N("Last Date : 16th December 2026", [166, 638, 352, 652])]
+    s = json.loads(psc.scan(json.dumps(lst)))
+    assert s["kind"] == "list" and [p["no"] for p in s["posts"]] == ["175/2026", "177/2026"]
+    p0 = s["posts"][0]
+    assert p0["title"] == "SYSTEMS MANAGER" and p0["dept"] == "Kerala State Housing Board" and p0["last"] == "16th December 2026"
+    assert p0["b"] == [650, 485, 755, 515] and not p0["est"]
+    res = [N("Statewide - Direct - General Notifications", [42, 440, 758, 475]), N("175/2026", [42, 495, 110, 515]),
+           N("SYSTEMS MANAGER", [128, 482, 262, 500]), N("INELIGIBLE", [650, 492, 735, 522]), N("Why I am Ineligible?", [389, 553, 504, 568]),
+           N("Last Date : 16th December 2026", [166, 553, 352, 568]), N("Back", [604, 585, 742, 615])]
+    s = json.loads(psc.scan(json.dumps(res)))
+    assert s["kind"] == "result" and s["result"]["status"] == "ineligible" and s["result"]["no"] == "175/2026"
+    ok = [dict(n) for n in res]
+    ok[3] = N("ELIGIBLE", [650, 492, 735, 522])
+    ok.append(N("Apply Now", [500, 540, 600, 570]))
+    s = json.loads(psc.scan(json.dumps(ok)))
+    assert s["result"]["status"] == "eligible" and s["result"]["apply_b"] == [500, 540, 600, 570]
+
+
+def test_finish_summary_and_new_only():
+    psc.reset_for_tests()
+    res = [{"no": "180/2026", "title": "PALMGUR INSTRUCTOR", "dept": "Khadi Board", "last": "16th December 2026", "status": "eligible"},
+           {"no": "175/2026", "title": "SYSTEMS MANAGER", "status": "ineligible"}]
+    t = psc.finish(json.dumps(res))
+    assert "Checked 2 posts" in t and "eligible for 1" in t and "180/2026" in t
+    t2 = psc.finish(json.dumps(res))
+    assert "0 of them new" not in t2
+    assert psc.find_result("180")["status"] == "eligible"
+    assert "Last check" in psc.last_summary()

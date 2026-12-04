@@ -35,6 +35,8 @@ import library
 import voicelock
 import screenhash
 import skillcard
+import reminder
+import psc
 import gmailscan
 import ops
 
@@ -80,6 +82,11 @@ def configure(cfg_json):
         pass
     if _cfg.get("store"):
         memory.init(_cfg["store"])
+    if _cfg.get("store"):
+        try:
+            psc.init(_cfg["store"] + ".psc.json")
+        except Exception:
+            pass
     if _cfg.get("lib"):
         try:
             library.use(_cfg["lib"])
@@ -1243,6 +1250,17 @@ def handle(text):
     if wait:
         lang = _S["lang"]
 
+    # --- Thulasi login is waiting for the spoken access code
+    if psc.waiting_code():
+        if re.search(r"\b(?:cancel|never ?mind|forget it|stop)\b", t):
+            psc.need_code(False)
+            return _out("say", _txt(lang, "Okay, cancelled.", "ശരി, ക്യാൻസൽ ചെയ്തു."), lang)
+        code = psc.parse_code(raw)
+        if code:
+            psc.need_code(False)
+            return _simple_action({"kind": "psc_code", "code": code}, " ", lang, ok="")
+        return _out("say", "Say the letters one by one, like capital Y, three, capital M, three, nine, five.", "en")
+
     # --- global: end the listening session
     if _is_end(t) and not (_S.get("autoscroll") and t in {norm(x) for x in STOP_W}):
         reset()
@@ -1502,6 +1520,36 @@ def _route(raw, t, lang):
         if "action" in qc:
             return _simple_action(qc["action"], qc["say"], "en", fail=qc["action"]["fail_say"])
         return _out("say", qc["say"], "en")
+
+    # --- reminders: "remind me to drink water at 3 pm" / "... after 5 minutes"
+    if reminder.is_reminder(raw):
+        if reminder.CANCEL_RE.search(raw):
+            return _simple_action({"kind": "reminder_cancel", "query": reminder.cancel_query(raw)}, " ", lang, ok="")
+        info = reminder.parse(raw)
+        if info:
+            ml_txt = is_ml(raw)
+            act = {"kind": "reminder", "text": info["text"], "at_ms": info["at_ms"], "abs": info["abs"],
+                   "h": info["h"], "m": info["m"], "ml": ml_txt}
+            return _simple_action(act, " ", lang, ok=reminder.confirm(info, "ml" if ml_txt else "en"),
+                                  fail=_txt(lang, "I couldn't set that reminder.", "റിമൈൻഡർ സെറ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+        if reminder.LIST_RE.search(raw):
+            return _simple_action({"kind": "reminder_list"}, " ", lang, ok="")
+        return _out("say", _txt(lang, "When should I remind you? For example: remind me to drink water at 3 pm, or after 5 minutes.",
+                                "എപ്പോൾ ഓർമ്മിപ്പിക്കണം? ഉദാഹരണത്തിന്: 3 മണിക്ക് വെള്ളം കുടിക്കാൻ ഓർമ്മിപ്പിക്കൂ."), lang)
+    if reminder.LIST_RE.search(raw) and re.search(r"\breminders?\b", raw, re.I):
+        return _simple_action({"kind": "reminder_list"}, " ", lang, ok="")
+
+    # --- KPSC Thulasi: log in, read the notifications, check eligibility
+    pc = psc.parse(raw)
+    if pc:
+        if pc["mode"] == "last":
+            return _out("say", psc.last_summary(), "en")
+        if pc["mode"] == "forget":
+            return _simple_action({"kind": "psc_forget"}, " ", lang, ok=_txt(lang, "I forgot your Thulasi login.", "തുളസി ലോഗിൻ മറന്നു."))
+        say = {"check": "Checking the Thulasi notifications. This takes a few minutes.", "login": "Logging in to Thulasi.",
+               "apply": "Opening that post in Thulasi."}[pc["mode"]]
+        return _simple_action({"kind": "psc_run", "mode": pc["mode"], "arg": pc["arg"]}, say, lang,
+                              fail=_txt(lang, "I couldn't start the Thulasi check.", "തുളസി ചെക്ക് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
 
     # --- camera by your own marks: open the camera, then press the marked shutter / video / mode spots
     mc = _mark_cam(t, lang)
@@ -2682,6 +2730,22 @@ def claude_send_bounds(nodes_json):
 # ---- library and Gmail address bridges (called from Library.kt / Actions.kt)
 def lib_download(key):
     return library.download(key)
+
+
+def psc_scan(nodes_json):
+    return psc.scan(nodes_json)
+
+
+def psc_finish(results_json, lang="en"):
+    return psc.finish(results_json, lang)
+
+
+def psc_need_code(on):
+    return psc.need_code(bool(on))
+
+
+def psc_find(no):
+    return json.dumps(psc.find_result(no) or {})
 
 
 def lib_status():

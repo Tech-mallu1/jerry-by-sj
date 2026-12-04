@@ -32,6 +32,7 @@
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
@@ -227,6 +228,7 @@
             android:name=".AlarmReceiver"
             android:exported="false" />
 
+        <receiver android:name=".TaskReminderReceiver" android:exported="false" />
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

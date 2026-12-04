@@ -26,6 +26,9 @@ object Prefs {
     const val HUMAN_TALK = "human_talk"         // varied replies, small talk, "Sure." openers
     const val BARGE_IN = "barge_in"             // talk over Jerry to stop it
     const val SILENT_MIC = "silent_mic"         // mute system beeps while listening
+    const val REM_CLOCK = "rem_clock"            // clock times for reminders also set a clock-app alarm
+    const val PSC_USER = "psc_user_enc"
+    const val PSC_PASS = "psc_pass_enc"
     const val STRICT_MEDIA = "strict_media"      // mic fully off in video / music players while they play
     const val BUBBLE_SEE = "bubble_see"          // show the mic bubble faintly (default: fully transparent)
     const val WAKE_WORD = "wake_word"           // say "Jerry" or "eda Jerry" to wake Jerry

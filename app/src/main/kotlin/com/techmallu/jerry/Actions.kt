@@ -97,6 +97,19 @@ object Actions {
                 "back" -> a11y(done) { done(it.back()) }
                 "home" -> a11y(done) { done(it.home()) }
                 "double_tap" -> a11y(done) { done(it.doubleTap()) }
+                "reminder" -> {
+                    val id = TaskReminders.add(ctx, a.getString("text"), a.getLong("at_ms"), a.optBoolean("ml"), a.optBoolean("abs"), a.optInt("h"), a.optInt("m"))
+                    done(id > 0)
+                }
+                "reminder_cancel" -> {
+                    val n = TaskReminders.cancel(ctx, a.optString("query", "*"))
+                    note = if (n == 0) "I found no reminder like that." else "Cancelled $n reminder${if (n == 1) "" else "s"}."; noteLang = "en"
+                    done(true)
+                }
+                "reminder_list" -> { note = TaskReminders.describe(ctx); noteLang = "en"; done(true) }
+                "psc_run" -> { PscRunner.start(ctx, a.optString("mode", "check"), a.optString("arg")); done(true) }
+                "psc_code" -> { PscRunner.supplyCode(a.getString("code")); note = "Got it."; noteLang = "en"; done(true) }
+                "psc_forget" -> { CredStore.clear(ctx); PscRunner.cancel(); done(true) }
                 "edge_swipe" -> a11y(done) { done(it.edgeSwipe(a.optString("corner", "right"), a.optBoolean("expanded"))) }
                 "global" -> a11y(done) { done(it.globalOp(a.getString("op"))) }
                 "type" -> a11y(done) {

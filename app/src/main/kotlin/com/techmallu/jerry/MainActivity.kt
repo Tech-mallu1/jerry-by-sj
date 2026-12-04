@@ -331,6 +331,30 @@ class MainActivity : AppCompatActivity() {
         pickBtn.setOnClickListener { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
         cgh.addView(pickBtn, matchWrap().apply { topMargin = dp(6) })
 
+        val cps = card(col, "KPSC Thulasi (notifications and eligibility)")
+        cps.addView(text("Save your Thulasi user ID and password once. They are encrypted with a key kept in the phone's secure Keystore. " +
+            "Then say \"check PSC notifications\": Jerry opens the site, logs in (reads the captcha, or asks you to say it), checks eligibility on every post and tells you which ones you can apply for. " +
+            "Say \"apply PSC 175\" to open a post's application page; Jerry never submits it for you.", 12f, color = C_SECONDARY)
+            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        val pUser = field("Thulasi user ID", "")
+        val pPass = field("Thulasi password", "").apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        val pState = text("", 12f, color = C_PRIMARY)
+        fun paintPsc() { pState.text = if (CredStore.has(this)) "A login is saved (encrypted)." else "No login saved." }
+        paintPsc()
+        cps.addView(pUser, matchWrap()); cps.addView(pPass, matchWrap()); cps.addView(pState, matchWrap())
+        cps.addView(button("Save login") {
+            val u = pUser.text.toString().trim(); val p = pPass.text.toString()
+            if (u.isEmpty() || p.isEmpty()) Toast.makeText(this, "Enter both the user ID and the password.", Toast.LENGTH_SHORT).show()
+            else { Toast.makeText(this, if (CredStore.save(this, u, p)) "Saved." else "I couldn't save it.", Toast.LENGTH_SHORT).show(); pUser.setText(""); pPass.setText(""); paintPsc() }
+        }, matchWrap().apply { topMargin = dp(6) })
+        cps.addView(button("Check notifications now") { JerryService.runText(this, "check psc notifications") }, matchWrap().apply { topMargin = dp(6) })
+        cps.addView(button("Forget my login", false) { CredStore.clear(this); paintPsc() }, matchWrap().apply { topMargin = dp(6) })
+
+        val crm = card(col, "Reminders")
+        crm.addView(text("Say \"remind me to drink water at 3 pm\" or \"remind me to drink water after 5 minutes\". Jerry says the reminder out loud and repeats it twice until you tap Done.",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        switch(crm, "Also set a clock-app alarm for clock times", Prefs.REM_CLOCK, true)
+
         val cvl = card(col, "Voice lock (only my voice)")
         cvl.addView(text("Jerry can answer only your voice and ignore everyone else. Say \"learn my voice\" and then three sentences, or press the button. " +
             "Say \"listen to everyone\" to turn it off. It needs the wake-word model and a 13 MB voice model (downloaded once). Everything stays on the phone. " +

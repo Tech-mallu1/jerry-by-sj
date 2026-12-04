@@ -154,6 +154,7 @@ class BootReceiver : BroadcastReceiver() {
             a == "android.intent.action.QUICKBOOT_POWERON"
         ) {
             JerryAlarms.rescheduleAll(ctx)
+            TaskReminders.rescheduleAll(ctx)
             WeatherScheduler.apply(ctx)
             ReminderScheduler.apply(ctx)
             UpdateScheduler.apply(ctx)
