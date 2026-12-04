@@ -644,6 +644,13 @@ class JerryAccessibilityService : AccessibilityService() {
 
     private fun tap(x: Float, y: Float) = stroke(x, y, x, y, 60)
 
+    /** Double-tap at a point: Chrome zooms into that part of the page. */
+    fun doubleTapAt(x: Int, y: Int): Boolean {
+        val first = tap(x.toFloat(), y.toFloat())
+        main.postDelayed({ tap(x.toFloat(), y.toFloat()) }, 130)
+        return first
+    }
+
     /** Pull a panel down from the top edge: corner "right" = quick settings / control center, "left" = notifications. */
     fun edgeSwipe(corner: String, expanded: Boolean): Boolean {
         val dm = resources.displayMetrics

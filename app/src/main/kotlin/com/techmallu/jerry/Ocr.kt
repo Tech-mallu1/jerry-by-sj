@@ -22,6 +22,19 @@ object Ocr {
         return null
     }
 
+    class Line(val text: String, val b: IntArray)
+
+    /** Every line of text on the screenshot with its box. */
+    fun lines(bmp: Bitmap, cb: (List<Line>) -> Unit) {
+        try {
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(InputImage.fromBitmap(bmp, 0))
+                .addOnSuccessListener { t ->
+                    cb(t.textBlocks.flatMap { it.lines }.mapNotNull { l -> l.boundingBox?.let { Line(l.text, intArrayOf(it.left, it.top, it.right, it.bottom)) } })
+                }
+                .addOnFailureListener { cb(emptyList()) }
+        } catch (_: Throwable) { cb(emptyList()) }
+    }
+
     /** Read the letters and digits in one area of a screenshot (a captcha). Tries a plain and a high-contrast copy; cb gets the best guesses, best first. */
     fun readCode(bmp: Bitmap, area: IntArray, cb: (List<String>) -> Unit) {
         val l = area[0].coerceIn(0, bmp.width - 2); val t = area[1].coerceIn(0, bmp.height - 2)

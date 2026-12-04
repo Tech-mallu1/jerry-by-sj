@@ -2,6 +2,8 @@ package com.techmallu.jerry
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -94,14 +96,112 @@ object PscRunner {
         return b
     }
 
+    /** Paste [text] into the focused box with the root shell (works when the page does not accept typed text). */
+    private fun paste(ctx: Context, text: String): Boolean = try {
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("jerry", text))
+        Priv.su("input keycombination 113 29")            // select all, so a retry replaces what is there
+        nap(150)
+        val r = Priv.su("input keyevent 279")
+        nap(350)
+        r != null && r.first == 0
+    } catch (_: Throwable) { false }
+
+    private fun clearClip(ctx: Context) {
+        try { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "")) } catch (_: Throwable) {}
+    }
+
     /** Put [text] in one of the login boxes. The page moves when the keyboard opens, so the box is looked up again every time. */
-    private fun typeField(svc: JerryAccessibilityService, my: Int, which: String, text: String): Boolean {
+    private fun typeField(ctx: Context, svc: JerryAccessibilityService, my: Int, which: String, text: String): Boolean {
         val s = waitKind(my, setOf("login"), 6_000) ?: return false
         val L = s.optJSONObject("login") ?: return false
         if (!L.optBoolean("ok")) return false
         svc.tapRect(box(L.getJSONArray(which)))
-        nap(450)
-        return svc.typeText(text, true)
+        nap(500)
+        return svc.typeText(text, true) || paste(ctx, text)
+    }
+
+    /** What Jerry can see right now, in a few words (for when it gets stuck). */
+    private fun diag(svc: JerryAccessibilityService): String {
+        val snap = try { svc.snapshot() } catch (_: Exception) { null } ?: return "I can't read the screen at all."
+        val arr = try { JSONArray(snap.json) } catch (_: Exception) { JSONArray() }
+        var edits = 0
+        for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); if (o.optBoolean("e") || o.optString("cl").contains("EditText", true)) edits++ }
+        return "I can see ${arr.length()} items on the screen and $edits text boxes."
+    }
+
+    // ---- reading the login page as a picture, for when the page's own controls can't be read or typed into
+    private class Geo(val l: Int, val p: Double, val user: IntArray, val pass: IntArray?, val acc: IntArray, val login: IntArray?)
+
+    private fun geometry(svc: JerryAccessibilityService): Geo? {
+        val bmp = shot(svc) ?: return null
+        val latch = CountDownLatch(1)
+        var lines: List<Ocr.Line> = emptyList()
+        Ocr.lines(bmp) { lines = it; latch.countDown() }
+        latch.await(10, TimeUnit.SECONDS)
+        fun find(rx: String) = lines.firstOrNull { Regex(rx, RegexOption.IGNORE_CASE).containsMatchIn(it.text.trim()) }?.b
+        val user = find("^user\\s*id") ?: return null
+        val acc = find("access\\s*code") ?: return null
+        val pass = find("^pass\\s*word")
+        val p = if (pass != null) (pass[1] - user[1]).toDouble() else (acc[1] - user[1]) / 2.0
+        if (p < 8) return null
+        return Geo(user[0], p, user, pass, acc, find("^log\\s*in\\s*$"))
+    }
+
+    private fun ocrLogin(ctx: Context, svc: JerryAccessibilityService, cred: Pair<String, String>, my: Int): Boolean {
+        var zoom = 0
+        var codeFails = 0
+        var rounds = 0
+        while (live(my) && rounds++ < 8) {
+            val g = geometry(svc) ?: run { nap(1_500); null } ?: continue
+            if (g.p < 42 && zoom < 2) {                              // the page is zoomed out: double-tap the login box to zoom in
+                svc.doubleTapAt(g.l + (1.5 * g.p).toInt(), g.user[3] + (0.34 * g.p).toInt())
+                zoom++; nap(1_500); continue
+            }
+            note("Thulasi: reading the login page")
+            val capTop = g.acc[3] + (0.05 * g.p).toInt(); val capBot = g.acc[3] + (0.85 * g.p).toInt()
+            val bmp = shot(svc) ?: continue
+            val latch = CountDownLatch(1)
+            var guess: List<String> = emptyList()
+            Ocr.readCode(bmp, intArrayOf(g.l - 4, capTop, g.l + (3.3 * g.p).toInt(), capBot)) { guess = it; latch.countDown() }
+            latch.await(10, TimeUnit.SECONDS)
+            var code = guess.firstOrNull()
+            if (code == null && codeFails < 3) {
+                codeFails++
+                tapAt(svc, g.l + (3.2 * g.p).toInt(), g.acc[3] + (0.7 * g.p).toInt()); nap(1_300)
+                continue
+            }
+            if (code == null) {
+                code = askForCode(ctx, svc, intArrayOf(g.l + (3.2 * g.p).toInt(), g.acc[3] + (0.2 * g.p).toInt()), my) ?: return false
+                if (code.isEmpty()) return true
+            }
+            val items = listOf(Triple("user", cred.first, 0.0), Triple("pass", cred.second, 0.0), Triple("code", code, 0.0))
+            var typed = true
+            for ((which, text, _) in items) {
+                val gg = geometry(svc) ?: run { typed = false; null } ?: break
+                val y = when (which) {
+                    "user" -> gg.user[3] + 0.34 * gg.p
+                    "pass" -> (gg.pass?.get(3) ?: (gg.user[3] + gg.p.toInt())) + 0.34 * gg.p
+                    else -> gg.acc[3] + 1.07 * gg.p
+                }
+                tapAt(svc, gg.l + (1.3 * gg.p).toInt(), y.toInt()); nap(550)
+                if (!(svc.typeText(text, true) || paste(ctx, text))) { typed = false; break }
+            }
+            if (!typed) { nap(1_000); continue }
+            nap(300)
+            val r = Priv.su("input keyevent 66")                       // Enter in the access code box submits the form
+            if (r == null || r.first != 0) {
+                val gg = geometry(svc)
+                val lb = gg?.login
+                if (lb != null) svc.tapRect(lb) else if (gg != null) tapAt(svc, gg.l + (0.9 * gg.p).toInt(), (gg.acc[3] + 1.75 * gg.p).toInt())
+                else svc.imeEnter()
+            }
+            nap(3_500)
+            if (geometry(svc) == null) { clearClip(ctx); return true }   // the login labels are gone: we are in
+            codeFails++
+        }
+        clearClip(ctx)
+        return false
     }
 
     // ------------------------------------------------------------ the job
@@ -116,7 +216,7 @@ object PscRunner {
         if (mode == "login") { say(ctx, "Logged in to Thulasi."); return }
 
         note("Thulasi: opening Notifications")
-        if (!gotoSummary(svc, my)) { say(ctx, "I logged in, but I couldn't open the notifications page."); return }
+        if (!gotoSummary(svc, my)) { say(ctx, "I logged in, but I couldn't open the notifications page. " + diag(svc)); return }
         val results = JSONArray()
         val start = System.currentTimeMillis()
         val cats = waitKind(my, setOf("summary"), 8_000)?.optJSONArray("cats") ?: JSONArray()
@@ -139,9 +239,16 @@ object PscRunner {
     private fun login(ctx: Context, svc: JerryAccessibilityService, cred: Pair<String, String>, my: Int): Boolean {
         var submits = 0
         var codeFails = 0
+        var zoomed = 0
+        var typeFails = 0
         while (live(my) && submits < 5) {
-            val s = waitKind(my, setOf("login", "home", "summary", "list", "result"), 25_000)
-                ?: run { say(ctx, "The Thulasi page didn't load."); return false }
+            val s = waitKind(my, setOf("login", "home", "summary", "list", "result"), if (submits == 0) 12_000 else 25_000)
+            if (s == null) {                                     // the page's controls can't be read: read the picture instead
+                note("Thulasi: reading the screen as a picture. " + diag(svc))
+                if (ocrLogin(ctx, svc, cred, my)) return true
+                say(ctx, "I couldn't log in to Thulasi. " + diag(svc) + " Open the login page and try again.")
+                return false
+            }
             if (s.optString("kind") != "login") return true
             var Lx = s.optJSONObject("login")
             if (Lx == null || !Lx.optBoolean("ok")) {               // boxes are above the visible part: scroll up and look again
@@ -150,6 +257,13 @@ object PscRunner {
                 if (Lx == null || !Lx.optBoolean("ok")) { nap(1_200); submits++; continue }
             }
             val L: JSONObject = Lx!!
+            // zoomed out (the page opens like a desktop site): double-tap the login box so it is big enough to hit
+            val ub = box(L.getJSONArray("user"))
+            if (ub[3] - ub[1] < 55 && zoomed < 2) {
+                val pb = box(L.getJSONArray("pass"))
+                svc.doubleTapAt((ub[0] + ub[2]) / 2, (ub[3] + pb[1]) / 2)
+                zoomed++; nap(1_500); continue
+            }
             val err = L.optString("err").lowercase()
             if (err.isNotEmpty()) {
                 if (Regex("lock|block").containsMatchIn(err)) { say(ctx, "Thulasi says the account is locked. I stopped."); return false }
@@ -176,13 +290,16 @@ object PscRunner {
                     continue
                 }
             } else {
-                code = askForCode(ctx, svc, L, my) ?: return false
+                code = askForCode(ctx, svc, intArrayOf(L.getJSONArray("speaker").getInt(0), L.getJSONArray("speaker").getInt(1)), my) ?: return false
                 if (code.isEmpty()) return true
             }
             // 2) type everything, then press Log In
             note("Thulasi: logging in")
-            if (!typeField(svc, my, "user", cred.first) || !typeField(svc, my, "pass", cred.second) || !typeField(svc, my, "code", code)) {
-                nap(1_000); submits++; continue
+            if (!typeField(ctx, svc, my, "user", cred.first) || !typeField(ctx, svc, my, "pass", cred.second) || !typeField(ctx, svc, my, "code", code)) {
+                typeFails++
+                note("Thulasi: I couldn't type into the box. " + diag(svc))
+                if (typeFails >= 2) { if (ocrLogin(ctx, svc, cred, my)) return true; say(ctx, "I couldn't type into the Thulasi login. " + diag(svc)); return false }
+                nap(1_000); continue
             }
             nap(400)
             submits++
@@ -197,10 +314,9 @@ object PscRunner {
     }
 
     /** OCR failed three times: play the audio code and wait for you to say it. "" = you logged in yourself, null = nothing came. */
-    private fun askForCode(ctx: Context, svc: JerryAccessibilityService, L: JSONObject, my: Int): String? {
+    private fun askForCode(ctx: Context, svc: JerryAccessibilityService, sp: IntArray, my: Int): String? {
         pendingCode = null
-        val sp = L.getJSONArray("speaker")
-        tapAt(svc, sp.getInt(0), sp.getInt(1))
+        tapAt(svc, sp[0], sp[1])
         Brain.pscNeedCode(true)
         say(ctx, "I couldn't read the code. I played it. Say the letters, like capital Y, three, capital M, three, nine, five.")
         val end = System.currentTimeMillis() + 150_000
