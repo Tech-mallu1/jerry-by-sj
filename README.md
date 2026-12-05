@@ -431,3 +431,6 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 
 ## v1.28.0
 - "play khali bali on tv" (also "cast X to tv", "put on X on the tv"): opens YouTube search results, connects the cast button to your TV, taps the first real video (skips sponsored cards) and checks it says "Playing on ...". TV name is a setting (default Living Room TV).
+
+## v1.28.1
+- Play on tv, reordered as you described: open the first real video and check it is actually playing on the phone, single tap on the player so the controls show, tap the cast button, choose the TV, confirm "Playing on ...". Retries the video tap if the player did not open.

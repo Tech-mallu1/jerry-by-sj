@@ -40,16 +40,50 @@ object TvCast {
 
     private fun anyText(ns: List<N>, vararg rx: String) = ns.any { n -> rx.any { Regex(it, RegexOption.IGNORE_CASE).containsMatchIn(n.text) } }
 
-    /** Cast button -> "Select a device" sheet -> the TV. True when YouTube says it is playing on the TV. */
-    private fun castToTv(tv: String): Boolean {
-        val cast = waitFor(5_000) { ns -> ns.firstOrNull { Regex("^cast|cast\\.|connect to a device", RegexOption.IGNORE_CASE).containsMatchIn(it.text) && it.b[1] < 400 && it.b[2] - it.b[0] > 20 } }
-            ?: return (nodes()?.second?.let { anyText(it, "playing on") } ?: false)
-        tap(cast)
+    private fun h() = svc()?.resources?.displayMetrics?.heightPixels ?: 2400
+    private fun w() = svc()?.resources?.displayMetrics?.widthPixels ?: 1080
+
+    private fun castNode(ns: List<N>): N? = ns.firstOrNull {
+        Regex("^cast|cast\\.|cast button|connect to a device", RegexOption.IGNORE_CASE).containsMatchIn(it.text) && it.b[1] < h() * 0.4 && it.b[2] - it.b[0] > 20
+    }
+
+    /** Is a video open in the player (not just the results list)? */
+    private fun inPlayer(ns: List<N>) = anyText(ns, "pause video", "play video\\b.*(?:minimi|expand)", "minimi[sz]e", "seek bar", "video player", "playing on", "subscribe") &&
+        !ns.any { it.text.contains("Search YouTube", true) } || ns.any { Regex("^(?:pause|play) video$|^pause$|^replay$", RegexOption.IGNORE_CASE).containsMatchIn(it.text.trim()) }
+
+    /** Open the first real video and make sure it is playing in the player. */
+    private fun openFirstVideo(): Boolean {
+        repeat(3) { attempt ->
+            val vid = waitFor(6_000) { ns -> ns.firstOrNull { it.text.contains("play video", true) && !Regex("sponsored|\\bad\\b|install|shorts", RegexOption.IGNORE_CASE).containsMatchIn(it.text) } }
+            if (vid == null) { svc()?.swipe("down"); nap(900); return@repeat }
+            if (attempt % 2 == 0) tap(vid)
+            else {                                                                    // second try: a tap on the thumbnail's left part, then an accessibility click on the title
+                svc()?.pressAt(vid.b[0] + (vid.b[2] - vid.b[0]) / 3, vid.b[1] + (vid.b[3] - vid.b[1]) / 3, 90)
+            }
+            nap(2_500)
+            if (waitFor(7_000) { ns -> if (inPlayer(ns)) ns.firstOrNull() else null } != null) return true
+        }
+        return false
+    }
+
+    /** One tap on the video shows its controls (cast button at the top); tap the cast button; pick the TV; wait for "Playing on". */
+    private fun castFromPlayer(tv: String): Boolean {
+        var cast: N? = null
+        repeat(4) {
+            if (cast != null) return@repeat
+            cast = nodes()?.second?.let { castNode(it) }
+            if (cast == null) {
+                svc()?.pressAt((w() * 0.5f).toInt(), (h() * 0.12f).toInt(), 80)               // single tap on the player: controls appear
+                cast = waitFor(2_500) { ns -> castNode(ns) }
+            }
+        }
+        val c = cast ?: return false
+        tap(c)
         val dev = waitFor(6_000) { ns -> ns.firstOrNull { it.text.contains(tv, true) } }
             ?: waitFor(1_500) { ns -> ns.firstOrNull { Regex("living room|android tv|google tv", RegexOption.IGNORE_CASE).containsMatchIn(it.text) } }
             ?: return false
         tap(dev)
-        return waitFor(8_000) { ns -> ns.firstOrNull { Regex("playing on|connected to", RegexOption.IGNORE_CASE).containsMatchIn(it.text) } } != null
+        return waitFor(10_000) { ns -> ns.firstOrNull { Regex("playing on|connected to", RegexOption.IGNORE_CASE).containsMatchIn(it.text) } } != null
     }
 
     /** Blocking. Returns what to say ("" = nothing more). */
@@ -68,19 +102,10 @@ object TvCast {
             return false to "YouTube didn't show any results for $query."
         }
         nap(1_000)
-        // 2. connect to the TV from the results page, so the next video opens on it
-        var casting = castToTv(tv)
-        nap(800)
-        // 3. the first real video: skip sponsored cards
-        var vid = waitFor(6_000) { ns -> ns.firstOrNull { it.text.contains("play video", true) && !Regex("sponsored|\\bad\\b|install|shorts", RegexOption.IGNORE_CASE).containsMatchIn(it.text) } }
-        if (vid == null) { svc()?.swipe("down"); nap(900); vid = waitFor(4_000) { ns -> ns.firstOrNull { it.text.contains("play video", true) } } }
-        if (vid == null) return false to "I couldn't find a video to play."
-        tap(vid)
-        // 4. if it is playing on the phone instead, cast it from the player
-        nap(3_500)
-        val on = waitFor(6_000) { ns -> ns.firstOrNull { it.text.contains("Playing on", true) } }
-        if (on == null) casting = castToTv(tv)
-        else casting = true
-        return if (casting) true to "" else false to "The video is playing on the phone; I couldn't connect to $tv."
+        // 2. play the first real video on the phone first (skipping sponsored cards)
+        if (!openFirstVideo()) return false to "I couldn't open a video for $query."
+        // 3. tap the player once, press the cast button, choose the TV
+        val ok = castFromPlayer(tv)
+        return if (ok) true to "" else false to "The video is playing on the phone; I couldn't cast it to $tv."
     }
 }
