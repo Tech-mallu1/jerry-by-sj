@@ -399,3 +399,7 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 ## v1.26.3
 - Telegram X (from your video): opens bot chats by search icon, typing, tapping the first result ("Truecaller", "Peru" finds the Malayalam name); reads everything by OCR; send arrow found at the right end of the message box.
 - Movie options in Telegram X are wrapped text links ("[1021 MB] name / 1080p ...") and are now merged and tapped; the file card downloads via its round icon; Join Channel is tapped by OCR.
+
+## v1.26.4
+- Bots open from built-in defaults (t.me/TrueCalleRobot, t.me/PeruchazhiX1bot); in Telegram X the bot profile page is passed by tapping its message button.
+- Movie: after the quality tap Jerry presses START, then JOIN UPDATES CHANNEL, then JOIN / REQUEST TO JOIN on the channel page, goes back and taps the file card icon (never taps a download already running).

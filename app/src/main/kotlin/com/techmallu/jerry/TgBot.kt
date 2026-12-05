@@ -75,6 +75,22 @@ object TgBot {
         return out.toString()
     }
 
+    /** One step of "join the updates channel": tap the banner, or the JOIN / REQUEST TO JOIN button on the channel page. True if it tapped something. */
+    private fun joinStep(): Boolean {
+        val lines = ocrList(); val h = screenH()
+        val inChat = lines.any { it.first.contains("Message", true) } || lines.any { it.first.trim() == "START" }
+        val page = lines.lastOrNull { it.second[1] >= (h * 0.80f).toInt() && Regex("^(request to join|join)( channel| group)?$", RegexOption.IGNORE_CASE).containsMatchIn(it.first.trim()) }
+        if (!inChat && page != null) { svc()?.tapRect(page.second); nap(2_500); svc()?.back(); nap(1_500); return true }
+        val banner = lines.lastOrNull { it.second[1] >= (h * 0.45f).toInt() && Regex("updates?\\s*channel", RegexOption.IGNORE_CASE).containsMatchIn(it.first) }
+        if (banner != null && lines.any { it.first.contains("please join", true) }) { svc()?.tapRect(banner.second); nap(2_500); return true }
+        return false
+    }
+
+    private fun ocrList(): List<Pair<String, IntArray>> {
+        val a = try { JSONArray(ocrNodes() ?: "[]") } catch (_: Exception) { return emptyList() }
+        return (0 until a.length()).map { val o = a.getJSONObject(it); val b = o.getJSONArray("b"); o.optString("t") to intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)) }
+    }
+
     /** Accessibility nodes, topped up with OCR lines when the screen has little readable text. */
     private fun readScreen(): String {
         val a = nodesJson() ?: "[]"
@@ -121,17 +137,26 @@ object TgBot {
 
     /** Open the bot's chat straight from its @username (tg://resolve), Telegram X first. */
     private fun openByUser(ctx: Context, userIn: String): Boolean {
-        val user = userIn.trim().removePrefix("@").removePrefix("https://t.me/")
+        val user = userIn.trim().removePrefix("@").removePrefix("https://t.me/").removePrefix("t.me/")
         if (user.isEmpty()) return false
         for (pkg in PKGS.filter { Apps.installed(ctx, it) }) {
             try {
                 val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("tg://resolve?domain=$user"))
                     .setPackage(pkg).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 ctx.startActivity(i)
-                nap(2_600)
-                if (hasEditable(nodesJson())) return true
-                val ocr = ocrNodes()
-                if (ocr != null && (ocr.contains("Message", true) || ocr.contains(user, true))) return true
+                nap(3_000)
+                repeat(2) {
+                    if (hasEditable(nodesJson())) return true
+                    val ocr = ocrNodes() ?: ""
+                    if (ocr.contains("Message", true) && !ocr.contains("MEDIA")) return true
+                    // Telegram X opens the bot's profile first: tap the round blue message button (right edge of the cover photo)
+                    if (ocr.contains("Notifications", true) || ocr.contains("MEDIA")) {
+                        val w = screenW(); val h = screenH()
+                        svc()?.tapRect(intArrayOf((w * 0.84f).toInt(), (h * 0.27f).toInt(), (w * 0.95f).toInt(), (h * 0.35f).toInt()))
+                        nap(2_000)
+                    }
+                }
+                if (hasEditable(nodesJson()) || (ocrNodes() ?: "").contains("Message", true)) return true
             } catch (_: Throwable) {}
         }
         return false
@@ -201,7 +226,7 @@ object TgBot {
             if (number.isEmpty()) { say(ctx, "I couldn't find an unknown caller in your call log."); return@launch }
             Brain.tgKnown(number).takeIf { it.isNotEmpty() }?.let { say(ctx, it); return@launch }
         }
-        if (!openChat(ctx, TRUECALLER, Prefs.str(ctx, Prefs.TG_TRUE_USER, ""), "Truecaller")) { say(ctx, "I couldn't open the Truecaller chat in Telegram."); return@launch }
+        if (!openChat(ctx, TRUECALLER, Prefs.str(ctx, Prefs.TG_TRUE_USER, "").ifBlank { "TrueCalleRobot" }, "Truecaller")) { say(ctx, "I couldn't open the Truecaller chat in Telegram."); return@launch }
         note("Truecaller: sending the number")
         if (!send(number)) { say(ctx, "I couldn't send the number in the chat."); return@launch }
         nap(2_500)
@@ -238,7 +263,7 @@ object TgBot {
 
     // ------------------------------------------------------------ download a movie
     fun movie(ctx: Context, name: String) = launch(ctx) { my ->
-        if (!openChat(ctx, MOVIE_CHAT, Prefs.str(ctx, Prefs.TG_MOVIE_USER, ""), "Peru")) { say(ctx, "I couldn't open the movie chat in Telegram."); return@launch }
+        if (!openChat(ctx, MOVIE_CHAT, Prefs.str(ctx, Prefs.TG_MOVIE_USER, "").ifBlank { "PeruchazhiX1bot" }, "Peru")) { say(ctx, "I couldn't open the movie chat in Telegram."); return@launch }
         note("Movie: asking for $name")
         if (!send(name)) { say(ctx, "I couldn't send the movie name."); return@launch }
         // wait for the quality buttons
@@ -246,6 +271,8 @@ object TgBot {
         var count = 0
         val end = System.currentTimeMillis() + 75_000
         var stableFor = 0
+        var joinedFirst = false
+        var resent = false
         while (live(my) && System.currentTimeMillis() < end) {
             nap(3_000)
             val o = Brain.tgOptions(readScreen())
@@ -254,6 +281,8 @@ object TgBot {
             count = n
             if (n > 0) optsJson = o
             if (n > 0 && stableFor >= 1) break
+            if (n == 0 && joinStep()) { joinedFirst = true; note("Movie: joining the channel first"); continue }
+            if (n == 0 && joinedFirst && !resent) { resent = true; send(name) }
         }
         val opts = try { JSONArray(optsJson) } catch (_: Exception) { JSONArray() }
         if (opts.length() == 0) { say(ctx, "The chat did not send any quality options for $name."); return@launch }
@@ -273,34 +302,38 @@ object TgBot {
         for (i in 0 until fresh.length()) if (fresh.getJSONObject(i).getString("label") == label) target = fresh.getJSONObject(i).getJSONArray("b")
         svc()?.tapRect(intArrayOf(target.getInt(0), target.getInt(1), target.getInt(2), target.getInt(3)))
         note("Movie: asked for $label")
-        // the bot may ask you to join its channel first, then sends the file: join, come back, tap the file to download
+        // After the tap: START bar -> (maybe) "JOIN UPDATES CHANNEL" -> channel page JOIN / REQUEST TO JOIN -> back -> file card -> tap its icon
         var started = false
-        var joined = false
-        val end2 = System.currentTimeMillis() + 75_000
+        val end2 = System.currentTimeMillis() + 90_000
+        var tappedStart = 0
         while (live(my) && !started && System.currentTimeMillis() < end2) {
-            nap(2_500)
-            if (click(listOf("Join Channel", "JOIN CHANNEL", "Join channel", "Join", "JOIN", "Request to join", "Join group"), false, 2_000)) {
-                joined = true; note("Movie: joined the channel"); nap(2_500)
-                if (!hasEditable(nodesJson())) { svc()?.back(); nap(1_500) }            // back to the bot chat
+            nap(2_200)
+            val lines = ocrList()
+            if (lines.isEmpty()) continue
+            val h = screenH(); val w = screenW()
+            fun find(re: Regex, minY: Int = 0): Pair<String, IntArray>? = lines.lastOrNull { it.second[1] >= minY && re.containsMatchIn(it.first.trim()) }
+            // 1. the file card: not started shows "1,021.29 MiB MKV", started shows "12% of 1,021.29 MiB"
+            val sized = find(Regex("\\d[\\d,.]*\\s*(MiB|GiB)", RegexOption.IGNORE_CASE), (h * 0.12f).toInt())
+            if (sized != null) {
+                if (Regex("%\\s*of", RegexOption.IGNORE_CASE).containsMatchIn(sized.first)) { started = true; break }   // already downloading
+                val b = sized.second
+                svc()?.tapRect(intArrayOf((w * 0.04f).toInt(), b[1] - 75, (w * 0.20f).toInt(), b[3] + 5))
+                nap(1_500)
+                val again = ocrList().lastOrNull { Regex("%\\s*of", RegexOption.IGNORE_CASE).containsMatchIn(it.first) }
+                if (again != null) { started = true; break }
                 continue
             }
-            if (click(listOf("Download", "Download file", "Download media"), false, 1_500)) { started = true; break }
-            // Telegram X file card: "1,021.29 MiB MKV" with a round icon to its left; tapping the icon starts the download
-            val card = tapOcr(Regex("\\d[\\d,.]*\\s*(MiB|GiB)", RegexOption.IGNORE_CASE), (screenH() * 0.2f).toInt())
-            if (card != null) {
-                svc()?.tapRect(intArrayOf((screenW() * 0.04f).toInt(), card[1] - 70, (screenW() * 0.2f).toInt(), card[3]))
-                started = true; break
-            }
-            if (tapOcr(Regex("join (updates )?channel|request to join", RegexOption.IGNORE_CASE)) != null) { joined = true; nap(2_500); svc()?.back(); nap(1_500); continue }
-            // the file bubble: tap its name (.mkv / .mp4) as seen by OCR
-            val shot = try { JSONArray(ocrNodes() ?: "[]") } catch (_: Exception) { JSONArray() }
-            for (i in shot.length() - 1 downTo 0) {
-                val o = shot.getJSONObject(i)
-                if (Regex("\\.(mkv|mp4|avi)", RegexOption.IGNORE_CASE).containsMatchIn(o.optString("t"))) {
-                    val b = o.getJSONArray("b")
-                    svc()?.tapRect(intArrayOf(b.getInt(0), b.getInt(1) - 70, b.getInt(2), b.getInt(3) + 70))   // the arrow sits left of / above the name
-                    started = true; break
-                }
+            // 2. the START bar at the bottom of the chat
+            val start = find(Regex("^START$"), (h * 0.85f).toInt())
+            if (start != null && tappedStart < 3) { tappedStart++; svc()?.tapRect(start.second); note("Movie: START"); continue }
+            // 3. the join button on the channel page (no composer, no START)
+            val inChat = lines.any { it.first.contains("Message", true) } || start != null
+            val joinPage = find(Regex("^(request to join|join)( channel| group)?$", RegexOption.IGNORE_CASE), (h * 0.80f).toInt())
+            if (!inChat && joinPage != null) { svc()?.tapRect(joinPage.second); note("Movie: joining"); nap(2_500); svc()?.back(); nap(1_500); continue }
+            // 4. the "JOIN UPDATES CHANNEL" button just above the message box
+            val banner = find(Regex("updates?\\s*channel", RegexOption.IGNORE_CASE), (h * 0.45f).toInt())
+            if (banner != null && lines.none { it.first.contains("please join", true) && it.second[1] > banner.second[1] }) {
+                svc()?.tapRect(banner.second); note("Movie: opening the updates channel"); nap(2_500); continue
             }
         }
         say(ctx, if (started) "Downloading $name, $label. Telegram will keep going in the background."
