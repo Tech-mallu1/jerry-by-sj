@@ -39,6 +39,7 @@ import reminder
 import phototools
 import tvremote
 import calc
+import jyotish
 import psc
 import tgbot
 import gmailscan
@@ -90,6 +91,7 @@ def configure(cfg_json):
         try:
             psc.init(_cfg["store"] + ".psc.json")
             tgbot.init(_cfg["store"] + ".nums.json")
+            jyotish.init(_cfg["store"] + ".jyotish.json")
         except Exception:
             pass
     if _cfg.get("lib"):
@@ -1538,6 +1540,9 @@ def _route(raw, t, lang):
         return _out("say", qc["say"], "en")
 
     # --- reminders: "remind me to drink water at 3 pm" / "... after 5 minutes"
+    _jy = jyotish.handle(raw)
+    if _jy:
+        return _out("say", _jy, "en")
     _cs = calc.say(raw, bool(is_ml(raw)))
     if _cs:
         return _out("say", _cs, lang)

@@ -434,3 +434,7 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 
 ## v1.28.1
 - Play on tv, reordered as you described: open the first real video and check it is actually playing on the phone, single tap on the player so the controls show, tap the cast button, choose the TV, confirm "Playing on ...". Retries the video tap if the player did not open.
+
+## v1.29.0
+- **Jerry the Jyotishi** (`jyotish.py`, offline): say "astrology" or give date, time and place of birth (Kerala towns, Indian cities, Gulf and world cities built in). Jerry saves it (also "birth details for wife…") and answers rasi, nakshatra, lagna, dasha/antardasha, doshas and yogas, career/marriage/wealth/health/education/children/property/foreign topics by house and lord, remedies, transits (Sade Sati), today's panchang and Rahu kalam, ashtakoota porutham between two saved people, and a full reading, with Gita and Mahabharata touches. Sidereal Lahiri, whole-sign houses.
+- **Play on TV**: after the YouTube search Jerry now scrolls past sponsored/ad videos, opens the first real video, taps once for the Cast button, then casts to the TV.

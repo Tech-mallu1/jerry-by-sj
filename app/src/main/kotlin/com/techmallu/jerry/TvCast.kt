@@ -51,15 +51,25 @@ object TvCast {
     private fun inPlayer(ns: List<N>) = anyText(ns, "pause video", "play video\\b.*(?:minimi|expand)", "minimi[sz]e", "seek bar", "video player", "playing on", "subscribe") &&
         !ns.any { it.text.contains("Search YouTube", true) } || ns.any { Regex("^(?:pause|play) video$|^pause$|^replay$", RegexOption.IGNORE_CASE).containsMatchIn(it.text.trim()) }
 
+    /** The first real result that is properly on screen. The results page starts with a huge sponsored video ad that pushes the real
+     *  videos to the bottom edge, so scroll until one is fully visible (your recording stopped right there). */
+    private fun realVideo(): N? {
+        val ban = Regex("sponsored|\\bad\\b|install|shorts", RegexOption.IGNORE_CASE)
+        repeat(6) {
+            val ns = nodes()?.second ?: emptyList()
+            val v = ns.firstOrNull { it.text.contains("play video", true) && !ban.containsMatchIn(it.text) && it.b[1] > h() * 0.08 && it.b[3] < h() * 0.9 && it.b[3] - it.b[1] > h() * 0.08 }
+            if (v != null) return v
+            svc()?.swipe("down"); nap(1_100)
+        }
+        return null
+    }
+
     /** Open the first real video and make sure it is playing in the player. */
     private fun openFirstVideo(): Boolean {
         repeat(3) { attempt ->
-            val vid = waitFor(6_000) { ns -> ns.firstOrNull { it.text.contains("play video", true) && !Regex("sponsored|\\bad\\b|install|shorts", RegexOption.IGNORE_CASE).containsMatchIn(it.text) } }
-            if (vid == null) { svc()?.swipe("down"); nap(900); return@repeat }
+            val vid = realVideo() ?: return@repeat
             if (attempt % 2 == 0) tap(vid)
-            else {                                                                    // second try: a tap on the thumbnail's left part, then an accessibility click on the title
-                svc()?.pressAt(vid.b[0] + (vid.b[2] - vid.b[0]) / 3, vid.b[1] + (vid.b[3] - vid.b[1]) / 3, 90)
-            }
+            else svc()?.pressAt(vid.b[0] + (vid.b[2] - vid.b[0]) / 3, vid.b[1] + (vid.b[3] - vid.b[1]) / 3, 90)
             nap(2_500)
             if (waitFor(7_000) { ns -> if (inPlayer(ns)) ns.firstOrNull() else null } != null) return true
         }
