@@ -167,3 +167,18 @@ def test_truecaller_real_format():
     nf = tgbot.finish_lookup("8317465687", r.replace("Sonia Isac Painter Cochin", "Not Found"))
     assert "no name" in nf and "Airtel" in nf
     assert "not a valid" in tgbot.finish_lookup("1", "Oops! It seems you've entered an invalid number.")
+
+
+def test_no_junk_name():
+    import tgbot
+    assert tgbot.parse_name("Going back\nCountry: India") == ""
+    assert tgbot.parse_name("Name: Sonia Isac\nCarrier: Airtel") == "Sonia Isac"
+
+
+def test_options_wrapped_links():
+    import tgbot
+    nodes = [N("[1021.29 MB] Avengers Age of Ultron (2015)", [30, 100, 900, 140]), N("1080p AV1 Dual Audio (Eng Hin) mkv", [30, 145, 900, 185]),
+             N("[1020.00 MB] Avengers Infinity War 1080p", [30, 230, 900, 270]), N("AV1 Dual Audio (Eng Hin) mkv", [30, 275, 900, 315]),
+             N("[172.07 MB] Avengers Assemble S01E01 mkv", [30, 400, 900, 440]), N("Pages", [30, 500, 200, 540])]
+    o = tgbot.parse_options(json.dumps(nodes))
+    assert len(o) == 2 and o[0]["q"] == 1080 and round(o[0]["mb"]) == 1021 and o[0]["b"][1] == 100

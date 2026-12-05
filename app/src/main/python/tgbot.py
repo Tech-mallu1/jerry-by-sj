@@ -187,10 +187,6 @@ def parse_name(reply):
             return v
     if re.search(r"(?:^|\n)\s*name\s*[:\-–=]", reply, re.I):
         return ""                                   # the bot has a Name line and it says not found
-    for ln in reply.split("\n"):
-        ln = ln.strip(" *_`")
-        if 2 <= len(ln) <= 60 and not re.search(r"\d{5,}|says|^(?:searching|please|number|phone|result|carrier|location|spam|type|country|whatsapp)", ln, re.I):
-            return ln
     return ""
 
 
@@ -215,7 +211,7 @@ def finish_lookup(number, reply):
 
 
 # ------------------------------------------------------------------ movie quality options
-_Q = re.compile(r"(2160p|4k|1440p|1080p|720p|480p|360p|\bfhd\b|\buhd\b|\bhd\b)", re.I)
+_Q = re.compile(r"(?<![\d.,])(2160p?|4k|1440p?|1080p?|720p?|480p?|360p?(?!\d)|\bfhd\b|\buhd\b|\bhd\b)", re.I)
 _SZ = re.compile(r"(\d+(?:\.\d+)?)\s*(gb|mb)\b", re.I)
 
 
@@ -235,13 +231,35 @@ def _qnum(s):
     return {"4k": 2160, "uhd": 2160, "fhd": 1080, "hd": 720}.get(t) or int(re.sub(r"\D", "", t) or 0)
 
 
+_OPT_START = re.compile(r"^\s*[\[(]?\s*\d+(?:[.,]\d+)?\s*(?:gb|mb)\s*[\])]", re.I)
+
+
+def _merge_lines(nodes):
+    """Telegram X shows options as text links that wrap over two lines ("[1.05 GB] Name" / "1080p ... mkv"). Join them."""
+    srt = sorted(nodes, key=lambda n: (n["b"][1], n["b"][0]))
+    out, i = [], 0
+    while i < len(srt):
+        n = srt[i]
+        if _OPT_START.match(_lab(n)) and not n.get("e"):
+            lab, b, j = _lab(n), list(n["b"]), i + 1
+            while j < len(srt) and srt[j]["b"][1] - b[3] < 90 and not _OPT_START.match(_lab(srt[j])) \
+                    and not re.match(r"^(?:■\s*)?pages|^\d+/\d+$|^next", _lab(srt[j]), re.I) and not srt[j].get("e"):
+                lab += " " + _lab(srt[j]); b[3] = max(b[3], srt[j]["b"][3]); j += 1
+            m = dict(n); m["t"] = lab; m["d"] = ""; m["b"] = [n["b"][0], n["b"][1], max(n["b"][2], b[2]), n["b"][3]]
+            m["c"] = True                                    # a tappable link
+            out.append(m); i = j
+        else:
+            out.append(n); i += 1
+    return out
+
+
 def parse_options(nodes_json):
-    nodes = _nodes(nodes_json)
+    nodes = _merge_lines(_nodes(nodes_json))
     opts = []
     for n in nodes:
         lab = _lab(n)
         q = _qnum(lab)
-        if not q or n.get("e") or len(lab) > 120:
+        if not q or n.get("e") or len(lab) > 200:
             continue
         size = _mb(lab)
         if not size:

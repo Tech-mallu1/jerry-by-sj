@@ -391,3 +391,11 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 - Telegram: new settings card for the Truecaller and movie bot @usernames; chats open via tg://resolve (Telegram X first), fallback to search and tapping the first result.
 - Telegram X draws its own rows, so Jerry now also reads the screen by OCR.
 - Truecaller replies: picks your own message, "Name: Not Found" handled (reports carrier), invalid-number reply spoken.
+
+## v1.26.2
+- Truecaller: no more guessing a name from stray lines (it read "going back"); only a "Name:" line counts.
+- Movie: after choosing a size Jerry taps Join Channel, goes back, then taps Download / the file to start it.
+
+## v1.26.3
+- Telegram X (from your video): opens bot chats by search icon, typing, tapping the first result ("Truecaller", "Peru" finds the Malayalam name); reads everything by OCR; send arrow found at the right end of the message box.
+- Movie options in Telegram X are wrapped text links ("[1021 MB] name / 1080p ...") and are now merged and tapped; the file card downloads via its round icon; Join Channel is tapped by OCR.
