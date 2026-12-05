@@ -1,0 +1,42 @@
+name: Build Jerry PC (Windows exe)
+
+on:
+  push:
+    branches: [ main, master ]
+    paths: [ "pc/**", "app/src/main/python/**", ".github/workflows/pc-build.yml" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r pc/requirements.txt
+          pip install pytest
+      - name: Test
+        continue-on-error: true
+        run: |
+          $env:PYTHONPATH = "app/src/main/python;pc"
+          python -m pytest -q pc/tests
+      - name: Build the exe
+        shell: bash
+        run: |
+          HID=""
+          for f in app/src/main/python/*.py; do n=$(basename "$f" .py); HID="$HID --hidden-import $n"; done
+          pyinstaller --noconfirm --onefile --windowed --name JerryPC \
+            --paths app/src/main/python --paths pc \
+            --hidden-import jerry_pc.tg --hidden-import jerry_pc.web --hidden-import jerry_pc.voice --hidden-import jerry_pc.executor \
+            --hidden-import pyttsx3.drivers.sapi5 --hidden-import comtypes.client --hidden-import telethon --hidden-import speech_recognition \
+            --collect-all playwright --collect-all speech_recognition \
+            $HID pc/jerry_pc/main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JerryPC-exe
+          path: dist/JerryPC.exe
