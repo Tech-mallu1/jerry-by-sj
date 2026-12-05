@@ -418,3 +418,7 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 
 ## v1.27.1
 - TV control through your "Remote for Android TV" app: "turn on/off tv", "tv volume up 5", "mute the tv", "tv channel next", "tv home/back/menu/ok/up/down/left/right", "pause the tv", "open YouTube/Netflix/Prime Video on tv". Reports if the TV is unreachable.
+
+## v1.27.2
+- Calculator: say or type any sum ("1+3", "what is 15 percent of 2400", "square root of 144", "two hundred times twelve", "1.5 lakh divided by 12", "5 factorial") and Jerry answers it.
+- TV: the remote app opens on a device list, so Jerry taps your paired TV first and waits for "Connected" (says so if the TV stays unreachable).

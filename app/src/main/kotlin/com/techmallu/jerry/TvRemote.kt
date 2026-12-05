@@ -33,18 +33,32 @@ object TvRemote {
         val s = svc() ?: return false to "Turn on Jerry's accessibility service first."
         val pkg = findPkg(ctx) ?: return false to "I couldn't find your Remote for Android TV app."
         Actions.openApp(ctx, pkg)
-        val end = System.currentTimeMillis() + 9_000
-        var json = ""
+        // The app opens on a device list ("Living Room TV - paired - tap to open remote"); tap the paired TV, then wait for "Connected".
+        val end = System.currentTimeMillis() + 25_000
+        var ready = false
+        var pickedAt = 0L
+        var unreachableSince = 0L
         while (System.currentTimeMillis() < end) {
-            nap(600)
+            nap(700)
             val sn = try { s.snapshot() } catch (_: Exception) { null }
-            if (sn != null && sn.pkg == pkg && sn.json.contains("VOL", true) && sn.json.contains("Power")) { json = sn.json; break }
+            if (sn == null || sn.pkg != pkg) continue
+            val j = sn.json
+            if (Regex("unreachable|offline", RegexOption.IGNORE_CASE).containsMatchIn(j)) {
+                if (unreachableSince == 0L) unreachableSince = System.currentTimeMillis()
+                if (System.currentTimeMillis() - unreachableSince > 7_000) return false to "The TV is unreachable. Check that it is on and on the same Wi-Fi."
+                continue
+            }
+            unreachableSince = 0L
+            if (j.contains("VOL", true) && j.contains("Power") && j.contains("Connected", true) && !j.contains("Connecting", true)) { ready = true; break }
+            if (j.contains("tap to open remote", true) || j.contains("Rescan Wi-Fi", true)) {
+                if (System.currentTimeMillis() - pickedAt > 5_000) {
+                    pickedAt = System.currentTimeMillis()
+                    press(s, pkg, listOf("tap to open remote", "paired"))
+                }
+            }
         }
-        if (json.isEmpty()) return false to "The remote app didn't open."
-        nap(900)
-        val sn2 = try { s.snapshot() } catch (_: Exception) { null }
-        if (sn2 != null && Regex("unreachable|disconnected|offline", RegexOption.IGNORE_CASE).containsMatchIn(sn2.json))
-            return false to "The TV is unreachable. Check that it is on and on the same Wi-Fi."
+        if (!ready) return false to "I couldn't connect the remote app to your TV."
+        nap(500)
 
         val dm = ctx.resources.displayMetrics
         var ok = true

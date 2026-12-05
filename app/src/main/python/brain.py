@@ -38,6 +38,7 @@ import skillcard
 import reminder
 import phototools
 import tvremote
+import calc
 import psc
 import tgbot
 import gmailscan
@@ -1537,6 +1538,9 @@ def _route(raw, t, lang):
         return _out("say", qc["say"], "en")
 
     # --- reminders: "remind me to drink water at 3 pm" / "... after 5 minutes"
+    _cs = calc.say(raw, bool(is_ml(raw)))
+    if _cs:
+        return _out("say", _cs, lang)
     if reminder.is_reminder(raw):
         if reminder.CANCEL_RE.search(raw):
             return _simple_action({"kind": "reminder_cancel", "query": reminder.cancel_query(raw)}, " ", lang, ok="")

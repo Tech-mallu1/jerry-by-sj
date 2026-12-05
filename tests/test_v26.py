@@ -203,3 +203,12 @@ def test_tv():
     assert v.parse("open youtube on tv")["app"] == "YouTube"
     assert v.parse("open youtube") is None
     assert H("turn off the tv")["action"]["kind"] == "tv"
+
+
+def test_calc():
+    import calc
+    assert calc.say("1+3") == "1 plus 3 is 4."
+    assert "360" in calc.say("what is 15 percent of 2400")
+    assert "12,500" in calc.say("1.5 lakh divided by 12")
+    assert calc.say("open youtube") is None and calc.say("remind me to drink water after 5 minutes") is None
+    assert "4" in H("what is 1+3")["say"]
