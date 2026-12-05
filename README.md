@@ -403,3 +403,6 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 ## v1.26.4
 - Bots open from built-in defaults (t.me/TrueCalleRobot, t.me/PeruchazhiX1bot); in Telegram X the bot profile page is passed by tapping its message button.
 - Movie: after the quality tap Jerry presses START, then JOIN UPDATES CHANNEL, then JOIN / REQUEST TO JOIN on the channel page, goes back and taps the file card icon (never taps a download already running).
+
+## v1.26.5
+- Thulasi now runs in the real Chrome by default (switch in Settings): opens the site, double-taps the login form until it is readable, reads the captcha from a screenshot (voice fallback as before), pastes ID/password/code through the clipboard with the root paste key, presses Enter or Log In, then does the notification check from Chrome's page text (accessibility tree, OCR as a fallback).

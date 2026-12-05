@@ -26,6 +26,8 @@ object PscRunner {
     @Volatile private var gen = 0
     @Volatile private var running = false
     @Volatile private var pendingCode: String? = null
+    @Volatile private var chrome = false                         // driving the real Chrome (default) instead of Jerry's own window
+    private lateinit var appCtx: Context
 
     // ------------------------------------------------------------ the page, as JavaScript
     private const val OWN = """function own(e){var s='';for(var c=e.firstChild;c;c=c.nextSibling){if(c.nodeType===3)s+=c.nodeValue;}return s.replace(/\s+/g,' ').trim();}"""
@@ -102,7 +104,7 @@ return JSON.stringify(out);})()"""
     private fun cy(b: IntArray) = (b[1] + b[3]) / 2
 
     private fun scan(): JSONObject? {
-        val nodes = PscBrowserActivity.js(DUMP)
+        val nodes = if (chrome) PscChrome.nodes() else PscBrowserActivity.js(DUMP)
         if (nodes.isEmpty()) return null
         return try { JSONObject(Brain.pscScan(nodes)) } catch (_: Exception) { null }
     }
@@ -117,10 +119,10 @@ return JSON.stringify(out);})()"""
         return null
     }
 
-    private fun tap(b: IntArray) { PscBrowserActivity.js(tapJs(cx(b), cy(b))) }
-    private fun clickLabel(labels: List<String>, exact: Boolean) = PscBrowserActivity.js(labelJs(labels, exact)) == "ok"
-    private fun scrollDown() { PscBrowserActivity.js("window.scrollBy(0,Math.round(window.innerHeight*0.7));'ok'"); nap(700) }
-    private fun back() { if (!clickLabel(listOf("Back"), true)) PscBrowserActivity.js("history.back();'ok'"); nap(900) }
+    private fun tap(b: IntArray) { if (chrome) PscChrome.tap(b) else PscBrowserActivity.js(tapJs(cx(b), cy(b))) }
+    private fun clickLabel(labels: List<String>, exact: Boolean) = if (chrome) PscChrome.clickLabel(labels, exact) else PscBrowserActivity.js(labelJs(labels, exact)) == "ok"
+    private fun scrollDown() { if (chrome) PscChrome.scrollDown() else { PscBrowserActivity.js("window.scrollBy(0,Math.round(window.innerHeight*0.7));'ok'"); nap(700) } }
+    private fun back() { if (chrome) PscChrome.back() else { if (!clickLabel(listOf("Back"), true)) PscBrowserActivity.js("history.back();'ok'"); nap(900) } }
 
     private fun typeField(my: Int, which: String, text: String): Boolean {
         val L = waitKind(my, setOf("login"), 6_000)?.optJSONObject("login") ?: return false
@@ -148,12 +150,21 @@ return JSON.stringify(out);})()"""
     // ------------------------------------------------------------ the job
     private fun work(ctx: Context, mode: String, arg: String, my: Int) {
         val cred = CredStore.get(ctx) ?: run { say(ctx, "Save your Thulasi user ID and password in Jerry's settings first."); return }
-        PscBrowserActivity.open(ctx, URL)
-        val ready = System.currentTimeMillis() + 20_000
-        while (live(my) && System.currentTimeMillis() < ready && PscBrowserActivity.js("document.readyState") != "complete") nap(600)
-        if (PscBrowserActivity.inst == null) { say(ctx, "I couldn't open my browser window."); return }
-        if (PscBrowserActivity.lastError.isNotEmpty()) { say(ctx, "The Thulasi page did not open: ${PscBrowserActivity.lastError}."); return }
-        if (!login(ctx, cred, my)) return
+        appCtx = ctx
+        chrome = PscChrome.installed(ctx) && JerryAccessibilityService.instance != null && Prefs.flag(ctx, Prefs.PSC_CHROME, true)
+        if (chrome) {
+            if (!PscChrome.open(ctx, URL)) { say(ctx, "I couldn't open Chrome."); return }
+            nap(4_500)
+            if (!loginChrome(ctx, cred, my)) { PscChrome.clearClipboard(ctx); return }
+            PscChrome.clearClipboard(ctx)
+        } else {
+            PscBrowserActivity.open(ctx, URL)
+            val ready = System.currentTimeMillis() + 20_000
+            while (live(my) && System.currentTimeMillis() < ready && PscBrowserActivity.js("document.readyState") != "complete") nap(600)
+            if (PscBrowserActivity.inst == null) { say(ctx, "I couldn't open my browser window."); return }
+            if (PscBrowserActivity.lastError.isNotEmpty()) { say(ctx, "The Thulasi page did not open: ${PscBrowserActivity.lastError}."); return }
+            if (!login(ctx, cred, my)) return
+        }
         if (mode == "login") { say(ctx, "Logged in to Thulasi."); return }
 
         note("Thulasi: opening Notifications")
@@ -219,6 +230,71 @@ return JSON.stringify(out);})()"""
             codeFails++                                                // still on the login page: most likely a misread letter
         }
         if (live(my)) say(ctx, "I couldn't log in to Thulasi. Check the user ID and password in Jerry's settings, then say check PSC notifications again.")
+        return false
+    }
+
+    private fun box4(a: JSONArray) = IntArray(4) { a.getInt(it) }
+
+    /** The same login as above, but in Chrome: zoom the page, read the captcha first, then tap and paste each box. */
+    private fun loginChrome(ctx: Context, cred: Pair<String, String>, my: Int): Boolean {
+        var attempts = 0
+        var codeFails = 0
+        while (live(my) && attempts < 5) {
+            attempts++
+            val end = System.currentTimeMillis() + 30_000
+            var s: JSONObject? = null
+            while (live(my) && System.currentTimeMillis() < end) {
+                if (!PscChrome.inChrome()) { PscChrome.open(ctx, URL); nap(3_000) }
+                val k = scan()
+                if (k != null && k.optString("kind") != "login" && k.optString("kind") != "unknown") return true       // already logged in
+                if (k != null && k.optString("kind") == "login") {
+                    val L = k.optJSONObject("login")
+                    if (L != null && L.optBoolean("ok")) { s = k; break }
+                    PscChrome.zoomLogin()                                          // too small to read: zoom in, look again
+                }
+                nap(1_200)
+            }
+            if (s == null) { say(ctx, "I couldn't find the Thulasi login form in Chrome."); return false }
+            PscChrome.zoomLogin()
+            var L = scan()?.optJSONObject("login")?.takeIf { it.optBoolean("ok") } ?: s.getJSONObject("login")
+            val err = L.optString("err").lowercase()
+            if (err.isNotEmpty()) {
+                if (Regex("lock|block").containsMatchIn(err)) { say(ctx, "Thulasi says the account is locked. I stopped."); return false }
+                if (Regex("user|password|credential").containsMatchIn(err) && !Regex("access|code|captcha").containsMatchIn(err)) {
+                    say(ctx, "Thulasi did not accept the user ID or password. Check them in Jerry's settings. I stopped so the account isn't locked."); return false
+                }
+            }
+            val code: String
+            if (codeFails < 3) {
+                val g = PscChrome.readCaptcha(box4(L.getJSONArray("img")))
+                if (g == null || g.length < 4) {
+                    codeFails++
+                    PscChrome.tap(intArrayOf(L.getJSONArray("refresh").getInt(0), L.getJSONArray("refresh").getInt(1), L.getJSONArray("refresh").getInt(0), L.getJSONArray("refresh").getInt(1)))
+                    nap(1_400); attempts--; continue
+                }
+                code = g
+            } else {
+                val sp = L.getJSONArray("speaker")
+                code = askForCode(ctx, intArrayOf(sp.getInt(0), sp.getInt(1), sp.getInt(0), sp.getInt(1)), my) ?: return false
+                if (code.isEmpty()) return true
+            }
+            note("Thulasi: logging in (Chrome)")
+            PscChrome.typeInto(ctx, box4(L.getJSONArray("user")), cred.first)
+            L = scan()?.optJSONObject("login")?.takeIf { it.optBoolean("ok") } ?: L
+            if (!PscChrome.typeInto(ctx, box4(L.getJSONArray("pass")), cred.second)) { codeFails++; continue }
+            L = scan()?.optJSONObject("login")?.takeIf { it.optBoolean("ok") } ?: L
+            PscChrome.typeInto(ctx, box4(L.getJSONArray("code")), code)
+            PscChrome.enter()
+            nap(3_500)
+            var after = scan()
+            if (after != null && after.optString("kind") == "login") {            // Enter didn't submit: press the Log In button
+                if (PscChrome.clickLabel(listOf("Log In", "Login"), true)) nap(3_500)
+                after = scan()
+            }
+            if (after != null && after.optString("kind") != "login" && after.optString("kind") != "unknown") return true
+            codeFails++                                                              // still the login page: most likely a misread letter
+        }
+        if (live(my)) say(ctx, "I couldn't log in to Thulasi in Chrome. Check the user ID and password in Jerry's settings, then say check PSC notifications again.")
         return false
     }
 

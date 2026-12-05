@@ -347,6 +347,7 @@ class MainActivity : AppCompatActivity() {
             if (u.isEmpty() || p.isEmpty()) Toast.makeText(this, "Enter both the user ID and the password.", Toast.LENGTH_SHORT).show()
             else { Toast.makeText(this, if (CredStore.save(this, u, p)) "Saved." else "I couldn't save it.", Toast.LENGTH_SHORT).show(); pUser.setText(""); pPass.setText(""); paintPsc() }
         }, matchWrap().apply { topMargin = dp(6) })
+        switch(cps, "Use Chrome for Thulasi (recommended; Jerry's own window can't open the site)", Prefs.PSC_CHROME, true)
         cps.addView(button("Check notifications now") { JerryService.runText(this, "check psc notifications") }, matchWrap().apply { topMargin = dp(6) })
         cps.addView(button("Forget my login", false) { CredStore.clear(this); paintPsc() }, matchWrap().apply { topMargin = dp(6) })
 
