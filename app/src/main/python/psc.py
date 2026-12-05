@@ -155,8 +155,9 @@ def parse_login(nodes):
         img = [code["b"][0], top, code["b"][2] + 30, code["b"][1] - 6]
     sp = next((n["b"] for n in nodes if n.get("b") and re.search(r"speaker|audio|listen|sound", _lab(n) + (n.get("r") or ""), re.I)), None)
     rf = next((n["b"] for n in nodes if n.get("b") and re.search(r"refresh|reload|new code|change", _lab(n) + (n.get("r") or ""), re.I)), None)
-    speaker = [(sp[0] + sp[2]) // 2, (sp[1] + sp[3]) // 2] if sp else [img[2] + 42, img[1] + 25]
-    refresh = [(rf[0] + rf[2]) // 2, (rf[1] + rf[3]) // 2] if rf else [img[2] + 42, img[3] - 12]
+    ih = max(10, img[3] - img[1])
+    speaker = [(sp[0] + sp[2]) // 2, (sp[1] + sp[3]) // 2] if sp else [img[2] + int(0.4 * ih), img[1] + int(0.25 * ih)]
+    refresh = [(rf[0] + rf[2]) // 2, (rf[1] + rf[3]) // 2] if rf else [img[2] + int(0.4 * ih), img[3] - int(0.11 * ih)]
     err = next((_lab(n) for n in nodes if re.search(r"\b(invalid|incorrect|wrong|mismatch|does not match|not match|failed|locked|blocked)\b", _lab(n), re.I)
                 and len(_lab(n)) < 160), "")
     return {"ok": True, "err": err, "user": user["b"], "pass": pw["b"], "code": code["b"], "img": img, "speaker": speaker, "refresh": refresh}

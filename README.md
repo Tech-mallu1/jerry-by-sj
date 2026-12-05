@@ -379,3 +379,9 @@ Tests: 238 pass (`tests/test_v23.py`). Delete the old `Gemini.kt` if it is still
 ### v1.25.1 (Thulasi login fix)
 
 From a screen recording: the Thulasi page opens zoomed out (desktop layout) with tiny login boxes, and Jerry looped silently without typing. Now: Jerry double-taps the login box to zoom in; if typing into a box fails it pastes with the root shell; if the page's controls can't be read it reads the screen as a picture (OCR) to find "User ID", "Password", "Access Code" and the captcha, taps the boxes by position, and submits with Enter. When stuck it says what it can see ("I can see N items and M text boxes").
+
+## v1.26.0
+
+- **Thulasi in Jerry's own browser.** "Check PSC notifications" now opens Jerry's built-in browser window and drives the page directly (fills the boxes, reads the captcha from the page's own image, presses Log In and Check Eligibility), instead of tapping Chrome. You can watch it and pinch to zoom; "Close" is at the bottom right.
+- **Who is this number?** Copy a number, say "who is this number" (or "who is 98 76 54 32 10", or "who called me" for the newest unknown caller in your call log). Jerry opens the Truecaller chat in Telegram (Telegram X first), pastes/sends the number, reads the bot's reply, saves the name in its own number book, and says it. Saved numbers are answered instantly next time; say "again" to ask Telegram afresh.
+- **Download a movie.** "Download movie <name>" opens the പെരുച്ചാഴി chat in Telegram, sends the name, reads the quality buttons, and asks you which size. If you don't answer within a minute it takes 1080p. Then it taps the option and the file's download button.

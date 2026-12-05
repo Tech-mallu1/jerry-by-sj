@@ -37,6 +37,7 @@ import screenhash
 import skillcard
 import reminder
 import psc
+import tgbot
 import gmailscan
 import ops
 
@@ -85,6 +86,7 @@ def configure(cfg_json):
     if _cfg.get("store"):
         try:
             psc.init(_cfg["store"] + ".psc.json")
+            tgbot.init(_cfg["store"] + ".nums.json")
         except Exception:
             pass
     if _cfg.get("lib"):
@@ -1250,6 +1252,17 @@ def handle(text):
     if wait:
         lang = _S["lang"]
 
+    # --- the movie bot sent quality options and Jerry is waiting for your pick
+    if tgbot.choice_waiting():
+        idx = tgbot.parse_choice(raw)
+        if idx == -2:
+            tgbot.clear_choice()
+            return _simple_action({"kind": "tg_choice", "idx": -2}, " ", lang, ok=_txt(lang, "Okay, cancelled.", "ശരി, ക്യാൻസൽ ചെയ്തു."))
+        if idx >= 0:
+            tgbot.clear_choice()
+            return _simple_action({"kind": "tg_choice", "idx": idx}, " ", lang, ok=_txt(lang, "Okay.", "ശരി."))
+        return _out("say", _txt(lang, "Which one? Say the quality, like 720 or 1080, or smallest or biggest.", "ഏതാണ്? 720 അല്ലെങ്കിൽ 1080 എന്ന് പറയൂ."), lang)
+
     # --- Thulasi login is waiting for the spoken access code
     if psc.waiting_code():
         if re.search(r"\b(?:cancel|never ?mind|forget it|stop)\b", t):
@@ -1538,6 +1551,23 @@ def _route(raw, t, lang):
                                 "എപ്പോൾ ഓർമ്മിപ്പിക്കണം? ഉദാഹരണത്തിന്: 3 മണിക്ക് വെള്ളം കുടിക്കാൻ ഓർമ്മിപ്പിക്കൂ."), lang)
     if reminder.LIST_RE.search(raw) and re.search(r"\breminders?\b", raw, re.I):
         return _simple_action({"kind": "reminder_list"}, " ", lang, ok="")
+
+    # --- Telegram: who is this number (Truecaller chat) / download a movie (movie bot chat)
+    tg = tgbot.parse(raw)
+    if tg:
+        if tg["mode"] == "movie":
+            if not tg["name"]:
+                return _out("say", _txt(lang, "Which movie should I download?", "ഏത് സിനിമയാണ് ഡൗൺലോഡ് ചെയ്യേണ്ടത്?"), lang)
+            return _simple_action({"kind": "tg_movie", "name": tg["name"]},
+                                  _txt(lang, "Asking Telegram for %s." % tg["name"], "ടെലിഗ്രാമിൽ ചോദിക്കുന്നു."), lang,
+                                  fail=_txt(lang, "I couldn't start that in Telegram.", "ടെലിഗ്രാമിൽ തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
+        if tg["number"] and not tg.get("again"):
+            ks = tgbot.known_say(tg["number"])
+            if ks:
+                return _out("say", ks, "en")
+        return _simple_action({"kind": "tg_lookup", "number": tg["number"], "source": tg["source"]},
+                              _txt(lang, "Asking the Truecaller chat.", "ട്രൂകോളർ ചാറ്റിൽ ചോദിക്കുന്നു."), lang,
+                              fail=_txt(lang, "I couldn't start that in Telegram.", "ടെലിഗ്രാമിൽ തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
 
     # --- KPSC Thulasi: log in, read the notifications, check eligibility
     pc = psc.parse(raw)
@@ -2742,6 +2772,39 @@ def psc_finish(results_json, lang="en"):
 
 def psc_need_code(on):
     return psc.need_code(bool(on))
+
+
+def tg_find_number(nodes_json):
+    return tgbot.find_number(nodes_json)
+
+
+def tg_reply(nodes_json, marker):
+    return json.dumps({"text": tgbot.reply_after(nodes_json, marker), "state": tgbot.reply_state(tgbot.reply_after(nodes_json, marker))})
+
+
+def tg_finish_lookup(number, reply):
+    return tgbot.finish_lookup(number, reply)
+
+
+def tg_options(nodes_json):
+    return json.dumps(tgbot.parse_options(nodes_json))
+
+
+def tg_ask(opts_json):
+    return tgbot.need_choice(opts_json)
+
+
+def tg_default(opts_json):
+    return tgbot.default_index(opts_json)
+
+
+def tg_known_say(number):
+    return tgbot.known_say(number)
+
+
+def tg_clear_choice():
+    tgbot.clear_choice()
+    return "ok"
 
 
 def psc_find(no):

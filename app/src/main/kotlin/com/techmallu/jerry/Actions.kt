@@ -107,6 +107,9 @@ object Actions {
                     done(true)
                 }
                 "reminder_list" -> { note = TaskReminders.describe(ctx); noteLang = "en"; done(true) }
+                "tg_lookup" -> { TgBot.lookup(ctx, a.optString("number"), a.optString("source", "number")); done(true) }
+                "tg_movie" -> { TgBot.movie(ctx, a.getString("name")); done(true) }
+                "tg_choice" -> { TgBot.choose(a.optInt("idx", -2)); done(true) }
                 "psc_run" -> { PscRunner.start(ctx, a.optString("mode", "check"), a.optString("arg")); done(true) }
                 "psc_code" -> { PscRunner.supplyCode(a.getString("code")); note = "Got it."; noteLang = "en"; done(true) }
                 "psc_forget" -> { CredStore.clear(ctx); PscRunner.cancel(); done(true) }

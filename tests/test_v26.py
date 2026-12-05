@@ -111,3 +111,47 @@ def test_finish_summary_and_new_only():
     assert "0 of them new" not in t2
     assert psc.find_result("180")["status"] == "eligible"
     assert "Last check" in psc.last_summary()
+
+
+# ---------------------------------------------------------------- Telegram: Truecaller lookup + movie bot
+import tgbot
+
+
+def test_tg_commands_route():
+    tgbot.reset_for_tests()
+    a = H("who is 9876543210")["action"]
+    assert a["kind"] == "tg_lookup" and a["number"] == "9876543210"
+    assert H("who is this number")["action"]["source"] == "clipboard"
+    m = H("download movie premam")["action"]
+    assert m["kind"] == "tg_movie" and m["name"] == "premam"
+
+
+def test_tg_reply_and_name_saved():
+    tgbot.reset_for_tests()
+    nodes = [N("9876543210", [200, 1500, 600, 1540]), N("Searching...", [40, 1560, 400, 1600]),
+             N("Name: Anil Kumar", [40, 1600, 500, 1640]), N("Carrier: Airtel Kerala", [40, 1640, 500, 1680]),
+             N("10:42", [500, 1690, 560, 1710]), N("Message", [40, 1800, 700, 1860], "android.widget.EditText", True)]
+    rep = json.loads(brain.tg_reply(json.dumps(nodes), "9876543210"))
+    assert rep["state"] == "ok" and "Anil Kumar" in rep["text"] and "Message" not in rep["text"]
+    say = brain.tg_finish_lookup("9876543210", rep["text"])
+    assert "Anil Kumar" in say
+    assert "Anil Kumar" in H("who is 9876543210")["say"]
+    assert tgbot.known("98765 43210")["name"] == "Anil Kumar"
+    assert brain.tg_find_number(json.dumps(nodes)) == "9876543210"
+
+
+def test_tg_movie_options_and_choice():
+    tgbot.reset_for_tests()
+    nodes = [N("premam", [300, 900, 500, 940]), N("Choose quality", [40, 960, 400, 1000]),
+             N("480p 450 MB", [40, 1010, 340, 1060]), N("720p 1.2 GB", [350, 1010, 650, 1060]), N("1080p 2.4 GB", [40, 1070, 340, 1120])]
+    for n in nodes[2:]:
+        n["c"] = True
+    opts = json.loads(brain.tg_options(json.dumps(nodes)))
+    assert [o["q"] for o in opts] == [480, 720, 1080]
+    assert brain.tg_default(json.dumps(opts)) == 2
+    q = brain.tg_ask(json.dumps(opts))
+    assert "1080p" in q and "minute" in q
+    a = H("720")["action"]
+    assert a["kind"] == "tg_choice" and a["idx"] == 1
+    brain.tg_ask(json.dumps(opts))
+    assert H("the smallest")["action"]["idx"] == 0
