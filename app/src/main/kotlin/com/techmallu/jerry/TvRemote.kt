@@ -18,6 +18,13 @@ object TvRemote {
         "ch_up" to listOf("CH +", "CH+"), "ch_down" to listOf("CH –", "CH −", "CH -"), "guide" to listOf("Guide"),
         "play_pause" to listOf("Play / Pause", "Play/Pause", "Play"), "rew" to listOf("«"), "ff" to listOf("»"))
     // d-pad centres as fractions of the screen (from the remote app's layout)
+    private val FRAC = mapOf(
+        "power" to (0.19f to 0.22f), "input" to (0.5f to 0.22f), "settings" to (0.81f to 0.22f),
+        "back" to (0.19f to 0.596f), "home" to (0.5f to 0.596f), "menu" to (0.81f to 0.596f),
+        "vol_down" to (0.19f to 0.667f), "mute" to (0.5f to 0.667f), "vol_up" to (0.81f to 0.667f),
+        "ch_down" to (0.19f to 0.738f), "guide" to (0.5f to 0.738f), "ch_up" to (0.81f to 0.738f),
+        "rew" to (0.19f to 0.809f), "play_pause" to (0.5f to 0.809f), "ff" to (0.81f to 0.809f),
+        "ok" to (0.5f to 0.407f))
     private val PAD = mapOf("up" to (0.5f to 0.304f), "down" to (0.5f to 0.51f), "left" to (0.289f to 0.406f), "right" to (0.711f to 0.406f))
 
     fun findPkg(ctx: Context): String? {
@@ -58,7 +65,7 @@ object TvRemote {
             }
         }
         if (!ready) return false to "I couldn't connect the remote app to your TV."
-        nap(500)
+        nap(3_200)                                                       // the TV link needs a moment after "Connecting..." or the first presses are lost
 
         val dm = ctx.resources.displayMetrics
         var ok = true
@@ -69,18 +76,17 @@ object TvRemote {
         }
         val pad = PAD[key]
         for (i in 0 until n) {
-            ok = if (pad != null || (key == "ok" && !press(s, pkg, LABELS["ok"]!!))) {
-                val (fx, fy) = pad ?: (0.5f to 0.407f)
+            val viaLabel = pad == null && key != "ok" && press(s, pkg, LABELS[key] ?: return false to "I don't know that TV button.")
+            if (!viaLabel) {                                                              // d-pad arrows have no text; other buttons fall back to their place on screen
+                val (fx, fy) = pad ?: FRAC[key] ?: return false to "I don't know that TV button."
                 val x = (dm.widthPixels * fx).toInt(); val y = (dm.heightPixels * fy).toInt()
-                s.tapRect(intArrayOf(x - 20, y - 20, x + 20, y + 20)); true
-            } else if (pad == null && key != "ok") press(s, pkg, LABELS[key] ?: return false to "I don't know that TV button.") else true
-            if (!ok) break
-            nap(if (n > 1) 380 else 200)
+                s.tapRect(intArrayOf(x - 20, y - 20, x + 20, y + 20))
+            }
+            nap(if (n > 1) 420 else 250)
         }
-        nap(500)
-        if (ok) s.back()                                                                  // back to what you were doing
+        nap(400)                                                                          // stay in the remote app: Back here would only return to the TV list
         val say = when (key) { "power" -> "Power pressed on the TV."; "mute" -> "TV mute pressed."; "play_pause" -> "Play pause pressed on the TV."; else -> "" }
-        return ok to (if (ok) say else "I couldn't press that button.")
+        return true to say
     }
 
     private fun press(s: JerryAccessibilityService, pkg: String, labels: List<String>): Boolean {

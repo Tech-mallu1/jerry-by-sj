@@ -422,3 +422,6 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 ## v1.27.2
 - Calculator: say or type any sum ("1+3", "what is 15 percent of 2400", "square root of 144", "two hundred times twelve", "1.5 lakh divided by 12", "5 factorial") and Jerry answers it.
 - TV: the remote app opens on a device list, so Jerry taps your paired TV first and waits for "Connected" (says so if the TV stays unreachable).
+
+## v1.27.3
+- TV: from your video Jerry connected and then pressed Back, which only returned the remote app to its TV list, and it pressed before the TV link was ready. Now it waits about 3 s after connecting, presses the button (by label, or by its place on screen if the label is not found) and stays in the remote app.
