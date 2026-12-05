@@ -70,23 +70,44 @@ object TvRemote {
         val dm = ctx.resources.displayMetrics
         var ok = true
         if (key == "app") {
-            ok = press(s, pkg, listOf(app))
-            if (!ok) { s.swipe("down"); nap(600); ok = press(s, pkg, listOf(app)) }
+            ok = tapLabel(s, pkg, listOf(app))
+            if (!ok) { s.swipe("down"); nap(600); ok = tapLabel(s, pkg, listOf(app)) }
             return ok to (if (ok) "Opening $app on the TV." else "I couldn't find $app in the remote's apps.")
         }
         val pad = PAD[key]
         for (i in 0 until n) {
-            val viaLabel = pad == null && key != "ok" && press(s, pkg, LABELS[key] ?: return false to "I don't know that TV button.")
+            val viaLabel = pad == null && key != "ok" && tapLabel(s, pkg, LABELS[key] ?: return false to "I don't know that TV button.")
             if (!viaLabel) {                                                              // d-pad arrows have no text; other buttons fall back to their place on screen
                 val (fx, fy) = pad ?: FRAC[key] ?: return false to "I don't know that TV button."
                 val x = (dm.widthPixels * fx).toInt(); val y = (dm.heightPixels * fy).toInt()
-                s.tapRect(intArrayOf(x - 20, y - 20, x + 20, y + 20))
+                s.pressAt(x, y)
             }
             nap(if (n > 1) 420 else 250)
         }
         nap(400)                                                                          // stay in the remote app: Back here would only return to the TV list
         val say = when (key) { "power" -> "Power pressed on the TV."; "mute" -> "TV mute pressed."; "play_pause" -> "Play pause pressed on the TV."; else -> "" }
         return true to say
+    }
+
+    /** A real finger tap on the centre of the button found by its label. The remote's buttons are custom-drawn and ignore accessibility clicks. */
+    private fun tapLabel(s: JerryAccessibilityService, pkg: String, labels: List<String>): Boolean {
+        val sn = try { s.snapshot() } catch (_: Exception) { null } ?: return false
+        if (sn.pkg != pkg) return false
+        val a = try { JSONArray(sn.json) } catch (_: Exception) { return false }
+        val ls = labels.map { it.lowercase() }
+        for (exact in listOf(true, false)) {
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                val txt = (o.optString("t").ifEmpty { o.optString("d") }).trim().lowercase()
+                if (txt.isEmpty() || ls.none { if (exact) txt == it else txt.contains(it) }) continue
+                val b = o.optJSONArray("b") ?: continue
+                val r = intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))
+                if (r[2] - r[0] < 10 || r[3] - r[1] < 10) continue
+                val cx = (r[0] + r[2]) / 2; val cy = (r[1] + r[3]) / 2
+                s.pressAt(cx, cy); return true
+            }
+        }
+        return false
     }
 
     private fun press(s: JerryAccessibilityService, pkg: String, labels: List<String>): Boolean {

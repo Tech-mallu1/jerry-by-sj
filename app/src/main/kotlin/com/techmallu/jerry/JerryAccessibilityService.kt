@@ -671,6 +671,9 @@ class JerryAccessibilityService : AccessibilityService() {
     }
 
     /** Tap the middle of a screen rectangle [l, t, r, b]. */
+    /** A slightly longer tap than tapRect, for custom-drawn buttons that need to see the finger down for a moment. */
+    fun pressAt(x: Int, y: Int, ms: Long = 120): Boolean = stroke(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), ms)
+
     fun tapRect(b: IntArray): Boolean = b.size == 4 && tap((b[0] + b[2]) / 2f, (b[1] + b[3]) / 2f)
 
     /** Two quick taps in the middle of the screen (like a video / photo). */

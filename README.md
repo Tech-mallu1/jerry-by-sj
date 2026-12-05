@@ -425,3 +425,6 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 
 ## v1.27.3
 - TV: from your video Jerry connected and then pressed Back, which only returned the remote app to its TV list, and it pressed before the TV link was ready. Now it waits about 3 s after connecting, presses the button (by label, or by its place on screen if the label is not found) and stays in the remote app.
+
+## v1.27.4
+- TV: the remote app's buttons are custom-drawn and ignore accessibility clicks (Jerry "clicked" but nothing happened). Jerry now taps their centre with a real finger press instead.
