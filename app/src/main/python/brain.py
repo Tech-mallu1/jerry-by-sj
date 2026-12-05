@@ -41,6 +41,7 @@ import tvremote
 import calc
 import jyotish
 import jobhunt
+import modes
 import psc
 import tgbot
 import gmailscan
@@ -93,6 +94,7 @@ def configure(cfg_json):
             psc.init(_cfg["store"] + ".psc.json")
             tgbot.init(_cfg["store"] + ".nums.json")
             jyotish.init(_cfg["store"] + ".jyotish.json")
+            modes.init(_cfg["store"] + ".learning.json")
         except Exception:
             pass
     if _cfg.get("lib"):
@@ -1244,6 +1246,14 @@ def _open_app(target, lang):
 
 # ---------------------------------------------------------------- main entry
 def handle(text):
+    return modes.gate(_handle(text))
+
+
+def set_modes(js):
+    return modes.set_modes(js)
+
+
+def _handle(text):
     raw = text or ""
     t = _strip_wake(norm(raw))
     if not t:
@@ -1541,6 +1551,9 @@ def _route(raw, t, lang):
         return _out("say", qc["say"], "en")
 
     # --- reminders: "remind me to drink water at 3 pm" / "... after 5 minutes"
+    _ml = modes.handle(raw)
+    if _ml:
+        return _out("say", _ml, "en")
     _jh = jobhunt.parse(raw)
     if _jh:
         return _simple_action(_jh, jobhunt.say(_jh), "en", ok="", fail="I couldn't run the job hunt.")
@@ -2097,9 +2110,10 @@ def _route(raw, t, lang):
         if ds:
             return _out("say", ds, lang)
 
-    # --- nothing matched: with a Gemini key set, an open question goes to Gemini
+    # --- nothing matched: it is saved in My learning (numbered) for later training; an open question then goes to Google AI Mode
+    _lern = modes.save(raw, lang, "question" if gemini.worth_asking(raw) else "unknown") if not _S.get("_depth") else 0
     if not _S.get("_depth") and gemini.worth_asking(raw):
-        if _cfg.get("ai"):
+        if _cfg.get("ai") and modes.enabled("google_ai"):
             return _ask_ai(rawc or raw, lang)
         lib = library.answer(rawc or raw)                                # AI Mode is off, but the books can still answer
         if lib:
@@ -2112,10 +2126,10 @@ def _route(raw, t, lang):
         _S["wait"], _S["intent"], _S["lang"] = "curious", "curious", lang
         _S["slots"] = {"phrase": t}
         return _out("say", _txt(
-            lang, "I don't know \"%s\" yet. What should I do when you say that? For example, open an app or search for it." % raw.strip(),
+            lang, "I don't know \"%s\" yet%s. What should I do when you say that? For example, open an app or search for it." % (raw.strip(), (" (saved as item %d in My learning)" % _lern) if _lern else ""),
             "\"%s\" എനിക്ക് അറിയില്ല. ഇത് പറയുമ്പോൾ ഞാൻ എന്ത് ചെയ്യണം? ഉദാഹരണത്തിന് ഒരു ആപ്പ് തുറക്കുക, അല്ലെങ്കിൽ തിരയുക." % raw.strip()), lang)
     if _S["misses"] >= 2:
-        return _out("say", _txt(lang, "I don't know that yet. Try saying help.",
+        return _out("say", _txt(lang, "I don't know that yet%s. Try saying help." % ((" (saved as item %d)" % _lern) if _lern else ""),
                                 "അത് എനിക്ക് അറിയില്ല. സഹായം എന്ന് പറഞ്ഞു നോക്കൂ."), lang)
     return _say("sorry", lang)
 

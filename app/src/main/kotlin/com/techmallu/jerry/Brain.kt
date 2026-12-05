@@ -23,6 +23,14 @@ object Brain {
     private fun fallback(msg: String) =
         JSONObject().put("type", "say").put("say", msg).put("lang", "en")
 
+    /** The six filters: which modes are switched on. Called at start and whenever a mode switch changes. */
+    fun setModes(c: android.content.Context) {
+        val j = JSONObject().put("google_ai", Prefs.flag(c, Prefs.AI_ON, true)).put("navigation", Prefs.flag(c, Prefs.MODE_NAV, true))
+            .put("air_hand", Prefs.flag(c, Prefs.MEDIA_AIR, true)).put("job_hunt", Prefs.flag(c, Prefs.MODE_JOB, true))
+            .put("learning", Prefs.flag(c, Prefs.MODE_LEARN, true)).put("automation", Prefs.flag(c, Prefs.MODE_AUTO, true))
+        try { module("brain").callAttr("set_modes", j.toString()) } catch (_: Throwable) {}
+    }
+
     fun reset() { module("brain").callAttr("reset_all") }
 
     fun configure(auto: Boolean, name: String = "Sai", store: String = "", proMail: Boolean = true, human: Boolean = true,

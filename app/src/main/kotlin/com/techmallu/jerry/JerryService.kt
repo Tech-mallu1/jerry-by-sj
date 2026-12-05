@@ -195,6 +195,7 @@ class JerryService : Service(), JerryListener.Callback {
                     java.io.File(filesDir, "brain_memory.json").absolutePath, Prefs.flag(this, Prefs.PRO_MAIL, true), Prefs.flag(this, Prefs.HUMAN_TALK, true),
                     Prefs.flag(this, Prefs.AI_ON, true), java.io.File(filesDir, "library.db").absolutePath)
                 Brain.setContext(Contacts.json(this), Apps.json(this))
+                Brain.setModes(this)
             } catch (_: Throwable) {}
             main.post {
                 if (!active) return@post

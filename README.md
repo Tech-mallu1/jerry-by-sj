@@ -444,3 +444,7 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 
 ## v1.30.1
 - Settings sections are now collapsible: tap a section title to expand it; only one stays open and the last one you opened is remembered.
+
+## v1.31.0 - the six filters
+- New `modes.py`: every command is sorted into Google AI mode, Basic navigation, Air hand mode, Job hunt mode, My learning mode or Automation mode. Each has a switch in the new "Modes" card; a switched-off mode says so instead of acting.
+- **My learning**: anything Jerry can't answer or do (also questions sent to Google AI) is saved with a number (`brain_memory.json.learning.json`, plus a `.learning.jsonl` copy for training). Say "show my learning", "learning item 3", "how many in my learning", "clear my learning".

@@ -84,6 +84,18 @@ class MainActivity : AppCompatActivity() {
         col.addView(chipRow, matchWrap())
 
         // conversation card
+        val cmo = card(col, "Modes (the six filters)")
+        cmo.addView(text("Every command goes through these filters. Switch one off and Jerry says so instead of doing it. Anything Jerry can't answer or do is saved with a number in My learning, for training later.",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        val upd = { Brain.setModes(this) }
+        switch(cmo, "1. Google AI mode (open questions use only Google AI results)", Prefs.AI_ON, true) { upd() }
+        switch(cmo, "2. Basic navigation (voice + maps, Claude and GitHub, TV, alarms, voice lock, library, mark mode, Truecaller bot)", Prefs.MODE_NAV, true) { upd() }
+        switch(cmo, "3. Air hand mode (also works in YouTube and other players)", Prefs.MEDIA_AIR, true) { upd() }
+        switch(cmo, "4. Job hunt mode (PSC, Gmail address scan, Naukri and LinkedIn, resume editor)", Prefs.MODE_JOB, true) { upd() }
+        switch(cmo, "5. My learning mode (saves what Jerry doesn't know, numbered)", Prefs.MODE_LEARN, true) { upd() }
+        switch(cmo, "6. Automation mode (movie download with the Telegram bot)", Prefs.MODE_AUTO, true) { upd() }
+        cmo.addView(button("Show My learning") { JerryService.runText(this, "show my learning") }, matchWrap().apply { topMargin = dp(6) })
+
         val c1 = card(col, "Conversation")
         convo = text("Nothing yet. Tap the orb and talk.", 14f, color = C_SECONDARY)
         c1.addView(convo, matchWrap())

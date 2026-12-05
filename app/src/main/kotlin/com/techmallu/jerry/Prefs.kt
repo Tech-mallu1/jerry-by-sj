@@ -37,6 +37,7 @@ object Prefs {
     const val BUBBLE_SEE = "bubble_see"          // show the mic bubble faintly (default: fully transparent)
     const val WAKE_WORD = "wake_word"           // say "Jerry" or "eda Jerry" to wake Jerry
     const val WAKE_CHARGING = "wake_charging"   // ... but only while charging
+    const val MODE_NAV = "mode_navigation"; const val MODE_JOB = "mode_job_hunt"; const val MODE_LEARN = "mode_learning"; const val MODE_AUTO = "mode_automation"
     const val AI_ON = "ai_on"                   // open questions go to Google AI Mode
     const val AI_WEB = "ai_web"                 // ask AI Mode in Jerry's own hidden browser (falls back to the screen way)
     const val GBOARD_MIC = "gboard_mic"         // hear me through the Gboard mic key instead of the speech recogniser (experimental)
