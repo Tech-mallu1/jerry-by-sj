@@ -406,3 +406,7 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 
 ## v1.26.5
 - Thulasi now runs in the real Chrome by default (switch in Settings): opens the site, double-taps the login form until it is readable, reads the captcha from a screenshot (voice fallback as before), pastes ID/password/code through the clipboard with the root paste key, presses Enter or Log In, then does the notification check from Chrome's page text (accessibility tree, OCR as a fallback).
+
+## v1.26.6
+- Chrome typing now uses root key events (`input text`) instead of the paste key.
+- Thulasi asks for an OTP after login: Jerry asks you to say the digits, types them and presses Verify OTP.

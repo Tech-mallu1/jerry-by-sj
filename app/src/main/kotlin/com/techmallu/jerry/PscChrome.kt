@@ -122,20 +122,33 @@ object PscChrome {
         }
     }
 
-    /** Tap a text box, paste [text] through the clipboard and the root paste key. */
+    /** Real key events through root: works in any focused web input (the clipboard paste key did not in Chrome). */
+    private fun suType(text: String): Boolean {
+        if (text.any { it.code > 126 || it.code < 32 }) return false
+        val esc = text.replace("%", "%25").replace(" ", "%s").replace("'", "'\\''")
+        val r = Priv.su("input text '$esc'")
+        return r != null && r.first == 0
+    }
+
+    /** Tap a text box, then type [text]: root key events first, then clipboard paste, then accessibility typing. */
     fun typeInto(ctx: Context, box: IntArray, text: String): Boolean {
         val s = svc() ?: return false
-        s.tapRect(box); nap(700)
-        return try {
+        s.tapRect(box); nap(800)
+        if (suType(text)) { nap(400); return true }
+        try {
             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("jerry", text))
-            nap(150)
-            val r = Priv.su("input keyevent 279")
-            nap(500)
-            if (r != null && r.first == 0) true
-            else s.typeText(text, true)                                     // no root: accessibility typing into the focused box
-        } catch (_: Throwable) { s.typeText(text, true) }
+            cm.setPrimaryClip(ClipData.newPlainText("jerry", text)); nap(150)
+            val r = Priv.su("input keyevent 279"); nap(500)
+            if (r != null && r.first == 0) return true
+        } catch (_: Throwable) {}
+        return s.typeText(text, true)
     }
+
+    /** The "Enter the OTP" page that follows a correct login. Returns the text line it is anchored on, or null. */
+    fun otpAnchor(): Pair<String, IntArray>? =
+        ocr(shot()).firstOrNull { Regex("enter the otp|otp received", RegexOption.IGNORE_CASE).containsMatchIn(it.first) }
+
+    fun zoomAt(x: Int, y: Int) { svc()?.doubleTapAt(x, y); nap(1_200) }
 
     fun clearClipboard(ctx: Context) {
         try { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", "")) } catch (_: Throwable) {}

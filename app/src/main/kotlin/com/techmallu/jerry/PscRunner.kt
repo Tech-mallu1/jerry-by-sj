@@ -233,6 +233,36 @@ return JSON.stringify(out);})()"""
         return false
     }
 
+    /** Thulasi texts an OTP after the password: ask for it out loud, type it, press Verify OTP. */
+    private fun otpChrome(ctx: Context, my: Int): Boolean {
+        pendingCode = null
+        Brain.pscNeedCode(true)
+        say(ctx, "Thulasi sent an OTP to your phone. Say the digits, like four, one, nine, zero, two, six.")
+        val end = System.currentTimeMillis() + 150_000
+        var otp: String? = null
+        while (live(my) && System.currentTimeMillis() < end && otp == null) { otp = pendingCode; pendingCode = null; if (otp == null) nap(700) }
+        Brain.pscNeedCode(false)
+        if (otp == null) { say(ctx, "I didn't get the OTP, so I stopped."); return false }
+        val digits = otp.filter { it.isDigit() }.ifEmpty { otp }
+        var a = PscChrome.otpAnchor()
+        if (a != null && a.second[3] - a.second[1] < 22) {                            // tiny page: zoom to the OTP box
+            PscChrome.zoomAt((a.second[0] + a.second[2]) / 2, a.second[3] + 60); a = PscChrome.otpAnchor() ?: a
+        }
+        val lh = maxOf(10, a!!.second[3] - a.second[1])
+        val cx = (a.second[0] + a.second[2]) / 2
+        PscChrome.typeInto(ctx, intArrayOf(cx - 3 * lh, a.second[3] + lh, cx + 3 * lh, a.second[3] + 4 * lh), digits)
+        nap(500)
+        PscChrome.enter()
+        nap(1_500)
+        if (PscChrome.otpAnchor() != null) PscChrome.clickLabel(listOf("Verify OTP", "Verify"), false)
+        nap(4_000)
+        val k = scan()
+        if (k != null && k.optString("kind") != "login" && k.optString("kind") != "unknown") return true
+        if (PscChrome.otpAnchor() == null) return true
+        say(ctx, "Thulasi did not accept that OTP. Say check PSC notifications to try again.")
+        return false
+    }
+
     private fun box4(a: JSONArray) = IntArray(4) { a.getInt(it) }
 
     /** The same login as above, but in Chrome: zoom the page, read the captcha first, then tap and paste each box. */
@@ -291,6 +321,7 @@ return JSON.stringify(out);})()"""
                 if (PscChrome.clickLabel(listOf("Log In", "Login"), true)) nap(3_500)
                 after = scan()
             }
+            if (PscChrome.otpAnchor() != null) return otpChrome(ctx, my)             // correct login: Thulasi now asks for an OTP
             if (after != null && after.optString("kind") != "login" && after.optString("kind") != "unknown") return true
             codeFails++                                                              // still the login page: most likely a misread letter
         }
