@@ -293,6 +293,10 @@ object Actions {
                     val (ok, say) = try { JobHunt.run(ctx, a.optString("site", "both"), a.optBoolean("apply", true)) } catch (e: Throwable) { false to "The job hunt stopped: ${e.message}" }
                     ui.post { note = say; noteLang = "en"; done(ok) }
                 }.start()
+                "pc_sync" -> Thread {
+                    val (ok, say) = try { PcSync.run(ctx) } catch (e: Throwable) { false to "The PC sync failed." }
+                    ui.post { note = say; noteLang = "en"; done(ok) }
+                }.start()
                 "tv_cast" -> Thread {
                     val (ok, say) = try { TvCast.run(ctx, a.optString("q")) } catch (e: Throwable) { false to "I couldn't cast that to the TV." }
                     ui.post { note = say; noteLang = "en"; done(ok) }

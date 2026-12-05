@@ -31,6 +31,9 @@ object Brain {
         try { module("brain").callAttr("set_modes", j.toString()) } catch (_: Throwable) {}
     }
 
+    fun syncBundle(): String = try { module("sync").callAttr("bundle_json").toString() } catch (_: Throwable) { "{}" }
+    fun syncApply(json: String) { try { module("sync").callAttr("merge_json", json) } catch (_: Throwable) {} }
+
     fun reset() { module("brain").callAttr("reset_all") }
 
     fun configure(auto: Boolean, name: String = "Sai", store: String = "", proMail: Boolean = true, human: Boolean = true,

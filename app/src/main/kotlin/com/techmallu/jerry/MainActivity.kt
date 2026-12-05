@@ -524,6 +524,15 @@ class MainActivity : AppCompatActivity() {
         cj.addView(text(Prefs.str(this, "jobwatch_last", "No alerts yet. Say: any new job alerts."), 12f, color = C_SECONDARY), matchWrap())
         switch(cj, "Look for new PSC, forensic and cyber openings every 4 hours", "jobwatch_on", false) { JobWatchScheduler.apply(this) }
 
+        val cpc = card(col, "PC sync (Jerry for Windows)")
+        cpc.addView(text("Open Jerry PC and say \"sync with phone\" there to see its address and token. Phone and PC must be on the same Wi-Fi. Then say \"sync with pc\" here. Learning items and astrology profiles are merged; logins never leave a device.",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        cpc.addView(box("PC address (for example 192.168.1.20)", "pc_host", false), matchWrap())
+        cpc.addView(box("Port (default 8765)", "pc_port", false), matchWrap())
+        cpc.addView(box("Token", "pc_token", true), matchWrap())
+        cpc.addView(text(Prefs.str(this, "pc_last", "Not synced yet."), 12f, color = C_SECONDARY).apply { setPadding(0, dp(4), 0, 0) }, matchWrap())
+        cpc.addView(button("Sync now") { JerryService.runText(this, "sync with pc") }, matchWrap().apply { topMargin = dp(6) })
+
         val cjh = card(col, "Job hunt (Naukri + LinkedIn apps)")
         cjh.addView(text("Say \"apply for jobs\". Jerry refreshes your resume on Naukri, then applies to beginner cyber security and digital forensic roles in the Naukri and LinkedIn apps. Keep the phone unlocked.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
