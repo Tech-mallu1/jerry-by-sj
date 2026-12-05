@@ -1559,6 +1559,10 @@ def _route(raw, t, lang):
         return _simple_action({"kind": "reminder_list"}, " ", lang, ok="")
 
     # --- the TV, through the phone's remote app
+    _tc = tvremote.parse_cast(raw)
+    if _tc:
+        return _simple_action(_tc, _txt(lang, "Playing %s on the TV." % _tc["q"], "%s ടിവിയിൽ പ്ലേ ചെയ്യുന്നു." % _tc["q"]), lang, ok="",
+                              fail=_txt(lang, "I couldn't cast that to the TV.", "ടിവിയിലേക്ക് കാസ്റ്റ് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
     _tv = tvremote.parse(raw)
     if _tv:
         return _simple_action(_tv, " ", lang, ok="", fail=_txt(lang, "I couldn't reach the TV remote app.", "ടിവി റിമോട്ട് ആപ്പ് തുറക്കാൻ കഴിഞ്ഞില്ല."))

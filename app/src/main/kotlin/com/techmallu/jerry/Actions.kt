@@ -289,6 +289,10 @@ object Actions {
                         else whatsapp(ctx, JSONObject().put("phone", a.optString("phone")).put("text", txt), done)
                     }
                 }.start()
+                "tv_cast" -> Thread {
+                    val (ok, say) = try { TvCast.run(ctx, a.optString("q")) } catch (e: Throwable) { false to "I couldn't cast that to the TV." }
+                    ui.post { note = say; noteLang = "en"; done(ok) }
+                }.start()
                 "tv" -> Thread {
                     val (ok, say) = try { TvRemote.run(ctx, a.optString("key"), a.optInt("n", 1), a.optString("app")) } catch (e: Throwable) { false to "I couldn't use the TV remote." }
                     ui.post { note = say; noteLang = "en"; done(ok) }

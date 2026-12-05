@@ -212,3 +212,13 @@ def test_calc():
     assert "12,500" in calc.say("1.5 lakh divided by 12")
     assert calc.say("open youtube") is None and calc.say("remind me to drink water after 5 minutes") is None
     assert "4" in H("what is 1+3")["say"]
+
+
+def test_tv_cast():
+    import tvremote as v
+    assert v.parse_cast("play khali bali on tv") == {"kind": "tv_cast", "q": "khali bali"}
+    assert v.parse_cast("play the song kesariya on the tv")["q"] == "kesariya"
+    assert v.parse_cast("cast kantara trailer to tv")["q"] == "kantara trailer"
+    assert v.parse_cast("pause the tv") is None and v.parse_cast("open youtube on tv") is None
+    assert H("play khali bali on tv")["action"]["kind"] == "tv_cast"
+    assert H("tv volume up")["action"]["kind"] == "tv"

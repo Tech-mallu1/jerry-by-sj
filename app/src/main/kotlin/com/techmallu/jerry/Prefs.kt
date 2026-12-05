@@ -27,6 +27,7 @@ object Prefs {
     const val BARGE_IN = "barge_in"             // talk over Jerry to stop it
     const val SILENT_MIC = "silent_mic"         // mute system beeps while listening
     const val REM_CLOCK = "rem_clock"            // clock times for reminders also set a clock-app alarm
+    const val TV_NAME = "tv_name"                // the TV's name in YouTube's cast list
     const val TG_TRUE_USER = "tg_true_user"      // @username of the Truecaller bot
     const val TG_MOVIE_USER = "tg_movie_user"    // @username of the movie bot
     const val PSC_CHROME = "psc_chrome"          // drive Thulasi in Chrome (default) instead of Jerry's own window

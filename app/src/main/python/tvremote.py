@@ -57,3 +57,20 @@ def parse(raw):
                 n = 3                                          # "volume up" alone = a few steps
             return {"kind": "tv", "key": key, "app": "", "n": n if key in ("vol_up", "vol_down", "ch_up", "ch_down", "up", "down", "left", "right", "ff", "rew") else 1}
     return None
+
+
+_CAST = re.compile(r"^(?:please\s+)?(?:jerry\s+)?(?:play|put on|cast|watch|show|stream)\s+(.+?)\s+(?:on|in|to|onto)\s+(?:the\s+|my\s+)?(?:living room\s+)?(?:tv|t v|television)\s*$", re.I)
+_CAST2 = re.compile(r"^(?:please\s+)?(?:jerry\s+)?(?:on|in)\s+(?:the\s+|my\s+)?(?:tv|television)\s+(?:play|put on|cast|watch)\s+(.+)$", re.I)
+
+
+def parse_cast(raw):
+    """"play khali bali on tv" -> search it in YouTube and cast it to the TV."""
+    t = " ".join(raw.strip().rstrip(".?!").split())
+    m = _CAST.match(t) or _CAST2.match(t)
+    if not m:
+        return None
+    q = m.group(1).strip(" ,")
+    if not q or q.lower() in _APPS or q.lower() in ("it", "this", "that", "music", "video", "something", "pause", "resume"):
+        return None
+    q = re.sub(r"^(?:the\s+)?(?:song|video|movie)\s+", "", q, flags=re.I) or q
+    return {"kind": "tv_cast", "q": q}

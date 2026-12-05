@@ -428,3 +428,6 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 
 ## v1.27.4
 - TV: the remote app's buttons are custom-drawn and ignore accessibility clicks (Jerry "clicked" but nothing happened). Jerry now taps their centre with a real finger press instead.
+
+## v1.28.0
+- "play khali bali on tv" (also "cast X to tv", "put on X on the tv"): opens YouTube search results, connects the cast button to your TV, taps the first real video (skips sponsored cards) and checks it says "Playing on ...". TV name is a setting (default Living Room TV).

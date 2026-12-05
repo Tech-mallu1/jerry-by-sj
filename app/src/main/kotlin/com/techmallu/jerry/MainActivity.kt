@@ -351,6 +351,11 @@ class MainActivity : AppCompatActivity() {
         cps.addView(button("Check notifications now") { JerryService.runText(this, "check psc notifications") }, matchWrap().apply { topMargin = dp(6) })
         cps.addView(button("Forget my login", false) { CredStore.clear(this); paintPsc() }, matchWrap().apply { topMargin = dp(6) })
 
+        val ctv = card(col, "TV (play on tv)")
+        ctv.addView(text("Say \"play khali bali on tv\". Jerry searches it in YouTube and casts it to this TV. Type the TV's name exactly as it shows in YouTube's cast list (default: Living Room TV).",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        ctv.addView(box("TV name in cast list", Prefs.TV_NAME, false), matchWrap())
+
         val ctg = card(col, "Telegram bots (number lookup, movies)")
         ctg.addView(text("Type the bots' @usernames (open the chat, tap its name to see it). Jerry opens them directly, even in Telegram X. Leave blank to search by name.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
