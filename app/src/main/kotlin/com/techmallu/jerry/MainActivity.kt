@@ -937,15 +937,31 @@ class MainActivity : AppCompatActivity() {
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
+    /** A section: tap the title to expand or collapse it. The returned layout is the content; callers add their views to it as before.
+     *  Only one section stays open at a time and the last one opened is remembered. */
+    private val sections = ArrayList<Triple<String, LinearLayout, TextView>>()
     private fun card(parent: LinearLayout, title: String): LinearLayout {
-        val c = LinearLayout(this).apply {
+        val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_glass)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(16), dp(2), dp(16), dp(2))
         }
-        c.addView(text(title, 15f, bold = true, color = ContextCompat.getColor(this, R.color.accent_cyan)).apply { setPadding(0, 0, 0, dp(8)) })
-        parent.addView(c, matchWrap().apply { topMargin = dp(14) })
-        return c
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(12)) }
+        val head = text("▸  $title", 15f, bold = true, color = ContextCompat.getColor(this, R.color.accent_cyan)).apply { setPadding(0, dp(14), 0, dp(14)) }
+        fun paint(open: Boolean) { body.visibility = if (open) View.VISIBLE else View.GONE; head.text = (if (open) "▾  " else "▸  ") + title }
+        val key = "sec_open"
+        paint(Prefs.str(this, key, "") == title)
+        head.setOnClickListener {
+            val open = body.visibility != View.VISIBLE
+            if (open) for ((t, b, h) in sections) { b.visibility = View.GONE; h.text = "▸  $t" }
+            paint(open)
+            Prefs.setStr(this, key, if (open) title else "")
+        }
+        sections.add(Triple(title, body, head))
+        outer.addView(head)
+        outer.addView(body)
+        parent.addView(outer, matchWrap().apply { topMargin = dp(10) })
+        return body
     }
 
     private fun row(card: LinearLayout, title: String, sub: String, ok: () -> Boolean, onClick: () -> Unit) {

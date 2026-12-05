@@ -441,3 +441,6 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 
 ## v1.30.0
 - **Job hunt in the Naukri and LinkedIn apps**: say "apply for jobs" (or "update my resume on naukri"). Jerry copies your resume (bundled `assets/resume.pdf`) to Download, re-uploads it on Naukri, then applies to beginner cyber security / digital forensic roles in both apps (Easy Apply only on LinkedIn, skips forms with questions it can't answer). Limit per site per run is set in the "Job hunt" card; optional daily 9 am run. Resume seed now matches your updated PDF.
+
+## v1.30.1
+- Settings sections are now collapsible: tap a section title to expand it; only one stays open and the last one you opened is remembered.
