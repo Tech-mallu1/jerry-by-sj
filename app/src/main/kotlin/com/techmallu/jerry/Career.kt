@@ -25,16 +25,17 @@ object ResumeManager {
 
     private fun seed(): JSONObject = JSONObject().apply {
         put("name", "Sai Jyothish M S")
-        put("title", "Cybersecurity Analyst | Digital Forensics Specialist")
+        put("title", "Digital Forensic Analyst | Cyber Forensics (M.Sc.)")
         put("email", "sai1punartham@gmail.com")
         put("phone", "+91 8317465687")
-        put("location", "Thiruvananthapuram, Kerala, India")
-        put("summary", "M.Sc. Cyber Forensics graduate (NFSU Goa) with hands-on digital forensic examination experience at SysTools Pvt. Ltd., moving into offensive and defensive cybersecurity.")
-        put("skills", JSONArray(listOf("Digital & Mobile Forensics", "Kali Linux", "Burp Suite", "Nmap & Wireshark", "SQL Injection & OWASP Top 10", "Python & Kotlin")))
-        put("experience", JSONArray(listOf("Junior Digital Forensic Examiner Intern, SysTools Pvt. Ltd. (6 months)")))
+        put("location", "Trivandrum, Kerala, India")
+        put("summary", "M.Sc. Forensic Science (Cyber Forensics) postgraduate with hands-on mobile, computer and CCTV evidence extraction at SysTools Pvt. Ltd. Strong in chain of custody, evidence documentation and technical report writing. English, Hindi, Malayalam, Tamil.")
+        put("skills", JSONArray(listOf("Digital Evidence Analysis & Preservation", "Chain of Custody", "Technical Report Writing", "FTK Imager", "Cellebrite UFED 4PC & Physical Analyzer",
+            "MOBILedit Forensic Express", "Magnet AXIOM", "X-Ways (carving)", "DVR Examiner (CCTV)", "Nmap & Linux basics", "MS Office")))
+        put("experience", JSONArray(listOf("Junior Digital Forensic Examiner Intern, SysTools Pvt. Ltd.: evidence extraction from Android, iOS, Windows and CCTV using FTK Imager, X-Ways, Cellebrite and Axiom")))
         put("education", JSONArray(listOf(
-            "M.Sc. Forensic Science (Cyber Forensics), National Forensic Sciences University, Goa (2025)",
-            "B.Sc. Forensic Science, Adikavi Nannaya University, Andhra Pradesh")))
+            "M.Sc. Forensic Science (Cyber Forensics), National Forensic Sciences University (2023-2025), CGPA 8.5",
+            "B.Sc. Forensic Science, Adikavi Nannaya University (2020-2023), CGPA 7.7")))
     }
 
     @Synchronized fun load(ctx: Context): JSONObject {

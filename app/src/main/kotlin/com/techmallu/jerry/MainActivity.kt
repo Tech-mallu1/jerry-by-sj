@@ -512,6 +512,14 @@ class MainActivity : AppCompatActivity() {
         cj.addView(text(Prefs.str(this, "jobwatch_last", "No alerts yet. Say: any new job alerts."), 12f, color = C_SECONDARY), matchWrap())
         switch(cj, "Look for new PSC, forensic and cyber openings every 4 hours", "jobwatch_on", false) { JobWatchScheduler.apply(this) }
 
+        val cjh = card(col, "Job hunt (Naukri + LinkedIn apps)")
+        cjh.addView(text("Say \"apply for jobs\". Jerry refreshes your resume on Naukri, then applies to beginner cyber security and digital forensic roles in the Naukri and LinkedIn apps. Keep the phone unlocked.",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        cjh.addView(text(Prefs.str(this, "jobhunt_last", "No run yet."), 12f, color = C_SECONDARY), matchWrap())
+        cjh.addView(box("Applications per site per run (default 8)", "jobhunt_max", false), matchWrap())
+        switch(cjh, "Do it every day at 9 am", "jobhunt_daily", false) { JobHuntScheduler.apply(this) }
+        cjh.addView(button("Run now") { JerryService.runText(this, "apply for jobs") }, matchWrap().apply { topMargin = dp(6) })
+
         // v1.10: resume editor
         val resCard = card(col, "Resume editor")
         val rj = ResumeManager.load(this)

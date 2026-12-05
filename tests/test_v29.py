@@ -38,3 +38,12 @@ def test_panchang_and_match():
     j.handle("save birth details 12 March 1996, 6:30 am, Thrissur")
     j.handle("birth details for wife 3 June 1998, 9:10 pm, Kochi")
     assert "out of 36" in j.handle("porutham with wife")
+
+
+def test_jobhunt_parse():
+    import jobhunt as h
+    assert h.parse("apply for jobs")["apply"] is True
+    assert h.parse("update my resume on naukri") == {"kind": "job_hunt", "site": "naukri", "apply": False}
+    assert h.parse("apply on linkedin")["site"] == "linkedin"
+    assert h.parse("show my resume") is None
+    assert h.parse("what is the weather") is None

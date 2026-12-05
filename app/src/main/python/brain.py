@@ -40,6 +40,7 @@ import phototools
 import tvremote
 import calc
 import jyotish
+import jobhunt
 import psc
 import tgbot
 import gmailscan
@@ -1540,6 +1541,9 @@ def _route(raw, t, lang):
         return _out("say", qc["say"], "en")
 
     # --- reminders: "remind me to drink water at 3 pm" / "... after 5 minutes"
+    _jh = jobhunt.parse(raw)
+    if _jh:
+        return _simple_action(_jh, jobhunt.say(_jh), "en", ok="", fail="I couldn't run the job hunt.")
     _jy = jyotish.handle(raw)
     if _jy:
         return _out("say", _jy, "en")

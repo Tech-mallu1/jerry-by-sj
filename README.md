@@ -438,3 +438,6 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 ## v1.29.0
 - **Jerry the Jyotishi** (`jyotish.py`, offline): say "astrology" or give date, time and place of birth (Kerala towns, Indian cities, Gulf and world cities built in). Jerry saves it (also "birth details for wife…") and answers rasi, nakshatra, lagna, dasha/antardasha, doshas and yogas, career/marriage/wealth/health/education/children/property/foreign topics by house and lord, remedies, transits (Sade Sati), today's panchang and Rahu kalam, ashtakoota porutham between two saved people, and a full reading, with Gita and Mahabharata touches. Sidereal Lahiri, whole-sign houses.
 - **Play on TV**: after the YouTube search Jerry now scrolls past sponsored/ad videos, opens the first real video, taps once for the Cast button, then casts to the TV.
+
+## v1.30.0
+- **Job hunt in the Naukri and LinkedIn apps**: say "apply for jobs" (or "update my resume on naukri"). Jerry copies your resume (bundled `assets/resume.pdf`) to Download, re-uploads it on Naukri, then applies to beginner cyber security / digital forensic roles in both apps (Easy Apply only on LinkedIn, skips forms with questions it can't answer). Limit per site per run is set in the "Job hunt" card; optional daily 9 am run. Resume seed now matches your updated PDF.
