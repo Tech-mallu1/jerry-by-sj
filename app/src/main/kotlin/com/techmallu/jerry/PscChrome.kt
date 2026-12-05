@@ -108,18 +108,18 @@ object PscChrome {
     // ---------------------------------------------------------------- acting
     fun tap(b: IntArray) { svc()?.tapRect(b) }
 
-    /** Make the page big enough to read: double-tap the login form until its labels are tall enough. */
-    fun zoomLogin() {
-        repeat(3) {
+    /** Make the page big enough to read. A double-tap TOGGLES the zoom, so only tap while the page is still tiny (the login box is
+     *  narrow when zoomed out and fills most of the screen once zoomed in), and look again after each tap. */
+    fun zoomLogin(): Boolean {
+        repeat(2) {
             val lines = ocr(shot())
-            val ac = lines.firstOrNull { Regex("^(access\\s*code|user\\s*id)", RegexOption.IGNORE_CASE).containsMatchIn(it.first.trim()) }
-            val hdr = lines.firstOrNull { it.first.contains("Registered User", true) }
-            val ref = ac ?: hdr ?: return
-            if (ref.second[3] - ref.second[1] >= 26) return
-            val c = hdr?.second ?: ref.second
-            svc()?.doubleTapAt((c[0] + c[2]) / 2, c[3] + (h() * 0.04f).toInt())
-            nap(1_200)
+            val hdr = lines.firstOrNull { it.first.contains("Registered User", true) } ?: return false
+            if (hdr.second[2] - hdr.second[0] >= w() * 0.22f) return true              // already zoomed in
+            svc()?.doubleTapAt((hdr.second[0] + hdr.second[2]) / 2, hdr.second[3] + (h() * 0.04f).toInt())
+            nap(1_300)
         }
+        val hdr = ocr(shot()).firstOrNull { it.first.contains("Registered User", true) }
+        return hdr != null && hdr.second[2] - hdr.second[0] >= w() * 0.22f
     }
 
     /** Real key events through root: works in any focused web input (the clipboard paste key did not in Chrome). */
@@ -135,13 +135,7 @@ object PscChrome {
         val s = svc() ?: return false
         s.tapRect(box); nap(800)
         if (suType(text)) { nap(400); return true }
-        try {
-            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("jerry", text)); nap(150)
-            val r = Priv.su("input keyevent 279"); nap(500)
-            if (r != null && r.first == 0) return true
-        } catch (_: Throwable) {}
-        return s.typeText(text, true)
+        return s.typeText(text, true)                                        // the site blocks paste, so no clipboard route
     }
 
     /** The "Enter the OTP" page that follows a correct login. Returns the text line it is anchored on, or null. */

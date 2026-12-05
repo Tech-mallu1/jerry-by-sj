@@ -47,7 +47,7 @@ class Pack2(unittest.TestCase):
         r = h("chain of custody form case 12")
         self.assertEqual(r["action"]["kind"], "save_note")
         r = h("route to exam centre Kazhakoottam")
-        self.assertEqual(r["action"]["kind"], "open_url")
+        self.assertEqual(r["action"]["kind"], "navigate")
         r = h("start pomodoro 25")
         self.assertEqual(r["action"]["kind"], "timer")
 

@@ -1,0 +1,79 @@
+package com.techmallu.jerry
+
+import android.content.Context
+import org.json.JSONArray
+
+/**
+ * Presses the buttons of the phone's own "Remote for Android TV" app: opens it, checks it is connected, presses the key n times.
+ * The d-pad arrows have no text, so they are tapped by their place on screen; every other button is found by its label.
+ */
+object TvRemote {
+    private fun svc() = JerryAccessibilityService.instance
+    private fun nap(ms: Long) { try { Thread.sleep(ms) } catch (_: InterruptedException) {} }
+
+    private val LABELS = mapOf(
+        "power" to listOf("Power"), "input" to listOf("Input"), "settings" to listOf("Settings"),
+        "ok" to listOf("OK"), "back" to listOf("Back"), "home" to listOf("Home"), "menu" to listOf("Menu"),
+        "vol_up" to listOf("VOL +", "VOL+"), "vol_down" to listOf("VOL –", "VOL −", "VOL -", "VOL—"), "mute" to listOf("Mute"),
+        "ch_up" to listOf("CH +", "CH+"), "ch_down" to listOf("CH –", "CH −", "CH -"), "guide" to listOf("Guide"),
+        "play_pause" to listOf("Play / Pause", "Play/Pause", "Play"), "rew" to listOf("«"), "ff" to listOf("»"))
+    // d-pad centres as fractions of the screen (from the remote app's layout)
+    private val PAD = mapOf("up" to (0.5f to 0.304f), "down" to (0.5f to 0.51f), "left" to (0.289f to 0.406f), "right" to (0.711f to 0.406f))
+
+    fun findPkg(ctx: Context): String? {
+        val arr = try { JSONArray(Apps.json(ctx)) } catch (_: Exception) { return null }
+        val apps = (0 until arr.length()).map { arr.getJSONObject(it).getString("label").lowercase() to arr.getJSONObject(it).getString("pkg") }
+        return apps.firstOrNull { it.first == "remote for android tv" }?.second
+            ?: apps.firstOrNull { it.first.contains("remote") && it.first.contains("android tv") }?.second
+            ?: apps.firstOrNull { it.first.contains("tv remote") || it.first.contains("remote for") && it.first.contains("tv") }?.second
+    }
+
+    /** Blocking. Returns what to say ("" = nothing). Call off the main thread. */
+    fun run(ctx: Context, key: String, n: Int, app: String): Pair<Boolean, String> {
+        val s = svc() ?: return false to "Turn on Jerry's accessibility service first."
+        val pkg = findPkg(ctx) ?: return false to "I couldn't find your Remote for Android TV app."
+        Actions.openApp(ctx, pkg)
+        val end = System.currentTimeMillis() + 9_000
+        var json = ""
+        while (System.currentTimeMillis() < end) {
+            nap(600)
+            val sn = try { s.snapshot() } catch (_: Exception) { null }
+            if (sn != null && sn.pkg == pkg && sn.json.contains("VOL", true) && sn.json.contains("Power")) { json = sn.json; break }
+        }
+        if (json.isEmpty()) return false to "The remote app didn't open."
+        nap(900)
+        val sn2 = try { s.snapshot() } catch (_: Exception) { null }
+        if (sn2 != null && Regex("unreachable|disconnected|offline", RegexOption.IGNORE_CASE).containsMatchIn(sn2.json))
+            return false to "The TV is unreachable. Check that it is on and on the same Wi-Fi."
+
+        val dm = ctx.resources.displayMetrics
+        var ok = true
+        if (key == "app") {
+            ok = press(s, pkg, listOf(app))
+            if (!ok) { s.swipe("down"); nap(600); ok = press(s, pkg, listOf(app)) }
+            return ok to (if (ok) "Opening $app on the TV." else "I couldn't find $app in the remote's apps.")
+        }
+        val pad = PAD[key]
+        for (i in 0 until n) {
+            ok = if (pad != null || (key == "ok" && !press(s, pkg, LABELS["ok"]!!))) {
+                val (fx, fy) = pad ?: (0.5f to 0.407f)
+                val x = (dm.widthPixels * fx).toInt(); val y = (dm.heightPixels * fy).toInt()
+                s.tapRect(intArrayOf(x - 20, y - 20, x + 20, y + 20)); true
+            } else if (pad == null && key != "ok") press(s, pkg, LABELS[key] ?: return false to "I don't know that TV button.") else true
+            if (!ok) break
+            nap(if (n > 1) 380 else 200)
+        }
+        nap(500)
+        if (ok) s.back()                                                                  // back to what you were doing
+        val say = when (key) { "power" -> "Power pressed on the TV."; "mute" -> "TV mute pressed."; "play_pause" -> "Play pause pressed on the TV."; else -> "" }
+        return ok to (if (ok) say else "I couldn't press that button.")
+    }
+
+    private fun press(s: JerryAccessibilityService, pkg: String, labels: List<String>): Boolean {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var ok = false
+        s.waitAndClick(labels, setOf(pkg), false, 2_500, 0) { ok = it; latch.countDown() }
+        latch.await(4, java.util.concurrent.TimeUnit.SECONDS)
+        return ok
+    }
+}

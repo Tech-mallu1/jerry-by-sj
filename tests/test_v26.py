@@ -182,3 +182,24 @@ def test_options_wrapped_links():
              N("[172.07 MB] Avengers Assemble S01E01 mkv", [30, 400, 900, 440]), N("Pages", [30, 500, 200, 540])]
     o = tgbot.parse_options(json.dumps(nodes))
     assert len(o) == 2 and o[0]["q"] == 1080 and round(o[0]["mb"]) == 1021 and o[0]["b"][1] == 100
+
+
+def test_photos_and_nav():
+    import phototools as p
+    assert p.parse_photo("share photo 2 to telegram") == {"kind": "photo_share", "n": 2, "app": "telegram"}
+    assert p.parse_photo("open photo three")["n"] == 3
+    assert p.parse_nav("navigate to Lulu Mall")["dest"] == "Lulu Mall"
+    assert p.parse_nav("walk to the temple")["mode"] == "w"
+    assert p.parse_nav("go to youtube") is None
+    r = H("open photo 3"); assert r["action"]["kind"] == "photo_open"
+    r = H("navigate to Infopark"); assert r["action"]["kind"] == "navigate" and r["action"]["dest"] == "Infopark"
+
+
+def test_tv():
+    import tvremote as v
+    assert v.parse("turn on tv")["key"] == "power"
+    r = v.parse("tv volume up"); assert r["key"] == "vol_up" and r["n"] == 3
+    assert v.parse("increase tv volume by ten")["n"] == 10
+    assert v.parse("open youtube on tv")["app"] == "YouTube"
+    assert v.parse("open youtube") is None
+    assert H("turn off the tv")["action"]["kind"] == "tv"

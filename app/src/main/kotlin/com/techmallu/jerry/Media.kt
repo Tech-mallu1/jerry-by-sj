@@ -66,6 +66,9 @@ object Media {
         return out.sortedByDescending { it.added }.take(limit)
     }
 
+    /** The items on screen in the last gallery, numbered from 1, for "open photo 3" / "share photo 2 to telegram". */
+    @Volatile var lastShown: List<Item> = emptyList()
+
     fun mime(i: Item) = if (i.video) "video/*" else "image/*"
 
     /** Opens one item in the system viewer or several in Jerry's own grid. Returns what to say. */
@@ -73,6 +76,7 @@ object Media {
         if (!hasAccess(ctx)) return "Allow photos and videos for Jerry in its settings first."
         val items = query(ctx, a)
         if (items.isEmpty()) return "I found nothing from ${a.optString("label")}."
+        lastShown = items
         val play = a.optString("op") == "play"
         if (items.size == 1 || play) {
             val first = items.first()
@@ -83,7 +87,7 @@ object Media {
         ctx.startActivity(Intent(ctx, GalleryActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putStringArrayListExtra("uris", ArrayList(items.map { it.uri.toString() }))
             .putExtra("videos", items.map { if (it.video) "1" else "0" }.joinToString("")))
-        return "Found ${items.size} from ${a.optString("label")}. Tap one to open it."
+        return "Found ${items.size} from ${a.optString("label")}, numbered on screen. Say open photo 1, or share photo 2 to WhatsApp."
     }
 }
 
@@ -110,7 +114,14 @@ class GalleryActivity : Activity() {
                     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (video) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                 }
             }
-            grid.addView(iv)
+            val cellV = android.widget.FrameLayout(this).apply { layoutParams = iv.layoutParams }
+            iv.layoutParams = android.widget.FrameLayout.LayoutParams(-1, -1)
+            cellV.addView(iv)
+            cellV.addView(TextView(this).apply {
+                text = "${k + 1}"; setTextColor(0xFFFFFFFF.toInt()); textSize = 16f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setBackgroundColor(0xB3000000.toInt()); setPadding((8 * d).toInt(), (2 * d).toInt(), (8 * d).toInt(), (2 * d).toInt())
+            }, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.START))
+            grid.addView(cellV)
             Thread {
                 val bmp: Bitmap? = try {
                     if (Build.VERSION.SDK_INT >= 29) contentResolver.loadThumbnail(uri, Size(320, 320), null)

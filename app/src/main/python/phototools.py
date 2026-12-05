@@ -1,0 +1,65 @@
+"""Numbered photos ("open photo 3", "share photo 2 to telegram") and Google Maps navigation ("navigate to Lulu Mall")."""
+import re
+
+_N = {"one": 1, "won": 1, "two": 2, "to": 2, "too": 2, "three": 3, "four": 4, "for": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+      "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
+      "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "first": 1, "second": 2, "third": 3}
+_ITEM = r"(?:photo|picture|pic|image|video|photos|item|number)"
+_NUM = r"(\d{1,3}|" + "|".join(k for k in _N if k not in ("to", "for", "too", "won")) + r"|to|for)"
+_APPS = ("whatsapp", "telegram", "gmail", "instagram", "messenger", "facebook", "snapchat", "signal", "drive", "email", "mail", "twitter", "x", "bluetooth")
+
+
+def _n(s):
+    s = s.lower()
+    return int(s) if s.isdigit() else _N.get(s)
+
+
+def parse_photo(raw):
+    t = " ".join(raw.lower().replace(",", " ").split())
+    m = re.search(r"\b(?:share|send|forward)\s+" + _ITEM + r"\s*" + _NUM + r"\b(?:\s+(?:to|on|in|via|through|with|using)\s+([a-z ]+))?", t)
+    if m and _n(m.group(1)):
+        app = (m.group(2) or "").strip()
+        app = next((a for a in _APPS if a in app), app.split(" ")[0] if app else "")
+        return {"kind": "photo_share", "n": _n(m.group(1)), "app": app}
+    m = re.search(r"\b(?:open|show|view|play|see)\s+(?:the\s+)?" + _ITEM + r"\s*" + _NUM + r"\b", t) or \
+        re.search(r"\b" + _ITEM + r"\s*" + _NUM + r"\s*(?:open|show)\b", t)
+    if m and _n(m.group(1)):
+        return {"kind": "photo_open", "n": _n(m.group(1))}
+    return None
+
+
+_NAV = re.compile(r"^(?:jerry\s+)?(?:please\s+)?(?:(?:navigate|navigation|drive|take me|route|directions?|guide me|walk|ride|bike)\s*(?:me\s*)?(?:to|till|towards)?|(?:how (?:do i|to) (?:get|go) to))\s+(?:to\s+)?(.+)$", re.I)
+_STOP = re.compile(r"\b(?:stop|end|cancel|exit|quit)\s+(?:the\s+)?(?:navigation|navigating|directions|route|maps?)\b", re.I)
+_VOICE = re.compile(r"\b(mute|unmute)\s+(?:the\s+)?(?:navigation|maps?|directions)\b", re.I)
+
+
+def parse_nav(raw):
+    t = " ".join(raw.strip().rstrip(".?!").split())
+    if _STOP.search(t):
+        return {"kind": "nav_stop"}
+    m = _VOICE.search(t)
+    if m:
+        return {"kind": "nav_voice", "mute": m.group(1).lower() == "mute"}
+    m = _NAV.match(t)
+    if not m:
+        return None
+    dest = m.group(1).strip()
+    mode = "d"
+    if re.search(r"\b(?:walk|walking|on foot)\b", t, re.I) or re.match(r"^walk\b", t, re.I):
+        mode = "w"
+    elif re.search(r"\b(?:cycle|cycling|bicycle|bike)\b", t, re.I) and not re.search(r"\bmotor", t, re.I):
+        mode = "b"
+    elif re.search(r"\b(?:two[- ]?wheeler|scooter|motorbike|motorcycle|ride)\b", t, re.I):
+        mode = "l"
+    avoid = ""
+    if re.search(r"avoid(?:ing)?\s+toll", t, re.I): avoid += "t"
+    if re.search(r"avoid(?:ing)?\s+(?:highway|expressway)", t, re.I): avoid += "h"
+    if re.search(r"avoid(?:ing)?\s+ferr", t, re.I): avoid += "f"
+    dest = re.sub(r"\b(?:by|on|via|with|avoiding|avoid|walking|on foot|driving|by car|by bike)\b.*$", "", dest, flags=re.I).strip(" ,")
+    dest = re.sub(r"^(?:the\s+)?(?:nearest|nearby|closest)\s+", "nearest ", dest, flags=re.I)
+    if not dest or dest.lower() in ("home page", "the next level", "sleep", "bed", "work"):   # "go to sleep", "go home page": not navigation
+        if dest.lower() not in ("work",):
+            return None
+    if re.match(r"^(?:go|take me)\s+(?:to\s+)?(?:the\s+)?(?:home ?screen|back|settings|youtube|whatsapp|instagram|telegram|gmail|camera|chrome|maps|google|facebook|app|apps|recent|recents)\b", t, re.I):
+        return None
+    return {"kind": "navigate", "dest": dest, "mode": mode, "avoid": avoid}

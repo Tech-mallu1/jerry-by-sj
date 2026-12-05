@@ -36,6 +36,8 @@ import voicelock
 import screenhash
 import skillcard
 import reminder
+import phototools
+import tvremote
 import psc
 import tgbot
 import gmailscan
@@ -1551,6 +1553,22 @@ def _route(raw, t, lang):
                                 "എപ്പോൾ ഓർമ്മിപ്പിക്കണം? ഉദാഹരണത്തിന്: 3 മണിക്ക് വെള്ളം കുടിക്കാൻ ഓർമ്മിപ്പിക്കൂ."), lang)
     if reminder.LIST_RE.search(raw) and re.search(r"\breminders?\b", raw, re.I):
         return _simple_action({"kind": "reminder_list"}, " ", lang, ok="")
+
+    # --- the TV, through the phone's remote app
+    _tv = tvremote.parse(raw)
+    if _tv:
+        return _simple_action(_tv, " ", lang, ok="", fail=_txt(lang, "I couldn't reach the TV remote app.", "ടിവി റിമോട്ട് ആപ്പ് തുറക്കാൻ കഴിഞ്ഞില്ല."))
+
+    # --- numbered photos in Jerry's gallery, and Google Maps navigation
+    _pt = phototools.parse_photo(raw)
+    if _pt:
+        return _simple_action(_pt, " ", lang, ok="", fail=_txt(lang, "I couldn't do that with the photo. Say show me my photos first.", "ഫോട്ടോ ചെയ്യാൻ കഴിഞ്ഞില്ല. ആദ്യം ഫോട്ടോകൾ കാണിക്കാൻ പറയൂ."))
+    _nv = phototools.parse_nav(raw)
+    if _nv:
+        if _nv["kind"] == "navigate":
+            return _simple_action(_nv, _txt(lang, "Starting navigation to %s." % _nv["dest"], "%s ലേക്ക് നാവിഗേഷൻ തുടങ്ങുന്നു." % _nv["dest"]), lang, ok="",
+                                  fail=_txt(lang, "I couldn't start navigation.", "നാവിഗേഷൻ തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
+        return _simple_action(_nv, " ", lang, ok="")
 
     # --- Telegram: who is this number (Truecaller chat) / download a movie (movie bot chat)
     tg = tgbot.parse(raw)

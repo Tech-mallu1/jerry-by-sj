@@ -410,3 +410,11 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 ## v1.26.6
 - Chrome typing now uses root key events (`input text`) instead of the paste key.
 - Thulasi asks for an OTP after login: Jerry asks you to say the digits, types them and presses Verify OTP.
+
+## v1.27.0
+- Thulasi in Chrome: fixed the zoom loop (a double-tap toggles zoom, so Jerry zoomed in and straight back out). It now zooms only while the page is tiny. Typing is root key events only (the site blocks paste).
+- Numbered photos: the gallery grid shows 1, 2, 3 on each picture; say "open photo 3" or "share photo 2 to WhatsApp / Telegram / Gmail / any app".
+- Google Maps: "navigate to ...", "take me to ...", "walk to ...", "drive to ... avoiding tolls", "stop navigation". Location is switched on first if it is off (root).
+
+## v1.27.1
+- TV control through your "Remote for Android TV" app: "turn on/off tv", "tv volume up 5", "mute the tv", "tv channel next", "tv home/back/menu/ok/up/down/left/right", "pause the tv", "open YouTube/Netflix/Prime Video on tv". Reports if the TV is unreachable.

@@ -280,12 +280,11 @@ return JSON.stringify(out);})()"""
                 if (k != null && k.optString("kind") == "login") {
                     val L = k.optJSONObject("login")
                     if (L != null && L.optBoolean("ok")) { s = k; break }
-                    PscChrome.zoomLogin()                                          // too small to read: zoom in, look again
-                }
+                    PscChrome.zoomLogin()                                          // too small to read: zoom in once, look again
+                } else PscChrome.zoomLogin()                                       // tiny page: the labels aren't readable yet
                 nap(1_200)
             }
             if (s == null) { say(ctx, "I couldn't find the Thulasi login form in Chrome."); return false }
-            PscChrome.zoomLogin()
             var L = scan()?.optJSONObject("login")?.takeIf { it.optBoolean("ok") } ?: s.getJSONObject("login")
             val err = L.optString("err").lowercase()
             if (err.isNotEmpty()) {

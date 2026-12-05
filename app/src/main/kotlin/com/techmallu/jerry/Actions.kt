@@ -289,6 +289,59 @@ object Actions {
                         else whatsapp(ctx, JSONObject().put("phone", a.optString("phone")).put("text", txt), done)
                     }
                 }.start()
+                "tv" -> Thread {
+                    val (ok, say) = try { TvRemote.run(ctx, a.optString("key"), a.optInt("n", 1), a.optString("app")) } catch (e: Throwable) { false to "I couldn't use the TV remote." }
+                    ui.post { note = say; noteLang = "en"; done(ok) }
+                }.start()
+                "photo_open" -> {
+                    val it = Media.lastShown.getOrNull(a.optInt("n") - 1)
+                    if (it == null) { note = if (Media.lastShown.isEmpty()) "Say show me my photos first." else "There is no photo ${a.optInt("n")}; I showed ${Media.lastShown.size}."; noteLang = "en"; done(false) }
+                    else {
+                        val ok = start(ctx, Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, Media.mime(it)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        note = if (ok) "Opening photo ${a.optInt("n")}." else ""; noteLang = "en"; done(ok)
+                    }
+                }
+                "photo_share" -> {
+                    val it = Media.lastShown.getOrNull(a.optInt("n") - 1)
+                    if (it == null) { note = if (Media.lastShown.isEmpty()) "Say show me my photos first." else "There is no photo ${a.optInt("n")}; I showed ${Media.lastShown.size}."; noteLang = "en"; done(false) }
+                    else {
+                        val want = a.optString("app").lowercase()
+                        val pkgs: List<String> = when {
+                            want.isEmpty() -> emptyList()
+                            want.contains("whatsapp") -> WHATSAPP
+                            want.contains("telegram") -> TELEGRAM
+                            want == "gmail" || want == "email" || want == "mail" -> listOf("com.google.android.gm")
+                            else -> try {
+                                val arr = JSONArray(Apps.json(ctx)); (0 until arr.length()).map { arr.getJSONObject(it) }
+                                    .filter { o -> o.getString("label").lowercase().contains(want) }.map { o -> o.getString("pkg") }
+                            } catch (_: Exception) { emptyList() }
+                        }
+                        val pkg = pkgs.firstOrNull { Apps.installed(ctx, it) }
+                        val i = Intent(Intent.ACTION_SEND).setType(Media.mime(it)).putExtra(Intent.EXTRA_STREAM, it.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        if (want.isNotEmpty() && pkg == null) { note = "I couldn't find $want on this phone."; noteLang = "en"; done(false) }
+                        else {
+                            val go = if (pkg != null) i.setPackage(pkg) else Intent.createChooser(i, "Share photo ${a.optInt("n")}").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val ok = start(ctx, go)
+                            note = if (ok) "Sharing photo ${a.optInt("n")}${if (pkg != null) " to ${Apps.label(ctx, pkg)}" else ""}. Pick who gets it." else ""; noteLang = "en"; done(ok)
+                        }
+                    }
+                }
+                "navigate" -> Thread {
+                    val gpsWas = Nav.ensureGps(ctx)
+                    val ok = Nav.start(ctx, a.optString("dest"), a.optString("mode", "d"), a.optString("avoid"))
+                    ui.post { note = if (!ok) "I couldn't open Google Maps." else if (!gpsWas) "I turned location on." else ""; noteLang = "en"; done(ok) }
+                }.start()
+                "nav_stop" -> {
+                    val s = JerryAccessibilityService.instance
+                    if (s == null) done(false) else s.waitAndClick(listOf("Exit navigation", "Exit", "Close"), setOf("com.google.android.apps.maps"), false, 3_500, 0) { ok ->
+                        if (!ok) { s.back(); s.waitAndClick(listOf("Exit", "Exit navigation"), setOf("com.google.android.apps.maps"), false, 2_500, 600) { ok2 -> note = if (ok2) "Navigation stopped." else ""; noteLang = "en"; done(ok2) } }
+                        else { note = "Navigation stopped."; noteLang = "en"; done(true) }
+                    }
+                }
+                "nav_voice" -> {
+                    val s = JerryAccessibilityService.instance
+                    if (s == null) done(false) else s.waitAndClick(if (a.optBoolean("mute")) listOf("Mute", "Mute voice") else listOf("Unmute", "Unmute voice"), setOf("com.google.android.apps.maps"), false, 3_000, 0) { ok -> done(ok) }
+                }
                 "gallery" -> Thread {
                     val r = try { Media.show(ctx, a) } catch (e: Throwable) { "I couldn't open your gallery." }
                     ui.post { note = r; noteLang = "en"; done(!r.startsWith("I couldn") && !r.startsWith("Allow")) }
