@@ -30,6 +30,8 @@ class PscBrowserActivity : Activity() {
 
     companion object {
         @Volatile var inst: PscBrowserActivity? = null
+        @Volatile var lastError: String = ""
+        @Volatile var lastUrl: String = ""
 
         fun open(ctx: Context, url: String) {
             ctx.startActivity(Intent(ctx, PscBrowserActivity::class.java).putExtra("url", url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
@@ -82,7 +84,20 @@ class PscBrowserActivity : Activity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         }
         CookieManager.getInstance().setAcceptCookie(true)
-        w.webViewClient = WebViewClient()
+        w.setBackgroundColor(android.graphics.Color.WHITE)                  // never show the dark app background through the page
+        if (android.os.Build.VERSION.SDK_INT in 29..32) {
+            @Suppress("DEPRECATION") w.settings.forceDark = WebSettings.FORCE_DARK_OFF       // no automatic dark mode: it turned the page black
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) w.settings.isAlgorithmicDarkeningAllowed = false
+        w.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(view: WebView, req: android.webkit.WebResourceRequest, err: android.webkit.WebResourceError) {
+                if (req.isForMainFrame) lastError = "${err.description} (${req.url.host})"
+            }
+            override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+                lastError = "The site's security certificate was rejected"; handler.cancel()                // never send a password over a bad certificate
+            }
+            override fun onPageFinished(view: WebView, url: String) { lastUrl = url }
+        }
         w.webChromeClient = WebChromeClient()
         root.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val x = TextView(this).apply {
@@ -93,6 +108,7 @@ class PscBrowserActivity : Activity() {
         setContentView(root)
         wv = w
         inst = this
+        lastError = ""; lastUrl = ""
         w.loadUrl(intent.getStringExtra("url") ?: "about:blank")
     }
 

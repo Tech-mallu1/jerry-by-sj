@@ -350,6 +350,12 @@ class MainActivity : AppCompatActivity() {
         cps.addView(button("Check notifications now") { JerryService.runText(this, "check psc notifications") }, matchWrap().apply { topMargin = dp(6) })
         cps.addView(button("Forget my login", false) { CredStore.clear(this); paintPsc() }, matchWrap().apply { topMargin = dp(6) })
 
+        val ctg = card(col, "Telegram bots (number lookup, movies)")
+        ctg.addView(text("Type the bots' @usernames (open the chat, tap its name to see it). Jerry opens them directly, even in Telegram X. Leave blank to search by name.",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        ctg.addView(box("Truecaller bot @username", Prefs.TG_TRUE_USER, false), matchWrap())
+        ctg.addView(box("Movie bot @username", Prefs.TG_MOVIE_USER, false), matchWrap())
+
         val crm = card(col, "Reminders")
         crm.addView(text("Say \"remind me to drink water at 3 pm\" or \"remind me to drink water after 5 minutes\". Jerry says the reminder out loud and repeats it twice until you tap Done.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())

@@ -385,3 +385,9 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 - **Thulasi in Jerry's own browser.** "Check PSC notifications" now opens Jerry's built-in browser window and drives the page directly (fills the boxes, reads the captcha from the page's own image, presses Log In and Check Eligibility), instead of tapping Chrome. You can watch it and pinch to zoom; "Close" is at the bottom right.
 - **Who is this number?** Copy a number, say "who is this number" (or "who is 98 76 54 32 10", or "who called me" for the newest unknown caller in your call log). Jerry opens the Truecaller chat in Telegram (Telegram X first), pastes/sends the number, reads the bot's reply, saves the name in its own number book, and says it. Saved numbers are answered instantly next time; say "again" to ask Telegram afresh.
 - **Download a movie.** "Download movie <name>" opens the പെരുച്ചാഴി chat in Telegram, sends the name, reads the quality buttons, and asks you which size. If you don't answer within a minute it takes 1080p. Then it taps the option and the file's download button.
+
+## v1.26.1
+- Thulasi browser: white background, force-dark off, page/SSL errors are spoken instead of a black screen.
+- Telegram: new settings card for the Truecaller and movie bot @usernames; chats open via tg://resolve (Telegram X first), fallback to search and tapping the first result.
+- Telegram X draws its own rows, so Jerry now also reads the screen by OCR.
+- Truecaller replies: picks your own message, "Name: Not Found" handled (reports carrier), invalid-number reply spoken.

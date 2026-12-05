@@ -229,6 +229,7 @@
             android:exported="false" />
 
         <activity android:name=".PscBrowserActivity" android:exported="false" android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" android:hardwareAccelerated="true"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <receiver android:name=".TaskReminderReceiver" android:exported="false" />
         <receiver

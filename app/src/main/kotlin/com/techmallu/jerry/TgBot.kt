@@ -62,9 +62,55 @@ object TgBot {
 
     private fun mentions(json: String?, names: List<String>): Boolean = names.any { json?.contains(it, true) == true }
 
+    /** Screenshot -> OCR lines -> node-like JSON (Telegram X draws its own rows, so the accessibility tree has no text). */
+    private fun ocrNodes(): String? {
+        val s = svc() ?: return null
+        val shot = CountDownLatch(1); var bmp: android.graphics.Bitmap? = null
+        s.screenshot { bmp = it; shot.countDown() }
+        shot.await(5, TimeUnit.SECONDS)
+        val b = bmp ?: return null
+        val done = CountDownLatch(1); var out = JSONArray()
+        Ocr.lines(b) { ls -> ls.forEach { l -> out.put(JSONObject().put("t", l.text).put("b", JSONArray(l.b.toList())).put("c", false).put("e", false)) }; done.countDown() }
+        done.await(6, TimeUnit.SECONDS)
+        return out.toString()
+    }
+
+    /** Accessibility nodes, topped up with OCR lines when the screen has little readable text. */
+    private fun readScreen(): String {
+        val a = nodesJson() ?: "[]"
+        val n = try { JSONArray(a) } catch (_: Exception) { JSONArray() }
+        var texts = 0
+        for (i in 0 until n.length()) if (n.getJSONObject(i).optString("t").isNotBlank()) texts++
+        if (texts >= 6) return a
+        val o = ocrNodes() ?: return a
+        val m = try { JSONArray(a) } catch (_: Exception) { JSONArray() }
+        val oc = JSONArray(o)
+        for (i in 0 until oc.length()) m.put(oc.getJSONObject(i))
+        return m.toString()
+    }
+
+    /** Open the bot's chat straight from its @username (tg://resolve), Telegram X first. */
+    private fun openByUser(ctx: Context, userIn: String): Boolean {
+        val user = userIn.trim().removePrefix("@").removePrefix("https://t.me/")
+        if (user.isEmpty()) return false
+        for (pkg in PKGS.filter { Apps.installed(ctx, it) }) {
+            try {
+                val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("tg://resolve?domain=$user"))
+                    .setPackage(pkg).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(i)
+                nap(2_600)
+                if (hasEditable(nodesJson())) return true
+                val ocr = ocrNodes()
+                if (ocr != null && (ocr.contains("Message", true) || ocr.contains(user, true))) return true
+            } catch (_: Throwable) {}
+        }
+        return false
+    }
+
     /** Get Telegram on screen inside the chat [names]. */
-    private fun openChat(ctx: Context, names: List<String>): Boolean {
+    private fun openChat(ctx: Context, names: List<String>, user: String = ""): Boolean {
         val pkg = PKGS.firstOrNull { Apps.installed(ctx, it) } ?: run { say(ctx, "Telegram is not installed."); return false }
+        if (openByUser(ctx, user)) return true
         Actions.openApp(ctx, pkg)
         nap(2_200)
         repeat(3) {
@@ -79,6 +125,12 @@ object TgBot {
                 svc()?.typeText(names.first(), true)
                 nap(1_800)
                 if (click(names, false, 4_000)) { nap(1_600); if (hasEditable(nodesJson())) return true }
+                else {                                                              // custom-drawn result: tap the first row
+                    val dm = ctx.resources.displayMetrics
+                    svc()?.tapRect(intArrayOf(dm.widthPixels / 4, (dm.heightPixels * 0.14f).toInt(), dm.widthPixels * 3 / 4, (dm.heightPixels * 0.18f).toInt()))
+                    nap(1_800)
+                    if (hasEditable(nodesJson()) || ocrNodes()?.contains("Message", true) == true) return true
+                }
             }
             svc()?.back(); nap(900)
         }
@@ -111,23 +163,23 @@ object TgBot {
             if (number.isEmpty()) { say(ctx, "I couldn't find an unknown caller in your call log."); return@launch }
             Brain.tgKnown(number).takeIf { it.isNotEmpty() }?.let { say(ctx, it); return@launch }
         }
-        if (!openChat(ctx, TRUECALLER)) { say(ctx, "I couldn't open the Truecaller chat in Telegram."); return@launch }
+        if (!openChat(ctx, TRUECALLER, Prefs.str(ctx, Prefs.TG_TRUE_USER, ""))) { say(ctx, "I couldn't open the Truecaller chat in Telegram."); return@launch }
         note("Truecaller: sending the number")
         if (!send(number)) { say(ctx, "I couldn't send the number in the chat."); return@launch }
         nap(2_500)
-        if (number.isEmpty()) number = Brain.tgFindNumber(nodesJson() ?: "[]")      // pasted: read it from your message
+        if (number.isEmpty()) number = Brain.tgFindNumber(readScreen())      // pasted: read it from your message
         if (number.isEmpty()) { say(ctx, "I sent it, but I couldn't read the number back from the chat."); return@launch }
         var last = ""
         var stable = 0
         val end = System.currentTimeMillis() + 50_000
         while (live(my) && System.currentTimeMillis() < end) {
             nap(2_500)
-            val r = try { JSONObject(Brain.tgReply(nodesJson() ?: "[]", number)) } catch (_: Exception) { continue }
+            val r = try { JSONObject(Brain.tgReply(readScreen(), number)) } catch (_: Exception) { continue }
             val text = r.optString("text")
             val state = r.optString("state")
             if (state == "wait") continue
             if (text == last) stable++ else { stable = 0; last = text }
-            if (state == "none" || stable >= 1) break                                 // the same reply twice: the bot has finished
+            if (state == "none" || state == "invalid" || stable >= 1) break                                 // the same reply twice: the bot has finished
         }
         say(ctx, if (last.isEmpty()) "The Truecaller chat did not answer in time." else Brain.tgFinishLookup(number, last))
     }
@@ -148,7 +200,7 @@ object TgBot {
 
     // ------------------------------------------------------------ download a movie
     fun movie(ctx: Context, name: String) = launch(ctx) { my ->
-        if (!openChat(ctx, MOVIE_CHAT)) { say(ctx, "I couldn't open the movie chat in Telegram."); return@launch }
+        if (!openChat(ctx, MOVIE_CHAT, Prefs.str(ctx, Prefs.TG_MOVIE_USER, ""))) { say(ctx, "I couldn't open the movie chat in Telegram."); return@launch }
         note("Movie: asking for $name")
         if (!send(name)) { say(ctx, "I couldn't send the movie name."); return@launch }
         // wait for the quality buttons
@@ -158,7 +210,7 @@ object TgBot {
         var stableFor = 0
         while (live(my) && System.currentTimeMillis() < end) {
             nap(3_000)
-            val o = Brain.tgOptions(nodesJson() ?: "[]")
+            val o = Brain.tgOptions(readScreen())
             val n = try { JSONArray(o).length() } catch (_: Exception) { 0 }
             if (n > 0 && n == count) stableFor++ else stableFor = 0
             count = n
@@ -178,7 +230,7 @@ object TgBot {
         if (idx >= opts.length()) idx = 0
         val label = opts.getJSONObject(idx).getString("label")
         // the buttons may have moved: find the same one again, then tap it
-        val fresh = try { JSONArray(Brain.tgOptions(nodesJson() ?: "[]")) } catch (_: Exception) { opts }
+        val fresh = try { JSONArray(Brain.tgOptions(readScreen())) } catch (_: Exception) { opts }
         var target = opts.getJSONObject(idx).getJSONArray("b")
         for (i in 0 until fresh.length()) if (fresh.getJSONObject(i).getString("label") == label) target = fresh.getJSONObject(i).getJSONArray("b")
         svc()?.tapRect(intArrayOf(target.getInt(0), target.getInt(1), target.getInt(2), target.getInt(3)))

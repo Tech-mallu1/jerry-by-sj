@@ -155,3 +155,15 @@ def test_tg_movie_options_and_choice():
     assert a["kind"] == "tg_choice" and a["idx"] == 1
     brain.tg_ask(json.dumps(opts))
     assert H("the smallest")["action"]["idx"] == 0
+
+
+def test_truecaller_real_format():
+    import tgbot
+    nodes = [N("+91 73563 97516", [515, 1230, 830, 1300]), N("Number: +917356397516", [50, 1520, 520, 1565]),
+             N("Carrier: Airtel", [50, 1790, 345, 1835]), N("Name: Sonia Isac Painter Cochin", [50, 2010, 805, 2055]),
+             N("11:36 am", [680, 2145, 805, 2175])]
+    r = tgbot.reply_after(json.dumps(nodes), "7356397516")
+    assert "Sonia Isac" in tgbot.finish_lookup("7356397516", r)
+    nf = tgbot.finish_lookup("8317465687", r.replace("Sonia Isac Painter Cochin", "Not Found"))
+    assert "no name" in nf and "Airtel" in nf
+    assert "not a valid" in tgbot.finish_lookup("1", "Oops! It seems you've entered an invalid number.")

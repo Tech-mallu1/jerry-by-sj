@@ -136,30 +136,34 @@ def find_number(nodes_json):
 
 
 def reply_after(nodes_json, marker):
-    """Everything the bot wrote below your last message that contains `marker` (digits or movie name)."""
+    """Everything the bot wrote below your last message that contains `marker` (digits or movie name).
+    Your own message is the right-aligned one (the bot's bubble quotes your text too, so the last match is not it)."""
     nodes = _nodes(nodes_json)
     mk = (marker or "").lower()
     mkd = digits(marker)
-    mine = None
+    hits = []
     for n in nodes:
         lab = _lab(n).lower()
         if (mkd and len(mkd) >= 6 and mkd[-6:] in digits(lab)) or (not mkd and mk and mk in lab):
-            if mine is None or n["b"][1] >= mine["b"][1]:
-                mine = n
-    if mine is None:
+            hits.append(n)
+    if not hits:
         return ""
+    right = max(n["b"][2] for n in nodes)
+    mine_c = [n for n in hits if (n["b"][0] + n["b"][2]) / 2 > right * 0.55 and not n.get("e")]
+    mine = max(mine_c, key=lambda n: n["b"][1]) if mine_c else min(hits, key=lambda n: n["b"][1])
     lines = []
     for n in sorted(nodes, key=lambda x: (x["b"][1], x["b"][0])):
         if n["b"][1] <= mine["b"][1] + 2 or n is mine:
             continue
         lab = _lab(n)
-        if not lab or UI_NOISE.match(lab) or n.get("e"):
+        if not lab or UI_NOISE.match(lab) or n.get("e") or re.fullmatch(r"(?:\+?[\d\s\-()]{7,20})", lab) and (n["b"][0] + n["b"][2]) / 2 > right * 0.55:
             continue
         lines.append(lab)
     return "\n".join(lines)
 
 
-_NOTFOUND = re.compile(r"no (?:result|info|data|record)|not found|couldn.t find|could not find|unable to find|no name", re.I)
+_INVALID = re.compile(r"invalid number|enter a valid|not a valid", re.I)
+_NOTFOUND = re.compile(r"no (?:result|info|data|record)|couldn.t find|could not find|unable to find|no name", re.I)
 _WAITING = re.compile(r"searching|please wait|loading|processing|fetching|looking", re.I)
 
 
@@ -167,6 +171,8 @@ def reply_state(reply):
     """'wait' (the bot is still working), 'none' (nothing found), 'ok'."""
     if not reply.strip():
         return "wait"
+    if _INVALID.search(reply):
+        return "invalid"
     if _NOTFOUND.search(reply):
         return "none"
     real = [ln for ln in reply.split("\n") if ln.strip() and not _WAITING.search(ln)]
@@ -174,12 +180,16 @@ def reply_state(reply):
 
 
 def parse_name(reply):
-    m = re.search(r"(?:^|\n)\s*(?:[^\w\n]{0,3})?(?:name|caller(?: name)?|owner|full name|holder)\s*[:\-–=]\s*(.+)", reply, re.I)
-    if m:
-        return m.group(1).strip(" *_`")[:80]
+    """The first 'Name: ...' that is a real name ('Name: Not Found' is skipped)."""
+    for m in re.finditer(r"(?:^|\n)\s*(?:[^\w\n]{0,3})?(?:name|caller(?: name)?|owner|full name|holder)\s*[:\-–=]\s*(.+)", reply, re.I):
+        v = m.group(1).strip(" *_`")[:80]
+        if v and not re.fullmatch(r"(?:not found|unknown|n/?a|none|no name|-+)", v, re.I):
+            return v
+    if re.search(r"(?:^|\n)\s*name\s*[:\-–=]", reply, re.I):
+        return ""                                   # the bot has a Name line and it says not found
     for ln in reply.split("\n"):
         ln = ln.strip(" *_`")
-        if 2 <= len(ln) <= 60 and not re.search(r"\d{5,}|^(?:searching|please|number|phone|result|carrier|location|spam|type|country)", ln, re.I):
+        if 2 <= len(ln) <= 60 and not re.search(r"\d{5,}|says|^(?:searching|please|number|phone|result|carrier|location|spam|type|country|whatsapp)", ln, re.I):
             return ln
     return ""
 
@@ -187,11 +197,14 @@ def parse_name(reply):
 def finish_lookup(number, reply):
     st = reply_state(reply)
     n = number or ""
+    if st == "invalid":
+        return "The Truecaller chat says that is not a valid number."
     if st == "none":
         return "The Truecaller chat has nothing for %s." % _spoken_number(n)
     name = parse_name(reply)
     if not name:
-        return "I got a reply for %s but couldn't find a name in it." % _spoken_number(n)
+        carrier = re.search(r"carrier\s*[:\-]\s*(.+)", reply, re.I)
+        return "Truecaller has no name for %s%s." % (_spoken_number(n), (", but it is an %s number" % carrier.group(1).strip(" *_`")) if carrier else "")
     rest = []
     for ln in reply.split("\n"):
         if re.search(r"carrier|location|operator|spam|email|country|city|state", ln, re.I):
@@ -233,7 +246,7 @@ def parse_options(nodes_json):
         size = _mb(lab)
         if not size:
             for m in nodes:
-                if m is not n and abs(m["b"][1] - n["b"][1]) < 40 and _SZ.search(_lab(m)):
+                if m is not n and abs(m["b"][1] - n["b"][1]) < 75 and _SZ.search(_lab(m)):
                     size = _mb(_lab(m))
                     break
         if any(abs(o["b"][1] - n["b"][1]) < 6 and abs(o["b"][0] - n["b"][0]) < 6 for o in opts):

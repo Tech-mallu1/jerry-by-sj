@@ -152,6 +152,7 @@ return JSON.stringify(out);})()"""
         val ready = System.currentTimeMillis() + 20_000
         while (live(my) && System.currentTimeMillis() < ready && PscBrowserActivity.js("document.readyState") != "complete") nap(600)
         if (PscBrowserActivity.inst == null) { say(ctx, "I couldn't open my browser window."); return }
+        if (PscBrowserActivity.lastError.isNotEmpty()) { say(ctx, "The Thulasi page did not open: ${PscBrowserActivity.lastError}."); return }
         if (!login(ctx, cred, my)) return
         if (mode == "login") { say(ctx, "Logged in to Thulasi."); return }
 
@@ -180,7 +181,7 @@ return JSON.stringify(out);})()"""
         var codeFails = 0
         while (live(my) && submits < 5) {
             val s = waitKind(my, setOf("login", "home", "summary", "list", "result"), 25_000)
-                ?: run { say(ctx, "The Thulasi page didn't load."); return false }
+                ?: run { say(ctx, "The Thulasi page didn't load" + (PscBrowserActivity.lastError.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: "") + "."); return false }
             if (s.optString("kind") != "login") return true
             val L = s.optJSONObject("login")
             if (L == null || !L.optBoolean("ok")) { nap(1_200); submits++; continue }
