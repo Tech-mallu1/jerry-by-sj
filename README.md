@@ -448,3 +448,7 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 ## v1.31.0 - the six filters
 - New `modes.py`: every command is sorted into Google AI mode, Basic navigation, Air hand mode, Job hunt mode, My learning mode or Automation mode. Each has a switch in the new "Modes" card; a switched-off mode says so instead of acting.
 - **My learning**: anything Jerry can't answer or do (also questions sent to Google AI) is saved with a number (`brain_memory.json.learning.json`, plus a `.learning.jsonl` copy for training). Say "show my learning", "learning item 3", "how many in my learning", "clear my learning".
+
+## v1.32.0 - Jerry PC
+- New `pc/` folder: Jerry for Windows 11 (window, typed + voice, Google AI mode, Naukri/LinkedIn job hunt in Chrome, Telegram movie + Truecaller bots through your account, simple reinforcement learning). Built by the new `Build Jerry PC` workflow into `JerryPC.exe`. See `pc/README.md`.
+- **PC sync** over Wi-Fi: say "sync with pc" on the phone (set address and token in the new "PC sync" section). Learning items and astrology profiles merge both ways.
