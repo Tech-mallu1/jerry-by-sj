@@ -1551,6 +1551,8 @@ def _route(raw, t, lang):
         return _out("say", qc["say"], "en")
 
     # --- reminders: "remind me to drink water at 3 pm" / "... after 5 minutes"
+    if re.search(r"(?i)\bsync\b.*\b(?:pc|computer|laptop|windows)\b", raw):
+        return _simple_action({"kind": "pc_sync"}, " ", "en", ok="", fail="I couldn't sync with the PC.")
     _ml = modes.handle(raw)
     if _ml:
         return _out("say", _ml, "en")
