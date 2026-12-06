@@ -86,6 +86,7 @@ def test_executor_kinds(monkeypatch=None):
 
 def test_brain_end_to_end_on_pc():
     brain.configure(json.dumps({"store": tempfile.mktemp(), "ai": True, "auto": True}))
+    brain.reset()
     brain.set_context("[]", json.dumps([{"label": "Notepad", "pkg": "notepad.exe"}]))
     modes.set_modes(json.dumps({k: True for k in modes.NAMES}))
     r = json.loads(brain.handle("whose number is 9 8 7 6 5 4 3 2 1 0"))

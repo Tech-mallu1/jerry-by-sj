@@ -44,7 +44,7 @@ def test_ask_then_learn_then_find():
     nodes = [{"i": 0, "t": "", "d": "More options", "r": "", "c": True, "cl": "ImageView", "b": [950, 100, 1050, 200]}]
     # unknown label, nothing matching -> asks
     out = brain.handle_screen("click", "bell icon", json.dumps(nodes), "Mail", "", "com.mail")
-    assert "tap it once" in json.loads(out)["say"].lower()
+    assert "tap it once" in json.loads(out)["action"]["fail_say"].lower()
     assert teach.wants()
     r = json.loads(teach.event(ev(pkg="com.mail", r="bell", d="Notifications", cl="ImageView", b=(800, 100, 900, 200))))
     assert "bell" in r["say"]

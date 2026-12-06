@@ -459,3 +459,7 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 - **Faster listening**: "Reply speed" (fast/normal/patient) and early commit of short safe commands (scroll, back, volume, open an app) once the words stop changing. Messages, calls, deletes etc. always wait for the full sentence.
 - **Hear what plays** ("what is playing"): records the sound apps play (needs live screen; many apps block it) and turns it into text. Experimental.
 - Taps still go through accessibility; screen capture only looks. Not included: Shizuku, Jerry launcher.
+
+## v1.33.1
+- **Fix**: "click telegram" (or "tap <word>") is now a tap on the screen. Before, the word Telegram made Jerry think "message someone", and a contact named "Clk" matched "click". Real messages ("message amma on telegram", "click send") are unchanged.
+- **Click the text you read**: when you say words that are on screen ("click 256GB", "tap Mark Henry") Jerry taps them straight away, with no "Click ...?" question, unless the label is a risky one (send, pay, buy, delete, install...). "256 GB" is understood as "256GB". If the app gives no readable button for it, Jerry reads the screen picture (the live frame when the live screen is on) and taps the matching words, including text drawn on thumbnails. Only if that fails does it ask you to teach it.

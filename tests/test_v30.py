@@ -44,3 +44,25 @@ def test_vision_commands():
     import json as _j, brain as _b
     for q, k in (("start live screen", "vision_on"), ("stop the live view", "vision_off"), ("what is playing", "hear_device")):
         r = _j.loads(_b.handle(q)); assert r["action"]["kind"] == k, q
+
+
+def test_click_is_a_screen_tap_not_a_message():
+    import json as _j, brain as _b
+    _b.set_context(_j.dumps([{"name": "Sudhakaran Clk", "phone": "3"}]), "[]")
+    for q, tgt in (("click telegram", "telegram"), ("tap 256GB", "256gb"), ("click mark henry", "mark henry")):
+        r = _j.loads(_b.handle(q)); assert r["type"] == "screen" and r["target"] == tgt, q
+    r = _j.loads(_b.handle("message amma on telegram")); assert r.get("type") != "screen"
+    _b.reset()
+
+
+def test_spoken_words_click_without_asking():
+    import json as _j, brain as _b
+    nodes = [{"t": "", "d": "256GB Devices got Snapped by Thanos - play video", "b": [544, 1329, 1080, 2130], "c": True, "e": True}]
+    r = _j.loads(_b.handle_screen("click", "256 GB", _j.dumps(nodes), "YouTube", "", "com.google.android.youtube"))
+    assert r["type"] == "execute" and r["action"]["kind"] == "ui_click"
+    r = _j.loads(_b.handle_screen("click", "nothing here", _j.dumps(nodes), "YouTube", "", "com.google.android.youtube"))
+    assert r["action"]["kind"] == "click_text"
+    _b.configure(_j.dumps({"confirm_screen": True}))
+    risky = [{"t": "Send money", "b": [0, 0, 500, 100], "c": True, "e": True}]
+    r = _j.loads(_b.handle_screen("click", "send money", _j.dumps(risky), "Pay", "", "x"))
+    assert r["type"] != "execute" or "?" in r.get("say", "")

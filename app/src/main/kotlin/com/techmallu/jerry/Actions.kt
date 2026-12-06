@@ -82,6 +82,10 @@ object Actions {
                     var ok = it.clickByLabel(a.getString("label"))
                     val rid = a.optString("rid")
                     if (!ok && rid.isNotBlank()) ok = it.clickByLabel("id:$rid")
+                    if (!ok && a.optString("op") == "click") {                    // no clickable node: read the screen picture and tap the words
+                        Thread { val r = try { ClickText.run(ctx, a.getString("label")) } catch (_: Throwable) { false }; ui.post { done(r) } }.start()
+                        return@a11y
+                    }
                     val vw = a.optJSONArray("verify")
                     if (ok && vw != null && vw.length() > 0) {
                         // layer 2 check: did the screen change the way this app normally does?
@@ -292,6 +296,10 @@ object Actions {
                 "job_hunt" -> Thread {
                     val (ok, say) = try { JobHunt.run(ctx, a.optString("site", "both"), a.optBoolean("apply", true)) } catch (e: Throwable) { false to "The job hunt stopped: ${e.message}" }
                     ui.post { note = say; noteLang = "en"; done(ok) }
+                }.start()
+                "click_text" -> Thread {
+                    val r = try { ClickText.run(ctx, a.optString("text")) } catch (_: Throwable) { false }
+                    ui.post { done(r) }
                 }.start()
                 "vision_on" -> { Vision.ask(ctx); done(true) }
                 "vision_off" -> { Vision.stop(ctx); done(true) }

@@ -1928,6 +1928,10 @@ def _route(raw, t, lang):
         return _begin("alarm", lang, **slots)
     if is_call and not is_send and not is_wa and not is_tg:
         return _parse_call(raw, t, lang)
+    # "click telegram" / "tap 256GB" is a tap on the screen, not "message someone on Telegram"
+    if re.match(r"(?i)^(?:please\s+|jerry\s+)?(?:double\s+)?(?:click|tap|press|touch|select|choose)\s+(?!send\b)\S", t) \
+            and not re.search(r"\b(?:message|msg|text|mail|email|call|dial|ring)\b", t) and not _click_color(t) and not _tap_position(t):
+        return _begin("click", lang, target=_clean_name(t, CLICK_W))
     if is_wa or is_tg or (is_send and not is_call and not has_any(t, OPEN_W)):
         return _parse_msg("telegram" if is_tg and not is_wa else (_usual_chat_app(t) if not is_wa else "whatsapp"), raw, t, lang)
     if is_call:
@@ -2560,6 +2564,8 @@ def _label_score(wanted, neg, label):
 
 
 def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
+    if target:
+        target = re.sub(r"(?i)(\d)\s+(gb|mb|tb|kb|mp|fps|k|p)\b", r"\1\2", target)
     lang = _S["lang"] if _S.get("intent") else ("ml" if is_ml(target) else "en")
     try:
         nodes = json.loads(nodes_json)
@@ -2658,7 +2664,8 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
             return _out("execute", "", lang, action={"kind": "tap_rect", "b": tl["b"], "lang": lang,
                                                      "ok_say": "Done." if lang == "en" else "ശരി, ചെയ്തു.", "fail_say": "I couldn't press it."})
         reset()
-        return _out("say", teach.ask(target), "en")
+        return _out("execute", "", lang, action={"kind": "click_text", "text": target, "lang": lang, "ok_say": "Done." if lang == "en" else "ശരി, ചെയ്തു.",
+                                                 "fail_say": teach.ask(target)})
     if not best or best_s < 0.6:
         seen, see = set(), []
         for n in nodes:
@@ -2684,7 +2691,9 @@ def handle_screen(op, target, nodes_json, app_label="", screen_ctx="", pkg=""):
     verb_en = {"like": "Like it", "share": "Share it", "subscribe": "Subscribe", "follow": "Follow"}.get(op, "Click")
     verb_ml = {"like": "ലൈക്ക് ചെയ്യട്ടെ", "share": "ഷെയർ ചെയ്യട്ടെ", "subscribe": "സബ്സ്ക്രൈബ് ചെയ്യട്ടെ",
                "follow": "ഫോളോ ചെയ്യട്ടെ"}.get(op)
-    if _cfg.get("confirm_screen", True) and op not in QUIET_OPS:
+    risky = re.search(r"(?i)\b(?:send|pay|buy|order|delete|remove|uninstall|install|purchase|confirm|submit|transfer|sign out|log ?out)\b", label or "")
+    spoken = op == "click" and target and best_s >= 0.8 and not risky          # you said the words you can see: just click it
+    if _cfg.get("confirm_screen", True) and op not in QUIET_OPS and not spoken:
         shown = label or _idwords(best) or target or op
         if op == "click" or not verb_ml:
             en = "Click %s?" % shown

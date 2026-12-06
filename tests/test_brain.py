@@ -210,7 +210,8 @@ class BrainTests(unittest.TestCase):
 
     def test_click_missing(self):
         r = self.screen("click on checkout")
-        self.assertIn("don't know where", r["say"])
+        self.assertEqual(r["action"]["kind"], "click_text")          # the screen picture is read before giving up
+        self.assertIn("don't know where", r["action"]["fail_say"])
 
     def test_no_confirm_mode(self):
         brain.configure(json.dumps({"confirm_screen": False}))
