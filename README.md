@@ -452,3 +452,10 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 ## v1.32.0 - Jerry PC
 - New `pc/` folder: Jerry for Windows 11 (window, typed + voice, Google AI mode, Naukri/LinkedIn job hunt in Chrome, Telegram movie + Truecaller bots through your account, simple reinforcement learning). Built by the new `Build Jerry PC` workflow into `JerryPC.exe`. See `pc/README.md`.
 - **PC sync** over Wi-Fi: say "sync with pc" on the phone (set address and token in the new "PC sync" section). Learning items and astrology profiles merge both ways.
+
+## v1.33.0 - live eyes and ears
+- **Live screen** (`Vision.kt`): Android screen capture streams the screen to Jerry (accept once per start; "start live screen"). While on, screenshots are the newest frame (no one-per-second limit), and the job hunt, Telegram and cast flows wait until the screen settles instead of fixed delays and check that a tap changed something (one retry). Buttons Jerry has tapped are remembered as small pictures and found again by looks when their text can't be read.
+- **Live view** window in the new "Live eyes and ears" section.
+- **Faster listening**: "Reply speed" (fast/normal/patient) and early commit of short safe commands (scroll, back, volume, open an app) once the words stop changing. Messages, calls, deletes etc. always wait for the full sentence.
+- **Hear what plays** ("what is playing"): records the sound apps play (needs live screen; many apps block it) and turns it into text. Experimental.
+- Taps still go through accessibility; screen capture only looks. Not included: Shizuku, Jerry launcher.

@@ -9,7 +9,7 @@ import org.json.JSONArray
 object TvCast {
     private const val YT = "com.google.android.youtube"
     private fun svc() = JerryAccessibilityService.instance
-    private fun nap(ms: Long) { try { Thread.sleep(ms) } catch (_: InterruptedException) {} }
+    private fun nap(ms: Long) { Vision.pause(ms) }
 
     private class N(val text: String, val b: IntArray)
 
@@ -26,7 +26,7 @@ object TvCast {
         return sn.pkg to out
     }
 
-    private fun tap(n: N) { svc()?.pressAt((n.b[0] + n.b[2]) / 2, (n.b[1] + n.b[3]) / 2, 90) }
+    private fun tap(n: N) { Vision.tapChecked((n.b[0] + n.b[2]) / 2, (n.b[1] + n.b[3]) / 2, 90) }
 
     private fun waitFor(ms: Long, test: (List<N>) -> N?): N? {
         val end = System.currentTimeMillis() + ms

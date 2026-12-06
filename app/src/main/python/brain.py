@@ -1249,6 +1249,10 @@ def handle(text):
     return modes.gate(_handle(text))
 
 
+def early_ok(text):
+    return modes.early_ok(text)
+
+
 def set_modes(js):
     return modes.set_modes(js)
 
@@ -1553,6 +1557,13 @@ def _route(raw, t, lang):
     # --- reminders: "remind me to drink water at 3 pm" / "... after 5 minutes"
     if re.search(r"(?i)\bsync\b.*\b(?:pc|computer|laptop|windows)\b", raw):
         return _simple_action({"kind": "pc_sync"}, " ", "en", ok="", fail="I couldn't sync with the PC.")
+    _lv = raw.lower()
+    if re.search(r"\b(?:start|turn on|begin)\b.*\b(?:live (?:screen|view|eyes)|watching (?:the )?screen)\b", _lv):
+        return _simple_action({"kind": "vision_on"}, "Starting the live screen. Please accept Android's screen capture question.", "en", ok="", fail="I couldn't start the live screen.")
+    if re.search(r"\b(?:stop|turn off|end)\b.*\b(?:live (?:screen|view|eyes)|watching (?:the )?screen)\b", _lv):
+        return _simple_action({"kind": "vision_off"}, " ", "en", ok="The live screen is off.", fail="")
+    if re.search(r"\b(?:what(?:'s| is) (?:being )?(?:playing|said)|hear (?:what|the) (?:is )?playing|transcribe (?:this|the video|the audio)|caption this)\b", _lv):
+        return _simple_action({"kind": "hear_device"}, "Listening to what is playing.", "en", ok="", fail="I couldn't hear it. The live screen must be on, and some apps block this.")
     _ml = modes.handle(raw)
     if _ml:
         return _out("say", _ml, "en")

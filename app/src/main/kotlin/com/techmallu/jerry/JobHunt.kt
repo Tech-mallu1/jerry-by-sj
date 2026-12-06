@@ -10,7 +10,7 @@ import java.io.File
  *  Label-driven (works on a11y text); stops a job when a form asks something Jerry can't answer, never invents answers. */
 object JobHunt {
     private fun svc() = JerryAccessibilityService.instance
-    private fun nap(ms: Long) { try { Thread.sleep(ms) } catch (_: InterruptedException) {} }
+    private fun nap(ms: Long) { Vision.pause(ms) }
     private class N(val text: String, val b: IntArray)
 
     private val NAUKRI = listOf("naukriApp.appModules.login", "com.naukri.app")
@@ -28,15 +28,21 @@ object JobHunt {
         }
         return sn.pkg to out
     }
-    private fun tap(n: N) { svc()?.pressAt((n.b[0] + n.b[2]) / 2, (n.b[1] + n.b[3]) / 2, 90) }
+    private fun tap(n: N) { Vision.tapChecked((n.b[0] + n.b[2]) / 2, (n.b[1] + n.b[3]) / 2, 90) }
     private fun find(ns: List<N>, rx: String, exact: Boolean = false): N? {
         val r = Regex(if (exact) "^(?:$rx)$" else rx, RegexOption.IGNORE_CASE)
         return ns.firstOrNull { n -> n.text.split(" | ").any { r.containsMatchIn(it.trim()) } }
     }
     private fun cur(): List<N> = nodes()?.second ?: emptyList()
+    private var ctxRef: Context? = null
     private fun clickRx(rx: String, exact: Boolean = true, wait: Long = 0): Boolean {
         val end = System.currentTimeMillis() + wait
-        do { find(cur(), rx, exact)?.let { tap(it); return true }; if (wait > 0) nap(500) } while (System.currentTimeMillis() < end)
+        do {
+            find(cur(), rx, exact)?.let { n -> ctxRef?.let { Vision.remember(it, rx, n.b) }; tap(n); return true }
+            if (wait > 0) nap(500)
+        } while (System.currentTimeMillis() < end)
+        // not found by text: look for the picture of a button tapped before
+        ctxRef?.let { c -> Vision.find(c, rx)?.let { b -> Vision.tapChecked((b[0] + b[2]) / 2, (b[1] + b[3]) / 2); return true } }
         return false
     }
 
@@ -161,6 +167,7 @@ object JobHunt {
     /** site: naukri | linkedin | both.  Returns (ok, spoken summary). */
     fun run(ctx: Context, site: String, apply: Boolean): Pair<Boolean, String> {
         if (svc() == null) return false to "Turn on Jerry's accessibility service first."
+        ctxRef = ctx
         val per = Prefs.str(ctx, "jobhunt_max", "8").toIntOrNull()?.coerceIn(1, 25) ?: 8
         val kws = listOf("digital forensics", "cyber security fresher", "soc analyst fresher", "cyber forensic")
         val parts = ArrayList<String>()

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -20,6 +21,7 @@ import android.view.View
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -523,6 +525,27 @@ class MainActivity : AppCompatActivity() {
         val cj = card(col, "Job and vacancy alerts")
         cj.addView(text(Prefs.str(this, "jobwatch_last", "No alerts yet. Say: any new job alerts."), 12f, color = C_SECONDARY), matchWrap())
         switch(cj, "Look for new PSC, forensic and cyber openings every 4 hours", "jobwatch_on", false) { JobWatchScheduler.apply(this) }
+
+        val cvi = card(col, "Live eyes and ears")
+        cvi.addView(text("Live screen: Android streams the screen to Jerry (you accept once each time). Jerry waits for the screen to settle instead of fixed delays, checks that taps worked, and can find buttons it has tapped before by their looks. Say \"start live screen\" or tap below. Taps still go through accessibility.",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        cvi.addView(button("Start live screen") { Vision.ask(this) }, matchWrap())
+        cvi.addView(button("Stop live screen") { Vision.stop(this) }, matchWrap().apply { topMargin = dp(4) })
+        val live = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(0x22000000) }
+        cvi.addView(live, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(240)).apply { topMargin = dp(8) })
+        val liveTick = object : Runnable {
+            override fun run() {
+                if (cvi.visibility == View.VISIBLE && Vision.on) Vision.bitmap()?.let { live.setImageBitmap(Bitmap.createScaledBitmap(it, it.width / 4, it.height / 4, true)) }
+                live.postDelayed(this, 500)
+            }
+        }
+        live.post(liveTick)
+        cvi.addView(text("Reply speed: type fast, normal or patient. Fast answers sooner after you stop talking; patient waits longer for slow talkers.",
+            12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
+        cvi.addView(box("Reply speed (fast / normal / patient)", Prefs.REPLY_SPEED, false), matchWrap())
+        switch(cvi, "Act early on safe commands (scroll, back, volume, open an app)", Prefs.EARLY_ACT, true) {}
+        cvi.addView(text("Say \"what is playing\" with the live screen on and Jerry listens to the sound an app is playing and tells you what it says. Many apps and calls block this.",
+            12f, color = C_SECONDARY).apply { setPadding(0, dp(4), 0, 0) }, matchWrap())
 
         val cpc = card(col, "PC sync (Jerry for Windows)")
         cpc.addView(text("Open Jerry PC and say \"sync with phone\" there to see its address and token. Phone and PC must be on the same Wi-Fi. Then say \"sync with pc\" here. Learning items and astrology profiles are merged; logins never leave a device.",

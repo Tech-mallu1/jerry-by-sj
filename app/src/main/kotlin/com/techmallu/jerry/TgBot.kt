@@ -27,7 +27,7 @@ object TgBot {
 
     private fun say(ctx: Context, msg: String) { JerryBus.heard(msg); Speaker.speak(ctx, msg, "en") }
     private fun note(msg: String) { JerryBus.heard(msg) }
-    private fun nap(ms: Long) { try { Thread.sleep(ms) } catch (_: InterruptedException) {} }
+    private fun nap(ms: Long) { Vision.pause(ms) }
     private fun live(my: Int) = gen == my
 
     private fun launch(ctx: Context, body: (Int) -> Unit) {

@@ -31,6 +31,8 @@ object Brain {
         try { module("brain").callAttr("set_modes", j.toString()) } catch (_: Throwable) {}
     }
 
+    fun earlyOk(text: String): Boolean = try { module("brain").callAttr("early_ok", text).toBoolean() } catch (_: Throwable) { false }
+
     fun syncBundle(): String = try { module("sync").callAttr("bundle_json").toString() } catch (_: Throwable) { "{}" }
     fun syncApply(json: String) { try { module("sync").callAttr("merge_json", json) } catch (_: Throwable) {} }
 

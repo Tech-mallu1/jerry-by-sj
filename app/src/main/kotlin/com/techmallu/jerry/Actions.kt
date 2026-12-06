@@ -293,6 +293,13 @@ object Actions {
                     val (ok, say) = try { JobHunt.run(ctx, a.optString("site", "both"), a.optBoolean("apply", true)) } catch (e: Throwable) { false to "The job hunt stopped: ${e.message}" }
                     ui.post { note = say; noteLang = "en"; done(ok) }
                 }.start()
+                "vision_on" -> { Vision.ask(ctx); done(true) }
+                "vision_off" -> { Vision.stop(ctx); done(true) }
+                "hear_device" -> {
+                    if (!Vision.on) { done(false) } else Vision.hear(ctx, 12) { text ->
+                        ui.post { note = if (text.isNullOrBlank()) "I couldn't hear anything. Some apps block sound capture." else "It says: $text"; noteLang = "en"; done(!text.isNullOrBlank()) }
+                    }
+                }
                 "pc_sync" -> Thread {
                     val (ok, say) = try { PcSync.run(ctx) } catch (e: Throwable) { false to "The PC sync failed." }
                     ui.post { note = say; noteLang = "en"; done(ok) }

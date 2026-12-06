@@ -130,3 +130,23 @@ def handle(raw):
     if not items: return "My learning is empty."
     last = items[-5:]
     return "%d saved. The latest: %s." % (len(items), "; ".join("%d, %s" % (i["n"], i["q"]) for i in last))
+
+
+# ------------------------------------------------------------------ live ears: commands safe to start before you finish the sentence
+_SAFE = re.compile(r"^(?:jerry[, ]+)?(?:scroll (?:down|up)|go back|back|go home|home|stop|next|previous|volume (?:up|down)|mute|unmute|pause|play|resume|"
+                   r"open [a-z0-9 ]{2,24}|turn (?:on|off) (?:the )?(?:torch|flashlight|wifi|bluetooth)|switch (?:on|off) (?:the )?(?:torch|flashlight))$")
+_NEVER = re.compile(r"\b(?:send|call|message|text|mail|email|pay|transfer|delete|remove|uninstall|install|buy|order|post|apply|submit|forget|clear|reset)\b")
+
+
+def early_ok(text):
+    t = " ".join((text or "").lower().replace(",", " ").split())
+    if not t or len(t.split()) > 6 or _NEVER.search(t):
+        return False
+    if _SAFE.match(t):
+        return True
+    try:
+        import tvremote
+        a = tvremote.parse(t)
+        return bool(a) and a.get("kind") == "tv" and a.get("key") not in ("power",)
+    except Exception:
+        return False

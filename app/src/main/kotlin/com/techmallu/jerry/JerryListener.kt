@@ -62,6 +62,8 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     // With the own microphone the recognizer can keep waiting for more audio, so a finished sentence is
     // also submitted by Jerry itself after a short silence.
     private var lastPartial = ""
+    /** How long after the last word Jerry decides you are done: fast / normal / patient (setting "Reply speed"). */
+    private fun commitMs(): Long = when (Prefs.str(ctx, Prefs.REPLY_SPEED, "normal")) { "fast" -> 900L; "patient" -> 2400L; else -> 1800L }
     /** A sentence is complete: check the voice if the lock is on, then hand it to the service. */
     private fun gateAndDeliver(t: String, sound: ByteArray?) {
         fun deliver(text: String) {
@@ -223,8 +225,8 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
-        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
-        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1300L)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, commitMs() - 200L)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, commitMs() - 500L)
         if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         if (Build.VERSION.SDK_INT >= 33 && mode == "auto") {
             putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
@@ -258,7 +260,9 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
                 if (feed != null) {
                     lastPartial = t
                     main.removeCallbacks(commitPartial)
-                    main.postDelayed(commitPartial, 1_800)
+                    // a short, safe command (scroll, back, volume, open an app) is committed as soon as the words stop changing
+                    val early = Prefs.flag(ctx, Prefs.EARLY_ACT, true) && Brain.earlyOk(t)
+                    main.postDelayed(commitPartial, if (early) 450L else commitMs())
                 }
             }
         }

@@ -891,6 +891,7 @@ class JerryAccessibilityService : AccessibilityService() {
 
     /** A copy of the screen as it is now (Android 11+), or null. Used for the see-through curtain while Jerry works in the background. */
     fun screenshot(cb: (Bitmap?) -> Unit) {
+        Vision.bitmap()?.let { cb(it); return }                          // live view on: the newest frame, no one-per-second limit
         if (Build.VERSION.SDK_INT < 30) { cb(null); return }
         try {
             takeScreenshot(Display.DEFAULT_DISPLAY, ContextCompat.getMainExecutor(this),
