@@ -467,3 +467,6 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 ## v1.33.2 — numbered YouTube videos, no "app is open" chatter
 - Opening YouTube, WhatsApp, Telegram, Gmail or the camera now just opens it ("Opening X.") — no follow-up questions, so you can scroll and pick freely. (Set `open_prompts` true in config to bring them back.)
 - On YouTube (and Meow) Jerry badges every video card with a number (Live eyes and ears card → "Number the videos"). Say "play video 3", "number 3" or "watch number five". Needs the draw-over-apps permission; badges follow scrolling.
+
+## v1.33.3 — numbering by looking at the pixels
+The accessibility tree of the YouTube app didn't expose its video cards, so numbering now works from a screenshot: big thumbnail blocks (videos, Shorts tiles, posts/ads) are found by how much they differ from the dark page background, then numbered top→bottom, left→right. Falls back to the accessibility tree if no screenshot is available. The algorithm was tuned on a screen recording (`tools/video_detect_prototype.py`); the Kotlin port in `VideoNumbers.fromPixels` mirrors it.

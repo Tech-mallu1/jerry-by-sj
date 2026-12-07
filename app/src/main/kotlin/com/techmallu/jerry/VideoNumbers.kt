@@ -1,6 +1,7 @@
 package com.techmallu.jerry
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -39,7 +40,7 @@ object VideoNumbers {
         }
     }
 
-    fun isVideoApp(pkg: String) = pkg.contains("youtube", true) || pkg.contains("meow", true)
+    fun isVideoApp(pkg: String) = pkg.contains("youtube", true) || pkg.contains("meow", true) || pkg.contains("tube", true)
 
     /** Called from accessibility events. Cheap; refreshes at most every ~600 ms. */
     fun onEvent(ctx: Context, pkg: String) {
@@ -85,16 +86,115 @@ object VideoNumbers {
         return inter / minOf((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])).toFloat()
     }
 
+    private var settleTries = 0
+
     private fun refresh(ctx: Context) {
         val svc = JerryAccessibilityService.instance ?: return
-        val snap = try { svc.snapshot() } catch (_: Exception) { null } ?: return
-        if (!isVideoApp(snap.pkg)) { hide(); return }
-        boxes = detect(snap.json)
+        val pkg = try { svc.snapshot()?.pkg ?: "" } catch (_: Exception) { "" }
+        if (pkg.isNotEmpty() && !isVideoApp(pkg)) { hide(); return }
+        svc.screenshot { bmp ->
+            main.post {
+                var found: List<IntArray> = emptyList()
+                if (bmp != null) {
+                    found = try { fromPixels(bmp) } catch (_: Exception) { emptyList() }
+                    try { bmp.recycle() } catch (_: Exception) {}
+                }
+                if (found.isEmpty()) {       // no screenshot (or nothing found): fall back to the accessibility tree
+                    val snap = try { svc.snapshot() } catch (_: Exception) { null }
+                    if (snap != null && isVideoApp(snap.pkg)) found = detect(snap.json)
+                }
+                apply(ctx, found)
+            }
+        }
+    }
+
+    private fun apply(ctx: Context, found: List<IntArray>) {
+        boxes = found
         val key = boxes.joinToString(";") { it.joinToString(",") }
-        if (key == lastKey && view != null) return
+        if (key == lastKey && view != null) { settleTries = 0; return }
         lastKey = key
         if (boxes.isEmpty()) { hideView(); return }
         show(ctx)
+        if (settleTries++ < 3) { pending = false; onEvent(ctx, "youtube") }   // the list may still be moving: look again shortly
+        else settleTries = 0
+    }
+
+    /**
+     * Finds video cards, shorts tiles and posts from the pixels of the screen: thumbnails are the big blocks that
+     * differ from the page background, while the title/channel rows below them are mostly background.
+     * Returns boxes in real screen pixels, top to bottom, left to right.
+     */
+    fun fromPixels(src: Bitmap): List<IntArray> {
+        val sw = 270
+        val sh = (src.height * sw / src.width.toFloat()).toInt().coerceAtLeast(1)
+        val bm = Bitmap.createScaledBitmap(src, sw, sh, true)
+        val px = IntArray(sw * sh); bm.getPixels(px, 0, sw, 0, 0, sw, sh)
+        if (bm !== src) try { bm.recycle() } catch (_: Exception) {}
+        // background = most common quantised colour
+        val hist = HashMap<Int, Int>()
+        for (c in px) {
+            val k = ((c shr 16 and 255) / 24) * 10000 + ((c shr 8 and 255) / 24) * 100 + ((c and 255) / 24)
+            hist[k] = (hist[k] ?: 0) + 1
+        }
+        val bk = hist.maxByOrNull { it.value }?.key ?: return emptyList()
+        val br = (bk / 10000) * 24 + 12; val bg = ((bk / 100) % 100) * 24 + 12; val bb = (bk % 100) * 24 + 12
+        val diff = BooleanArray(sw * sh)
+        for (i in px.indices) {
+            val c = px[i]
+            diff[i] = Math.abs((c shr 16 and 255) - br) + Math.abs((c shr 8 and 255) - bg) + Math.abs((c and 255) - bb) > 60
+        }
+        val top = (sh * 0.05f).toInt(); val bottom = (sh * 0.92f).toInt()
+        val row = BooleanArray(sh)
+        for (y in top until bottom) {
+            var n = 0; for (x in 0 until sw) if (diff[y * sw + x]) n++
+            row[y] = n > sw * 0.6f
+        }
+        val runs = ArrayList<IntArray>()
+        var y = 0
+        while (y < sh) {
+            if (row[y]) {
+                val s0 = y
+                while (y < sh && (row[y] || (y + 1 until minOf(y + 4, sh)).any { row[it] })) y++
+                var e = y; while (e > s0 && !row[e - 1]) e--
+                runs.add(intArrayOf(s0, e))
+            } else y++
+        }
+        val out = ArrayList<IntArray>()
+        val scale = src.width / sw.toFloat()
+        fun add(l: Int, t: Int, r: Int, b: Int) {
+            out.add(intArrayOf((l * scale).toInt(), (t * scale).toInt(), (r * scale).toInt(), (b * scale).toInt()))
+        }
+        for ((s0, e) in runs.map { it[0] to it[1] }) {
+            val h = e - s0
+            if (h < sw * 0.2f) continue
+            val colf = BooleanArray(sw) { x ->
+                var n = 0; for (yy in s0 until e) if (diff[yy * sw + x]) n++
+                n > h * 0.2f
+            }
+            val cols = ArrayList<IntArray>()
+            var x = 0
+            while (x < sw) {
+                if (colf[x]) {
+                    val st = x
+                    while (x < sw && (colf[x] || (x + 1 until minOf(x + 2, sw)).any { colf[it] })) x++
+                    if (x - st > sw * 0.15f) cols.add(intArrayOf(st, x))
+                } else x++
+            }
+            if (cols.isEmpty()) continue
+            if (cols.size == 1 && cols[0][1] - cols[0][0] > sw * 0.85f) {
+                val w = cols[0][1] - cols[0][0]
+                val clipped = s0 <= top + 2 || e >= bottom - 2
+                if (h < sw * 0.25f && !clipped) continue
+                add(0, s0, sw, e)
+            } else {
+                for (c in cols) {
+                    val w = c[1] - c[0]; val th = w * 16f / 9f
+                    val n = Math.max(1, Math.round(h / th))
+                    for (i in 0 until n) add(c[0], s0 + i * h / n, c[1], s0 + (i + 1) * h / n)
+                }
+            }
+        }
+        return out.sortedWith(compareBy({ it[1] / 40 }, { it[0] }))
     }
 
     @Suppress("DEPRECATION")
