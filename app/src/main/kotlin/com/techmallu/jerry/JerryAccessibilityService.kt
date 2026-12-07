@@ -48,6 +48,7 @@ class JerryAccessibilityService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             VideoNumbers.onEvent(this, event.packageName?.toString() ?: "")
+            AdSkipper.onEvent(this, event.packageName?.toString() ?: "")
         }
         if (!Teach.wants) return
         when (event.eventType) {
@@ -297,6 +298,41 @@ class JerryAccessibilityService : AccessibilityService() {
         val r = Rect()
         node.getBoundsInScreen(r)
         return r.width() > 0 && r.height() > 0 && tap(r.exactCenterX(), r.exactCenterY())
+    }
+
+    /** Package of the app on screen now ("" if unknown). */
+    fun foregroundPkg(): String {
+        val r = targetRoot() ?: return ""
+        return try { r.packageName?.toString() ?: "" } finally { recycle(r) }
+    }
+
+    /**
+     * Presses a "Skip" / "Skip ad(s)" button of a video ad. Plain "Skip" counts only when the screen also says
+     * Sponsored / Ad, so "Skip intro" and sign-up "Skip" buttons are left alone. Returns true when it pressed one.
+     */
+    fun skipAd(): Boolean {
+        val root = targetRoot() ?: return false
+        try {
+            val skipRx = Regex("^skip( ads?)?[\\s▶►▸⏭>|]*$")
+            val adRx = Regex("sponsored|advert|\\bad\\b|\\bads\\b|visit advertiser|ad ·")
+            var skip: AccessibilityNodeInfo? = null; var adSeen = false; var plain = false
+            val stack = ArrayDeque<AccessibilityNodeInfo>(); stack.add(root)
+            var guard = 0
+            while (stack.isNotEmpty() && guard++ < 900) {
+                val n = stack.removeLast()
+                val label = ((n.text?.toString() ?: "") + " " + (n.contentDescription?.toString() ?: "")).trim().lowercase()
+                if (label.isNotEmpty()) {
+                    if (adRx.containsMatchIn(label)) adSeen = true
+                    if (skip == null && skipRx.matches(label)) { skip = n; plain = !label.startsWith("skip ad") }
+                }
+                for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+            }
+            val k = skip ?: return false
+            if (plain && !adSeen) return false
+            return clickNode(k)
+        } finally {
+            recycle(root)
+        }
     }
 
     /** Click the on-screen element called [label] ("id:name" matches a view id). Exact first, then partial. */

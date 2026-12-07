@@ -36,3 +36,13 @@ def test_teach_via_brain():
     assert r["action"]["kind"] == "teach_draw"
     r = json.loads(brain.handle("play short 2"))
     assert r["action"] == {"kind": "yt_pick", "n": 2, "label": "short"} or r["action"]["label"] == "short"
+
+
+def test_adskip_commands():
+    import json
+    assert phototools.parse_adskip("turn on skip ads")["value"] is True
+    assert phototools.parse_adskip("stop skipping ads")["value"] is False
+    assert phototools.parse_adskip("skip ad") is None
+    brain.reset_all()
+    r = json.loads(brain.handle("auto skip ads"))
+    assert r["action"]["key"] == "skip_ads"

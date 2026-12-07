@@ -1606,6 +1606,10 @@ def _route(raw, t, lang):
     _tc = phototools.parse_teach(raw)
     if _tc:
         return _simple_action(_tc, " ", lang, ok="", fail=_txt(lang, "I couldn't open the teaching screen.", "പഠിപ്പിക്കൽ സ്ക്രീൻ തുറക്കാൻ കഴിഞ്ഞില്ല."))
+    _ad = phototools.parse_adskip(raw)
+    if _ad:
+        return _simple_action(_ad, _txt(lang, "Ad skipping is on." if _ad["value"] else "Ad skipping is off.",
+                                        "പരസ്യം സ്കിപ്പ് ഓണാണ്." if _ad["value"] else "പരസ്യം സ്കിപ്പ് ഓഫാണ്."), lang, ok="", fail=" ")
     _tl = phototools.parse_timeline(raw)
     if _tl:
         return _simple_action(_tl, _txt(lang, "Opening your timeline.", "നിങ്ങളുടെ ടൈംലൈൻ തുറക്കുന്നു."), lang, ok="", fail=_txt(lang, "I couldn't open the timeline.", "ടൈംലൈൻ തുറക്കാൻ കഴിഞ്ഞില്ല."))

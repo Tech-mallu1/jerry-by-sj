@@ -336,6 +336,7 @@ object Actions {
                         }
                     }
                 }
+                "set_flag" -> { Prefs.setFlag(ctx, a.optString("key"), a.optBoolean("value")); done(true) }
                 "timeline_open" -> done(start(ctx, Intent(ctx, TimelineActivity::class.java)))
                 "yt_pick" -> {
                     val n = a.optInt("n")

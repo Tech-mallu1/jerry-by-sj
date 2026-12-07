@@ -121,8 +121,8 @@ object VideoNumbers {
     }
 
     private fun apply(ctx: Context, found: List<IntArray>) {
-        boxes = found
-        labels = found.map { LabelStore.classify(ctx, curPkg, it, screenW, screenH) }
+        boxes = found.filter { it[3] - it[1] < screenH * 0.6f }     // a video that fills the screen (playing / ad) needs no number
+        labels = boxes.map { LabelStore.classify(ctx, curPkg, it, screenW, screenH) }
         val key = boxes.joinToString(";") { it.joinToString(",") } + labels.joinToString(",")
         if (key == lastKey && view != null) { settleTries = 0; return }
         lastKey = key

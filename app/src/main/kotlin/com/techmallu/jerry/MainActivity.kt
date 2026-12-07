@@ -547,6 +547,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Say \"teach screen\" while the app you want to teach is open.", Toast.LENGTH_LONG).show()
         }, matchWrap())
         cvi.addView(button("My life timeline (photos by year)", false) { startActivity(Intent(this, TimelineActivity::class.java)) }, matchWrap())
+        switch(cvi, "Auto-skip video ads (presses Skip ad in YouTube and other video apps)", Prefs.SKIP_ADS, true) {}
         switch(cvi, "Number the videos on the YouTube screen (say play video 3)", Prefs.NUMBER_VIDEOS, true) { VideoNumbers.hide() }
         switch(cvi, "Act early on safe commands (scroll, back, volume, open an app)", Prefs.EARLY_ACT, true) {}
         cvi.addView(text("Say \"what is playing\" with the live screen on and Jerry listens to the sound an app is playing and tells you what it says. Many apps and calls block this.",

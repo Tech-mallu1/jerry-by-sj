@@ -47,6 +47,15 @@ def parse_teach(raw):
     return None
 
 
+def parse_adskip(raw):
+    t = " ".join(raw.lower().split())
+    if re.search(r"\b(stop|don'?t|disable|turn off|switch off)\b.*\bskip(ping)?\s+ads?\b|\bskip\s+ads?\s+(off|disable)", t):
+        return {"kind": "set_flag", "key": "skip_ads", "value": False}
+    if re.search(r"\b(start|enable|turn on|switch on|auto)\b.*\bskip(ping)?\s+ads?\b|\bskip\s+ads?\s+on\b|\bauto\s*skip\b", t):
+        return {"kind": "set_flag", "key": "skip_ads", "value": True}
+    return None
+
+
 def parse_timeline(raw):
     t = " ".join(raw.lower().split())
     if re.search(r"\b(my\s+)?(life\s+)?timeline\b|\bhow\s+i\s+looked\b|\bme\s+(each|every)\s+year\b|\bphotos?\s+(of\s+me\s+)?(year\s+by\s+year|by\s+year)\b", t):
