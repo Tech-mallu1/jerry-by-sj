@@ -20,22 +20,32 @@ object VideoNumbers {
     private var view: Badges? = null
     private var wm: WindowManager? = null
     private var boxes: List<IntArray> = emptyList()
+    private var labels: List<String> = emptyList()
+    private var screenW = 1080
+    private var screenH = 2400
+    private var curPkg = ""
     private var lastKey = ""
     private var pending = false
     private var lastRun = 0L
 
     private class Badges(ctx: Context) : View(ctx) {
         var items: List<IntArray> = emptyList()
+        var names: List<String> = emptyList()
         private val d = ctx.resources.displayMetrics.density
         private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E622D3EE") }
         private val tx = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK; textSize = 16 * d; textAlign = Paint.Align.CENTER; isFakeBoldText = true
+        }
+        private val tag = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textSize = 12 * d; textAlign = Paint.Align.LEFT; isFakeBoldText = true; setShadowLayer(3 * d, 0f, 0f, Color.BLACK)
         }
         override fun onDraw(c: Canvas) {
             items.forEachIndexed { i, b ->
                 val cx = b[0] + 24 * d; val cy = b[1] + 24 * d
                 c.drawCircle(cx, cy, 17 * d, bg)
                 c.drawText("${i + 1}", cx, cy + 6 * d, tx)
+                val n = names.getOrNull(i) ?: ""
+                if (n.isNotEmpty() && n != "video") c.drawText(n, cx + 38 * d, cy + 5 * d, tag)
             }
         }
     }
@@ -92,8 +102,10 @@ object VideoNumbers {
         val svc = JerryAccessibilityService.instance ?: return
         val pkg = try { svc.snapshot()?.pkg ?: "" } catch (_: Exception) { "" }
         if (pkg.isNotEmpty() && !isVideoApp(pkg)) { hide(); return }
+        curPkg = pkg
         svc.screenshot { bmp ->
             main.post {
+                if (bmp != null) { screenW = bmp.width; screenH = bmp.height }
                 var found: List<IntArray> = emptyList()
                 if (bmp != null) {
                     found = try { fromPixels(bmp) } catch (_: Exception) { emptyList() }
@@ -110,7 +122,8 @@ object VideoNumbers {
 
     private fun apply(ctx: Context, found: List<IntArray>) {
         boxes = found
-        val key = boxes.joinToString(";") { it.joinToString(",") }
+        labels = found.map { LabelStore.classify(ctx, curPkg, it, screenW, screenH) }
+        val key = boxes.joinToString(";") { it.joinToString(",") } + labels.joinToString(",")
         if (key == lastKey && view != null) { settleTries = 0; return }
         lastKey = key
         if (boxes.isEmpty()) { hideView(); return }
@@ -202,7 +215,7 @@ object VideoNumbers {
         if (!Settings.canDrawOverlays(ctx)) return
         val app = ctx.applicationContext
         val v = view
-        if (v != null) { v.items = boxes; v.invalidate(); return }
+        if (v != null) { v.items = boxes; v.names = labels; v.invalidate(); return }
         val w = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val lp = WindowManager.LayoutParams(
@@ -211,7 +224,7 @@ object VideoNumbers {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT)
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        val nv = Badges(app).also { it.items = boxes }
+        val nv = Badges(app).also { it.items = boxes; it.names = labels }
         try { w.addView(nv, lp); view = nv; wm = w } catch (_: Exception) {}
     }
 
@@ -225,13 +238,19 @@ object VideoNumbers {
 
     fun hide() { boxes = emptyList(); lastKey = ""; hideView() }
 
-    /** Tap video number [n]. Returns a short spoken note, or "" on success. */
-    fun pick(ctx: Context, n: Int): String {
-        val b = boxes.getOrNull(n - 1)
-        if (b == null) {
-            return if (boxes.isEmpty()) "I don't see numbered videos here. Open YouTube first." else "There is no video $n; I see ${boxes.size}."
+    /** Pass the live detections to the teaching screen. */
+    fun current(): Triple<List<IntArray>, List<String>, String> = Triple(boxes, labels, curPkg)
+
+    /** Tap number [n] (counting only items called [label] when given). Returns a short spoken note, or "" on success. */
+    fun pick(ctx: Context, n: Int, label: String = ""): String {
+        val idx = if (label.isEmpty()) boxes.indices.toList() else boxes.indices.filter { labels.getOrNull(it) == label }
+        val i = idx.getOrNull(n - 1)
+        if (i == null) {
+            return if (boxes.isEmpty()) "I don't see numbered videos here. Open YouTube first."
+            else "There is no ${if (label.isEmpty()) "video" else label} $n; I see ${idx.size}."
         }
+        val b = boxes[i]
         val ok = Vision.tapChecked((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
-        return if (ok) "" else "I couldn't tap video $n."
+        return if (ok) "" else "I couldn't tap number $n."
     }
 }

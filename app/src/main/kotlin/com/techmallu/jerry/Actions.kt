@@ -320,6 +320,23 @@ object Actions {
                     val (ok, say) = try { TvRemote.run(ctx, a.optString("key"), a.optInt("n", 1), a.optString("app")) } catch (e: Throwable) { false to "I couldn't use the TV remote." }
                     ui.post { note = say; noteLang = "en"; done(ok) }
                 }.start()
+                "teach_draw" -> {
+                    val svc = JerryAccessibilityService.instance
+                    if (svc == null) { note = "Turn on Jerry's accessibility service first."; noteLang = "en"; done(false) }
+                    else {
+                        val (b0, l0, p0) = VideoNumbers.current()
+                        svc.screenshot { bmp ->
+                            ui.post {
+                                if (bmp == null) { note = "I couldn't take a screenshot of this screen."; noteLang = "en"; done(false) }
+                                else {
+                                    LabelActivity.shot = bmp; LabelActivity.boxes = b0; LabelActivity.names = l0; LabelActivity.pkg = p0
+                                    done(start(ctx, Intent(ctx, LabelActivity::class.java)))
+                                }
+                            }
+                        }
+                    }
+                }
+                "timeline_open" -> done(start(ctx, Intent(ctx, TimelineActivity::class.java)))
                 "yt_pick" -> {
                     val n = a.optInt("n")
                     if (!VideoNumbers.has() && Media.lastShown.isNotEmpty()) {   // no video list: maybe they meant a gallery photo
@@ -327,7 +344,7 @@ object Actions {
                         val ok = it != null && start(ctx, Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, Media.mime(it)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
                         note = if (ok) "Opening photo $n." else "There is no photo $n."; noteLang = "en"; done(ok)
                     } else {
-                        val msg = VideoNumbers.pick(ctx, n)
+                        val msg = VideoNumbers.pick(ctx, n, a.optString("label", ""))
                         note = msg; noteLang = "en"; done(msg.isEmpty())
                     }
                 }

@@ -470,3 +470,8 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 
 ## v1.33.3 — numbering by looking at the pixels
 The accessibility tree of the YouTube app didn't expose its video cards, so numbering now works from a screenshot: big thumbnail blocks (videos, Shorts tiles, posts/ads) are found by how much they differ from the dark page background, then numbered top→bottom, left→right. Falls back to the accessibility tree if no screenshot is available. The algorithm was tuned on a screen recording (`tools/video_detect_prototype.py`); the Kotlin port in `VideoNumbers.fromPixels` mirrors it.
+
+## v1.34.0 — teach by drawing, and "my life timeline"
+- **Teach screen** (say "teach screen" / "draw and label", while the app is open): freezes the screen. Draw a **Box**, an **Outline**, or **tap an object** (on-device cutout via ML Kit subject segmentation), or tap one of Jerry's cyan numbered boxes to correct it. Pick a label (video, short, post, ad, person, button, or type your own) and Save. Examples are stored per app in `files/teach/` (index.json + crop PNGs) by `LabelStore`; the numbering overlay then labels each box from your nearest example, with shape defaults (short / video / post) when nothing is taught. New voice forms: "play short 2", "open post 3".
+- **My life timeline** (say "my timeline"; or the button in Live eyes and ears): scans your gallery on the phone (ML Kit face detection, ≤40 photos per year, screenshots skipped), shows single-person photos per year, you tap the one that is you, optionally enter birth year, add today's selfie, then Play. Nothing leaves the phone. AI age/baby estimates are not included.
+- New dependencies: `play-services-mlkit-subject-segmentation`, `face-detection`.

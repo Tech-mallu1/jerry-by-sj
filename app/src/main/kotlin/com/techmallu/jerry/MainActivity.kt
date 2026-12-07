@@ -543,6 +543,10 @@ class MainActivity : AppCompatActivity() {
         cvi.addView(text("Reply speed: type fast, normal or patient. Fast answers sooner after you stop talking; patient waits longer for slow talkers.",
             12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
         cvi.addView(box("Reply speed (fast / normal / patient)", Prefs.REPLY_SPEED, false), matchWrap())
+        cvi.addView(button("Teach Jerry by drawing (say \"teach screen\")", false) {
+            Toast.makeText(this, "Say \"teach screen\" while the app you want to teach is open.", Toast.LENGTH_LONG).show()
+        }, matchWrap())
+        cvi.addView(button("My life timeline (photos by year)", false) { startActivity(Intent(this, TimelineActivity::class.java)) }, matchWrap())
         switch(cvi, "Number the videos on the YouTube screen (say play video 3)", Prefs.NUMBER_VIDEOS, true) { VideoNumbers.hide() }
         switch(cvi, "Act early on safe commands (scroll, back, volume, open an app)", Prefs.EARLY_ACT, true) {}
         cvi.addView(text("Say \"what is playing\" with the live screen on and Jerry listens to the sound an app is playing and tells you what it says. Many apps and calls block this.",

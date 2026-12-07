@@ -31,6 +31,29 @@ def parse_yt(raw):
     return {"kind": "yt_pick", "n": n}
 
 
+def parse_yt_label(raw):
+    """"play short 2", "open post 3", "watch video 4" -> pick the Nth item of that kind."""
+    t = " ".join(raw.lower().replace(",", " ").split())
+    m = re.search(r"\b(?:play|watch|open|select|click|tap|choose)\s+(?:the\s+)?(short|shorts|post|ad)\s*(?:number\s*)?" + _NUM + r"\b", t)
+    if m and _n(m.group(2)):
+        return {"kind": "yt_pick", "n": _n(m.group(2)), "label": "short" if m.group(1).startswith("short") else m.group(1)}
+    return None
+
+
+def parse_teach(raw):
+    t = " ".join(raw.lower().split())
+    if re.search(r"\b(teach|train)\s+(jerry\s+)?(the\s+|this\s+)?(screen|this|video|videos|shorts?|posts?)\b|\b(draw\s+and\s+label|label\s+(the\s+|this\s+)?screen|teach\s+by\s+drawing)\b", t):
+        return {"kind": "teach_draw"}
+    return None
+
+
+def parse_timeline(raw):
+    t = " ".join(raw.lower().split())
+    if re.search(r"\b(my\s+)?(life\s+)?timeline\b|\bhow\s+i\s+looked\b|\bme\s+(each|every)\s+year\b|\bphotos?\s+(of\s+me\s+)?(year\s+by\s+year|by\s+year)\b", t):
+        return {"kind": "timeline_open"}
+    return None
+
+
 def parse_photo(raw):
     t = " ".join(raw.lower().replace(",", " ").split())
     m = re.search(r"\b(?:share|send|forward)\s+" + _ITEM + r"\s*" + _NUM + r"\b(?:\s+(?:to|on|in|via|through|with|using)\s+([a-z ]+))?", t)

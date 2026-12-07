@@ -12,8 +12,8 @@ android {
         applicationId = "com.techmallu.jerry"
         minSdk = 24
         targetSdk = 34
-        versionCode = 81
-        versionName = "1.33.3"
+        versionCode = 82
+        versionName = "1.34.0"
 
         ndk {
             // Chaquopy 17 + Python 3.12 only ships 64-bit ABIs (no armeabi-v7a).
@@ -79,5 +79,8 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.47")
     // reading words off a screenshot (offline): Latin and Devanagari
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Teach-by-drawing cutout + "my life timeline" face finding (all on the phone)
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    implementation("com.google.mlkit:face-detection:16.1.6")
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
 }

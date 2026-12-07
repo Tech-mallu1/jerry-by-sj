@@ -1603,7 +1603,13 @@ def _route(raw, t, lang):
         return _simple_action(_tv, " ", lang, ok="", fail=_txt(lang, "I couldn't reach the TV remote app.", "ടിവി റിമോട്ട് ആപ്പ് തുറക്കാൻ കഴിഞ്ഞില്ല."))
 
     # --- numbered photos in Jerry's gallery, and Google Maps navigation
-    _yp = phototools.parse_yt(raw)
+    _tc = phototools.parse_teach(raw)
+    if _tc:
+        return _simple_action(_tc, " ", lang, ok="", fail=_txt(lang, "I couldn't open the teaching screen.", "പഠിപ്പിക്കൽ സ്ക്രീൻ തുറക്കാൻ കഴിഞ്ഞില്ല."))
+    _tl = phototools.parse_timeline(raw)
+    if _tl:
+        return _simple_action(_tl, _txt(lang, "Opening your timeline.", "നിങ്ങളുടെ ടൈംലൈൻ തുറക്കുന്നു."), lang, ok="", fail=_txt(lang, "I couldn't open the timeline.", "ടൈംലൈൻ തുറക്കാൻ കഴിഞ്ഞില്ല."))
+    _yp = phototools.parse_yt(raw) or phototools.parse_yt_label(raw)
     if _yp:
         return _simple_action(_yp, " ", lang, ok="", fail=_txt(lang, "I couldn't pick that video.", "ആ വീഡിയോ തിരഞ്ഞെടുക്കാൻ കഴിഞ്ഞില്ല."))
     _pt = phototools.parse_photo(raw)

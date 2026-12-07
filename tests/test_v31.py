@@ -16,3 +16,23 @@ def test_no_open_announcement():
     r = json.loads(brain.handle("open youtube"))
     assert r and r["action"]["ok_say"] == ""
     assert brain._S.get("wait") != "app_task"
+
+
+def test_teach_timeline_label_parse():
+    assert phototools.parse_teach("teach screen") == {"kind": "teach_draw"}
+    assert phototools.parse_teach("draw and label") == {"kind": "teach_draw"}
+    assert phototools.parse_timeline("show my life timeline") == {"kind": "timeline_open"}
+    assert phototools.parse_timeline("how i looked each year")
+    assert phototools.parse_yt_label("play short 2") == {"kind": "yt_pick", "n": 2, "label": "short"}
+    assert phototools.parse_yt_label("open post three") == {"kind": "yt_pick", "n": 3, "label": "post"}
+    assert phototools.parse_timeline("set a timer") is None
+    assert phototools.parse_teach("open youtube") is None
+
+
+def test_teach_via_brain():
+    import json
+    brain.reset_all()
+    r = json.loads(brain.handle("teach screen"))
+    assert r["action"]["kind"] == "teach_draw"
+    r = json.loads(brain.handle("play short 2"))
+    assert r["action"] == {"kind": "yt_pick", "n": 2, "label": "short"} or r["action"]["label"] == "short"
