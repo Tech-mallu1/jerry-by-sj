@@ -13,6 +13,7 @@ class V03(unittest.TestCase):
     def setUp(self):
         brain.reset_all()
         brain.set_context(json.dumps(CONTACTS), json.dumps(APPS))
+        brain.configure(json.dumps({"open_prompts": True}))
 
     def test_open_whatsapp_just_opens(self):
         r = h("open whatsapp")

@@ -463,3 +463,7 @@ From a screen recording: the Thulasi page opens zoomed out (desktop layout) with
 ## v1.33.1
 - **Fix**: "click telegram" (or "tap <word>") is now a tap on the screen. Before, the word Telegram made Jerry think "message someone", and a contact named "Clk" matched "click". Real messages ("message amma on telegram", "click send") are unchanged.
 - **Click the text you read**: when you say words that are on screen ("click 256GB", "tap Mark Henry") Jerry taps them straight away, with no "Click ...?" question, unless the label is a risky one (send, pay, buy, delete, install...). "256 GB" is understood as "256GB". If the app gives no readable button for it, Jerry reads the screen picture (the live frame when the live screen is on) and taps the matching words, including text drawn on thumbnails. Only if that fails does it ask you to teach it.
+
+## v1.33.2 — numbered YouTube videos, no "app is open" chatter
+- Opening YouTube, WhatsApp, Telegram, Gmail or the camera now just opens it ("Opening X.") — no follow-up questions, so you can scroll and pick freely. (Set `open_prompts` true in config to bring them back.)
+- On YouTube (and Meow) Jerry badges every video card with a number (Live eyes and ears card → "Number the videos"). Say "play video 3", "number 3" or "watch number five". Needs the draw-over-apps permission; badges follow scrolling.

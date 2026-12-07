@@ -14,6 +14,23 @@ def _n(s):
     return int(s) if s.isdigit() else _N.get(s)
 
 
+def parse_yt(raw):
+    """"play video 3", "number 3", "watch number five", "play the third video" -> pick a numbered YouTube video."""
+    t = " ".join(raw.lower().replace(",", " ").split())
+    m = re.search(r"\b(?:play|watch|open|select|click|tap|choose|press)?\s*(?:the\s+)?(?:video\s+)?number\s*" + _NUM + r"\b", t) or \
+        re.search(r"\b(?:play|watch)\s+(?:the\s+)?video\s*" + _NUM + r"\b", t) or \
+        re.search(r"\b(?:play|watch)\s+(?:the\s+)?(first|second|third|\d{1,2}(?:st|nd|rd|th))\s+video\b", t)
+    if not m:
+        return None
+    w = m.group(1)
+    n = int(re.sub(r"\D", "", w)) if re.search(r"\d", w) else _n(w)
+    if not n or n > 30:
+        return None
+    if re.search(r"\b(?:photo|picture|pic|image|volume|channel|share|send)\b", t):
+        return None
+    return {"kind": "yt_pick", "n": n}
+
+
 def parse_photo(raw):
     t = " ".join(raw.lower().replace(",", " ").split())
     m = re.search(r"\b(?:share|send|forward)\s+" + _ITEM + r"\s*" + _NUM + r"\b(?:\s+(?:to|on|in|via|through|with|using)\s+([a-z ]+))?", t)

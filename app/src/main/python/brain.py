@@ -655,10 +655,10 @@ def _try_open(target, lang):
                     "%s തുറന്നു. പ്ലേ എന്നും പേരും പറയൂ, തിരയൂ, അല്ലെങ്കിൽ വീഡിയോകൾ കാണിക്കൂ എന്ന് പറയൂ." % label),
     }.get(key)
     act = {"kind": "open_app", "package": app["pkg"], "label": label,
-           "ok_say": _txt(lang, follow[0], follow[1]) if follow else "",
+           "ok_say": _txt(lang, follow[0], follow[1]) if (follow and _cfg.get("open_prompts", False)) else "",
            "fail_say": _txt(lang, "I couldn't open it.", "തുറക്കാൻ കഴിഞ്ഞില്ല.")}
     reset()
-    if key in ("whatsapp", "telegram", "gmail"):
+    if key in ("whatsapp", "telegram", "gmail") and _cfg.get("open_prompts", False):
         _S["wait"] = "app_task"
         _S["intent"] = "app_task"
         _S["slots"] = {"app": key}
@@ -1603,6 +1603,9 @@ def _route(raw, t, lang):
         return _simple_action(_tv, " ", lang, ok="", fail=_txt(lang, "I couldn't reach the TV remote app.", "ടിവി റിമോട്ട് ആപ്പ് തുറക്കാൻ കഴിഞ്ഞില്ല."))
 
     # --- numbered photos in Jerry's gallery, and Google Maps navigation
+    _yp = phototools.parse_yt(raw)
+    if _yp:
+        return _simple_action(_yp, " ", lang, ok="", fail=_txt(lang, "I couldn't pick that video.", "ആ വീഡിയോ തിരഞ്ഞെടുക്കാൻ കഴിഞ്ഞില്ല."))
     _pt = phototools.parse_photo(raw)
     if _pt:
         return _simple_action(_pt, " ", lang, ok="", fail=_txt(lang, "I couldn't do that with the photo. Say show me my photos first.", "ഫോട്ടോ ചെയ്യാൻ കഴിഞ്ഞില്ല. ആദ്യം ഫോട്ടോകൾ കാണിക്കാൻ പറയൂ."))
@@ -1873,9 +1876,9 @@ def _route(raw, t, lang):
 
     # --- open the Mi Camera
     if has_any(t, OPEN_STRICT) and has_any(t, CAM_OPEN_W) and not has_any(t, ["permission"]):
-        return _simple_action({"kind": "micam", "cmd": "open"}, _txt(
+        return _simple_action({"kind": "micam", "cmd": "open"}, (_txt(
             lang, "Camera is open. Say take photo, selfie, switch camera, portrait, slow motion or record video.",
-            "ക്യാമറ തുറന്നു. ഫോട്ടോ എടുക്കൂ, സെൽഫി, ക്യാമറ മാറ്റൂ, പോർട്രെയ്റ്റ്, സ്ലോ മോഷൻ, അല്ലെങ്കിൽ വീഡിയോ എടുക്കൂ എന്ന് പറയൂ."),
+            "ക്യാമറ തുറന്നു. ഫോട്ടോ എടുക്കൂ, സെൽഫി, ക്യാമറ മാറ്റൂ, പോർട്രെയ്റ്റ്, സ്ലോ മോഷൻ, അല്ലെങ്കിൽ വീഡിയോ എടുക്കൂ എന്ന് പറയൂ.") if _cfg.get("open_prompts", False) else " "),
             lang, fail=_txt(lang, "I couldn't open the camera.", "ക്യാമറ തുറക്കാൻ കഴിഞ്ഞില്ല."))
 
     # --- "open whatsapp" just opens it, then asks what to do

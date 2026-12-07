@@ -320,6 +320,17 @@ object Actions {
                     val (ok, say) = try { TvRemote.run(ctx, a.optString("key"), a.optInt("n", 1), a.optString("app")) } catch (e: Throwable) { false to "I couldn't use the TV remote." }
                     ui.post { note = say; noteLang = "en"; done(ok) }
                 }.start()
+                "yt_pick" -> {
+                    val n = a.optInt("n")
+                    if (!VideoNumbers.has() && Media.lastShown.isNotEmpty()) {   // no video list: maybe they meant a gallery photo
+                        val it = Media.lastShown.getOrNull(n - 1)
+                        val ok = it != null && start(ctx, Intent(Intent.ACTION_VIEW).setDataAndType(it.uri, Media.mime(it)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        note = if (ok) "Opening photo $n." else "There is no photo $n."; noteLang = "en"; done(ok)
+                    } else {
+                        val msg = VideoNumbers.pick(ctx, n)
+                        note = msg; noteLang = "en"; done(msg.isEmpty())
+                    }
+                }
                 "photo_open" -> {
                     val it = Media.lastShown.getOrNull(a.optInt("n") - 1)
                     if (it == null) { note = if (Media.lastShown.isEmpty()) "Say show me my photos first." else "There is no photo ${a.optInt("n")}; I showed ${Media.lastShown.size}."; noteLang = "en"; done(false) }
