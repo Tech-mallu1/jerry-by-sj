@@ -300,12 +300,6 @@ class JerryAccessibilityService : AccessibilityService() {
         return r.width() > 0 && r.height() > 0 && tap(r.exactCenterX(), r.exactCenterY())
     }
 
-    /** Package of the app on screen now ("" if unknown). */
-    fun foregroundPkg(): String {
-        val r = targetRoot() ?: return ""
-        return try { r.packageName?.toString() ?: "" } finally { recycle(r) }
-    }
-
     /**
      * Presses a "Skip" / "Skip ad(s)" button of a video ad. Plain "Skip" counts only when the screen also says
      * Sponsored / Ad, so "Skip intro" and sign-up "Skip" buttons are left alone. Returns true when it pressed one.
