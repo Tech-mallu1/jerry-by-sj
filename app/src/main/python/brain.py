@@ -1246,6 +1246,19 @@ def _open_app(target, lang):
     return _out("execute", act["ok_say"], lang, action=act)
 
 
+def _close_app(ca, lang):
+    """close <app>: find the installed app by its name (the same matching as open) and close it."""
+    label = ca.get("label", "")
+    act = dict(ca)
+    if label:
+        best = rank(label, _ctx["apps"], key=lambda a: a.get("label", ""))
+        if not best or best[0][0] < 0.68:
+            return _say("no_app", lang, x=label)
+        act["package"] = best[0][1]["pkg"]; act["label"] = best[0][1]["label"]
+    return _simple_action(act, _txt(lang, "Closing %s." % (act["label"] or "this app"), "%s അടയ്ക്കുന്നു." % (act["label"] or "ഈ ആപ്പ്")), lang, ok="",
+                          fail=_txt(lang, "I couldn't close it.", "അടയ്ക്കാൻ കഴിഞ്ഞില്ല."))
+
+
 # ---------------------------------------------------------------- main entry
 def handle(text):
     return modes.gate(_handle(text))
@@ -1608,6 +1621,12 @@ def _route(raw, t, lang):
     _tc = phototools.parse_teach(raw)
     if _tc:
         return _simple_action(_tc, " ", lang, ok="", fail=_txt(lang, "I couldn't open the teaching screen.", "പഠിപ്പിക്കൽ സ്ക്രീൻ തുറക്കാൻ കഴിഞ്ഞില്ല."))
+    _cb = phototools.parse_backup(raw)
+    if _cb:
+        return _simple_action(_cb, _txt(lang, "Saving your cards.", "കാർഡുകൾ സേവ് ചെയ്യുന്നു."), lang, ok=_cb["ok_say"], fail=_cb["fail_say"])
+    _ca = phototools.parse_close_app(raw)
+    if _ca:
+        return _close_app(_ca, lang)
     _gd = phototools.parse_guide(raw)
     if _gd:
         return _simple_action(_gd, " ", lang, ok="", fail=_txt(lang, "I couldn't open the guide.", "ഗൈഡ് തുറക്കാൻ കഴിഞ്ഞില്ല."))

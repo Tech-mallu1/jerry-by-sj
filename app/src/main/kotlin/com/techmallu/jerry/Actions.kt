@@ -77,6 +77,11 @@ object Actions {
                 "telegram" -> telegram(ctx, a, done)
                 "call" -> call(ctx, a, done)
                 "open_app" -> done(openApp(ctx, a.getString("package")))
+                "close_app" -> {
+                    var pkg = a.optString("package")
+                    if (pkg.isBlank()) pkg = JerryAccessibilityService.instance?.foregroundPkg() ?: ""
+                    done(closeApp(ctx, pkg))
+                }
                 "ui_click" -> a11y(done) {
                     if (a.optString("op") in setOf("pause", "play")) MediaGuard.suppress()
                     var ok = it.clickByLabel(a.getString("label"))
@@ -322,6 +327,7 @@ object Actions {
                 }.start()
                 "guide_open" -> done(start(ctx, Intent(ctx, GuideActivity::class.java).putExtra("q", a.optString("q", ""))))
                 "press_search" -> done(pressSearch())
+                "cards_backup" -> { Thread { val n = CardBackup.run(ctx); Handler(Looper.getMainLooper()).post { done(n != null) } }.start() }
                 "flow_editor" -> done(start(ctx, Intent(ctx, FlowActivity::class.java)))
                 "resume_pick" -> done(start(ctx, Intent(ctx, ResumePickActivity::class.java)))
                 "teach_draw" -> {

@@ -475,6 +475,10 @@ class MainActivity : AppCompatActivity() {
         // learned skills + card file
         val cl = card(col, "Learned")
         cl.addView(button("Flowchart maker (join spots and steps into a workflow)", false) { startActivity(Intent(this, FlowActivity::class.java)) }, matchWrap())
+        switch(cl, "Back up my cards every day at 4 am (Documents/Jerry cards, newest 30 days)", "cards_backup", true) { CardBackupScheduler.apply(this) }
+        cl.addView(button("Back up my cards now", false) {
+            Thread { val n = CardBackup.run(this); runOnUiThread { Toast.makeText(this, if (n != null) "Saved Documents/${CardBackup.FOLDER}/$n" else "Backup failed", Toast.LENGTH_LONG).show() } }.start()
+        }, matchWrap())
         learnedBox = cl
         showLearned()
 
@@ -531,6 +535,7 @@ class MainActivity : AppCompatActivity() {
         val cvi = card(col, "Live eyes and ears")
         cvi.addView(text("Live screen: Android streams the screen to Jerry (you accept once each time). Jerry waits for the screen to settle instead of fixed delays, checks that taps worked, and can find buttons it has tapped before by their looks. Say \"start live screen\" or tap below. Taps still go through accessibility.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        switch(cvi, "Live eyes and ears on by default (asks to share the screen when Jerry opens; Jerry uses it for every task)", Prefs.VISION_AUTO, true) {}
         cvi.addView(button("Start live screen") { Vision.ask(this) }, matchWrap())
         cvi.addView(button("Stop live screen") { Vision.stop(this) }, matchWrap().apply { topMargin = dp(4) })
         val live = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(0x22000000) }
@@ -551,6 +556,7 @@ class MainActivity : AppCompatActivity() {
         cvi.addView(button("My life timeline (photos by year)", false) { startActivity(Intent(this, TimelineActivity::class.java)) }, matchWrap())
         switch(cvi, "Auto-skip video ads (presses Skip ad in YouTube and other video apps)", Prefs.SKIP_ADS, true) {}
         switch(cvi, "Number the videos on the YouTube screen (say play video 3)", Prefs.NUMBER_VIDEOS, true) { VideoNumbers.hide() }
+        switch(cvi, "Fast end-of-speech detection (answers shortly after you stop talking)", Prefs.VAD, true) {}
         switch(cvi, "Act early on safe commands (scroll, back, volume, open an app)", Prefs.EARLY_ACT, true) {}
         cvi.addView(text("Say \"what is playing\" with the live screen on and Jerry listens to the sound an app is playing and tells you what it says. Many apps and calls block this.",
             12f, color = C_SECONDARY).apply { setPadding(0, dp(4), 0, 0) }, matchWrap())
@@ -960,7 +966,15 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------ lifecycle / rendering
     override fun onStart() { super.onStart(); JerryBus.subscribe(render); renderState() }
     override fun onStop() { JerryBus.unsubscribe(render); super.onStop() }
-    override fun onResume() { super.onResume(); refresh(); handler.postDelayed({ refresh() }, 1500) }
+    override fun onResume() {
+        super.onResume(); refresh(); handler.postDelayed({ refresh() }, 1500)
+        // Live eyes are on by default: ask Android once per app start (it needs your tap each time).
+        if (!askedLive && !Vision.on && Prefs.flag(this, Prefs.VISION_AUTO, true)) {
+            askedLive = true
+            handler.postDelayed({ if (!Vision.on) Vision.ask(this) }, 1200)
+        }
+    }
+    private var askedLive = false
 
     private fun refresh() { for (c in checks) c() }
 

@@ -500,3 +500,19 @@ Two new flowchart blocks. **Google search** opens a Google search for your words
 
 ## v1.36.0 — the Jerry guide
 A **Guide** button at the top of the app (or say "open guide", "how to use Jerry", "guide for flowchart") opens every feature with what it does, how to use it, the best way and what it needs; tap a title to open it, type to search. Content lives in `tools/make_guide.py` (edit, then run `python3 tools/make_guide.py` → `app/src/main/assets/guide.json` and `GUIDE.md`).
+
+## v1.37.0 — touch stops scrolling, close <app>, live eyes by default, quicker actions
+- While Jerry is auto-scrolling, touching the screen stops it (accessibility touch-start event; Jerry's own swipes are ignored for their duration + 350 ms).
+- "close youtube", "close.youtube", "close the whatsapp app", "close this app" close that app (home + kill background + force-stop if rooted). Bare "close", "close chat/tab/all" are unchanged.
+- Live eyes and ears is on by default: Jerry asks for screen sharing when it opens (Android needs your tap each time). Switch in "Live eyes and ears".
+- Latency: taps are 30 ms; scroll/back/home/open/close/pick actions run before the confirmation is spoken.
+- Not added (large, untested on device): Silero VAD, Sherpa keyword spotting, node cache. Already present: streaming recognition, early commit on safe commands, regex router, direct intents.
+
+## v1.37.1 — fast end-of-speech detection (VAD)
+- Jerry's own microphone stream now feeds a small adaptive-loudness voice detector (20 ms frames, noise floor tracking). When you stop talking it commits the sentence after 350 ms (fast) / 600 ms (normal) / 1200 ms (patient) of silence, 150 ms later, instead of waiting 0.9–2.4 s for the recognizer timeout. Speaking again cancels the commit.
+- Only on Android 13+ with the own-microphone path (the same condition as early commit). Switch: "Fast end-of-speech detection". It is a built-in detector, not the Silero neural model: that needs a model file and ONNX runtime that cannot be downloaded in the build environment.
+
+## v1.38.0 — daily dated backup of cards
+- Every day at 4 am (and on "back up my cards" / the button in Learned) Jerry writes `Documents/Jerry cards/jerry-cards-YYYY-MM-DD.zip` and keeps the newest 30. Contents: every .json/.jsonl in Jerry's data (My learning, taught spots and flowcharts, astrology profiles, notes, resume), the chosen resume file, drawn examples and the library. Voice models and logins are not included.
+- No root needed (MediaStore, shared Documents). Switch: "Back up my cards every day at 4 am". HyperOS may delay 4 am unless Jerry is set to "No restrictions"/autostart.
+- There is no restore feature yet: Jerry's data folder is private, so the zips are safe copies to keep or move to a new phone once restore is built.

@@ -56,6 +56,20 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     private fun pcmAdd(b: ByteArray, n: Int) { synchronized(pcm) { pcm.write(b, 0, n); if (pcm.size() > 16000 * 2 * 12) { val all = pcm.toByteArray(); pcm.reset(); pcm.write(all, all.size - 16000 * 2 * 12, 16000 * 2 * 12) } } }
     private fun pcmTake(): ByteArray? = synchronized(pcm) { if (pcm.size() == 0) null else pcm.toByteArray() }
     private var feedFails = 0
+
+    // ---- voice activity detector: a small adaptive-loudness detector on the same microphone stream. When you stop
+    // talking it commits the sentence after a short silence instead of waiting for the recognizer's long timeout.
+    @Volatile private var vadQuiet = false
+    private fun vadTrailMs(): Long = when (Prefs.str(ctx, Prefs.REPLY_SPEED, "normal")) { "fast" -> 350L; "patient" -> 1200L; else -> 600L }
+    private fun vadEnded() {
+        if (!want || feed == null) return
+        vadQuiet = true
+        if (lastPartial.isNotBlank()) { main.removeCallbacks(commitPartial); main.postDelayed(commitPartial, 150L) }
+    }
+    private fun vadResumed() {
+        vadQuiet = false
+        if (lastPartial.isNotBlank()) { main.removeCallbacks(commitPartial); main.postDelayed(commitPartial, commitMs()) }
+    }
     /** Sound captured just before a talk-over (see BargeIn); fed to the recognizer first so your first words are heard. */
     @Volatile var preRoll: ByteArray? = null
 
@@ -104,7 +118,7 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
 
     /** Returns the read end of a pipe the recognizer can read from, or null (then the recognizer uses its own mic). */
     private fun startFeed(): ParcelFileDescriptor? {
-        stopFeed()
+        stopFeed(); vadQuiet = false
         synchronized(pcm) { pcm.reset() }
         if (!wantFeed()) return null
         return try {
@@ -122,12 +136,34 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
             feed = ar; feedPfd = pipe[0]; feedRun = true
             feedThread = Thread {
                 val buf = ByteArray(min)
+                val useVad = Prefs.flag(ctx, Prefs.VAD, true)
+                var noise = 250f; var heard = false; var fired = false; var quietMs = 0
                 try {
                     val first = preRoll; preRoll = null
                     if (first != null) { out.write(first); pcmAdd(first, first.size) }
                     while (feedRun) {
                         val n = ar.read(buf, 0, buf.size)
-                        if (n > 0) { out.write(buf, 0, n); if (VoiceLock.learning || VoiceLock.on(ctx)) pcmAdd(buf, n) } else if (n < 0) break
+                        if (n > 0) {
+                            out.write(buf, 0, n); if (VoiceLock.learning || VoiceLock.on(ctx)) pcmAdd(buf, n)
+                            if (useVad) {
+                                var o = 0
+                                while (o + 640 <= n) {                                   // 20 ms frames
+                                    var sum = 0.0
+                                    var k = o
+                                    while (k < o + 640) { val v = ((buf[k + 1].toInt() shl 8) or (buf[k].toInt() and 0xff)).toShort().toInt(); sum += v.toDouble() * v; k += 2 }
+                                    val rms = Math.sqrt(sum / 320.0).toFloat()
+                                    if (rms > maxOf(noise * 3f, 350f)) {
+                                        heard = true; quietMs = 0
+                                        if (fired) { fired = false; main.post { vadResumed() } }
+                                    } else {
+                                        noise = noise * 0.95f + rms * 0.05f
+                                        quietMs += 20
+                                        if (heard && !fired && quietMs >= vadTrailMs()) { fired = true; main.post { vadEnded() } }
+                                    }
+                                    o += 640
+                                }
+                            }
+                        } else if (n < 0) break
                     }
                 } catch (_: Exception) {
                 } finally {
@@ -262,7 +298,7 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
                     main.removeCallbacks(commitPartial)
                     // a short, safe command (scroll, back, volume, open an app) is committed as soon as the words stop changing
                     val early = Prefs.flag(ctx, Prefs.EARLY_ACT, true) && Brain.earlyOk(t)
-                    main.postDelayed(commitPartial, if (early) 450L else commitMs())
+                    main.postDelayed(commitPartial, if (vadQuiet) 150L else if (early) 450L else commitMs())
                 }
             }
         }

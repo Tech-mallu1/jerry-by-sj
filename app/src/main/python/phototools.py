@@ -131,3 +131,30 @@ def parse_nav(raw):
     if re.match(r"^(?:go|take me)\s+(?:to\s+)?(?:the\s+)?(?:home ?screen|back|settings|youtube|whatsapp|instagram|telegram|gmail|camera|chrome|maps|google|facebook|app|apps|recent|recents)\b", t, re.I):
         return None
     return {"kind": "navigate", "dest": dest, "mode": mode, "avoid": avoid}
+
+
+_CLOSE_SKIP = {"chat", "window", "tab", "tabs", "popup", "pop up", "keyboard", "menu", "dialog", "panel", "notification", "notifications",
+               "all", "everything", "air hand", "air hand mode", "mark mode", "mode", "guide", "search", "ad", "ads", "it", "this", "that",
+               "flowchart", "flow chart", "timeline", "settings page", "page", "screen", "camera mode", "live screen", "eyes"}
+
+
+def parse_close_app(raw):
+    """'close youtube', 'close.youtube', 'close the whatsapp app', 'close this app' -> close_app (target '' = the app on screen)."""
+    t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
+    m = re.match(r"^(?:jerry\s+)?(?:close|kill|quit|exit)\s+(.+)$", t)
+    if not m:
+        return None
+    x = re.sub(r"\b(?:the|my|please|app|application|now)\b", " ", m.group(1))
+    x = " ".join(x.split())
+    if re.fullmatch(r"(?:this|current|running|open|foreground)?", x) and re.search(r"\b(?:this|current|running|open|foreground)\b|\bapp\b", m.group(1)):
+        return {"kind": "close_app", "package": "", "label": ""}
+    if not x or x in _CLOSE_SKIP or len(x) < 2:
+        return None
+    return {"kind": "close_app", "package": "", "label": x}
+
+
+def parse_backup(raw):
+    t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
+    if re.search(r"^(?:jerry\s+)?(?:back ?up|save a copy of|export)\s+(?:all\s+)?(?:my\s+|the\s+)?(?:jerry\s+)?(?:cards?|learning|learned|skills?)(?:\s+now)?$|^(?:jerry\s+)?(?:back ?up)\s+now$", t):
+        return {"kind": "cards_backup", "ok_say": "Cards saved in Documents, Jerry cards.", "fail_say": "I couldn't save the cards."}
+    return None

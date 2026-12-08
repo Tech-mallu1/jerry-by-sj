@@ -154,3 +154,28 @@ def test_guide():
     assert json.loads(brain.handle("open guide"))["action"]["kind"] == "guide_open"
     g = json.load(open("app/src/main/assets/guide.json", encoding="utf-8"))
     assert len(g) >= 25 and all(x["title"] and x["how"] for x in g)
+
+
+def test_close_app():
+    import json
+    brain.reset_all()
+    brain.configure('{}')
+    brain.set_context("[]", '[{"label": "YouTube", "pkg": "com.google.android.youtube"}, {"label": "WhatsApp", "pkg": "com.whatsapp"}]')
+    for s, pkg in [("close.youtube", "com.google.android.youtube"), ("close you tube", "com.google.android.youtube"),
+                   ("close the whatsapp app", "com.whatsapp"), ("jerry close youtube", "com.google.android.youtube")]:
+        r = json.loads(brain.handle(s))
+        assert r["action"]["kind"] == "close_app" and r["action"]["package"] == pkg, s
+    r = json.loads(brain.handle("close this app"))
+    assert r["action"]["kind"] == "close_app" and r["action"]["package"] == ""
+    for s in ["close", "close chat", "close tab", "close all"]:
+        assert phototools.parse_close_app(s) is None, s
+
+
+def test_backup_parse():
+    import json
+    for s in ["back up my cards", "backup my cards now", "jerry backup cards", "back up now", "export my learning"]:
+        assert phototools.parse_backup(s)["kind"] == "cards_backup", s
+    for s in ["back up the video", "go back", "open cards"]:
+        assert phototools.parse_backup(s) is None, s
+    brain.reset_all(); brain.configure('{}')
+    assert json.loads(brain.handle("back up my cards"))["action"]["kind"] == "cards_backup"

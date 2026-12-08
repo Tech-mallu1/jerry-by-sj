@@ -45,6 +45,11 @@ class JerryAccessibilityService : AccessibilityService() {
     override fun onDestroy() { instance = null; super.onDestroy() }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (autoScrolling && SystemClock.uptimeMillis() > selfUntil &&
+            (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START || event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+             event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED)) {
+            stopAutoScroll()      // the finger touched the screen: stop scrolling
+        }
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
             event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             VideoNumbers.onEvent(this, event.packageName?.toString() ?: "")
@@ -668,8 +673,12 @@ class JerryAccessibilityService : AccessibilityService() {
     }
 
     // ------------------------------------------------------------ gestures
+    /** Until this uptime, touch events are our own gesture, not the person's finger. */
+    @Volatile private var selfUntil = 0L
+
     private fun stroke(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
         Teach.markSelf()
+        selfUntil = SystemClock.uptimeMillis() + ms + 350
         val p = Path().apply { moveTo(x1, y1); if (x1 != x2 || y1 != y2) lineTo(x2, y2) }
         val g = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(p, 0, ms.coerceAtLeast(1)))
@@ -677,7 +686,7 @@ class JerryAccessibilityService : AccessibilityService() {
         return dispatchGesture(g, null, null)
     }
 
-    private fun tap(x: Float, y: Float) = stroke(x, y, x, y, 60)
+    private fun tap(x: Float, y: Float) = stroke(x, y, x, y, 30)
 
     /** Double-tap at a point: Chrome zooms into that part of the page. */
     fun doubleTapAt(x: Int, y: Int): Boolean {

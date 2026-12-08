@@ -443,7 +443,12 @@ class JerryService : Service(), JerryListener.Callback {
 
     private fun execute(a: JSONObject, say: String, lang: String) {
         val go = { Actions.run(this, a) { ok -> main.post { afterAction(a, ok, lang) } } }
-        if (say.isNotBlank()) speakThen(say, lang) { go() } else go()
+        // Safe, quick actions happen first and the confirmation is spoken afterwards (no waiting for the voice).
+        val quick = a.optString("kind") in setOf("scroll", "back", "home", "double_tap", "global", "open_app", "close_app", "autoscroll", "autoscroll_stop", "yt_pick")
+        if (quick && say.isNotBlank()) {
+            if (a.optString("ok_say").isBlank()) a.put("ok_say", say)
+            go()
+        } else if (say.isNotBlank()) speakThen(say, lang) { go() } else go()
     }
 
     private fun afterAction(a: JSONObject, ok: Boolean, lang: String) {
