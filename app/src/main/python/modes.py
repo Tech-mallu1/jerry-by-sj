@@ -132,6 +132,32 @@ def handle(raw):
     return "%d saved. The latest: %s." % (len(items), "; ".join("%d, %s" % (i["n"], i["q"]) for i in last))
 
 
+# ------------------------------------------------------------------ dump unlearned commands to the Claude app
+_DUMP = re.compile(r"(?i)\b(?:send|dump|give|share|post|ask|upload|forward)\b.*\b(?:unlearn\w*|unclear|not learned|unknown|learning|my learning|pending)\b.*\bclaude\b|"
+                   r"\bclaude\b.*\b(?:solve|fix|find solutions?|answer)\b.*\b(?:learning|unlearn\w*|unclear|unknown)\b")
+
+
+def claude_dump(raw, redo=False):
+    """-> {"say","action"} that types the not-yet-sent, unanswered My learning items into the Claude app, or None."""
+    if not _DUMP.search(raw or ""): return None
+    d = _load()
+    redo = redo or bool(re.search(r"\b(?:all|again|everything)\b", raw.lower()))
+    todo = [it for it in d["items"] if not it.get("a") and (redo or not it.get("sent"))]
+    if not todo:
+        return {"say": "Nothing new to send. Everything in My learning is already with Claude or answered."}
+    todo = todo[-40:]
+    lines = []
+    for it in todo:
+        lines.append("%d) \"%s\"%s" % (it["n"], it["q"], (" (said %d times)" % it["count"]) if it.get("count", 1) > 1 else ""))
+    text = ("Jerry Android assistant: Jerry could not understand or do these spoken commands. For each one say what it should do and give "
+            "the exact code to add (python/brain.py and Kotlin) so Jerry handles it. " + "  ".join(lines))[:3500]
+    stamp = time.strftime("%Y-%m-%d %H:%M")
+    for it in todo: it["sent"] = stamp
+    _save(d)
+    return {"say": "Sending %d unlearned command%s to Claude." % (len(todo), "" if len(todo) == 1 else "s"),
+            "action": {"kind": "claude_type", "text": text, "fail_say": "I couldn't type in Claude."}}
+
+
 # ------------------------------------------------------------------ live ears: commands safe to start before you finish the sentence
 _SAFE = re.compile(r"^(?:jerry[, ]+)?(?:scroll (?:down|up)|go back|back|go home|home|stop|next|previous|volume (?:up|down)|mute|unmute|pause|play|resume|"
                    r"open [a-z0-9 ]{2,24}|turn (?:on|off) (?:the )?(?:torch|flashlight|wifi|bluetooth)|switch (?:on|off) (?:the )?(?:torch|flashlight))$")

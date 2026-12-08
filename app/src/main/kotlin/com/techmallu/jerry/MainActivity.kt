@@ -833,6 +833,10 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Save") { _, _ -> if (!Brain.teachRename(kind, label, f.text.toString().trim())) toast("Couldn't rename that."); showLearned() }
                     .setNegativeButton("Cancel", null).show()
             })
+            if (kind == "flow") {
+                br.addView(button("Run", false) { JerryService.runText(this, "run workflow $label") })
+                br.addView(button("Edit", false) { startActivity(Intent(this, FlowActivity::class.java).putExtra("edit", label)) })
+            }
             if (r.optBoolean("remark")) {
                 br.addView(button("Show", false) { showMark(label, pkg) })
                 br.addView(button("Re-mark", false) { remark(label) })

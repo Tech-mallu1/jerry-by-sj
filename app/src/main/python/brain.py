@@ -36,6 +36,7 @@ import voicelock
 import screenhash
 import skillcard
 import flowchart
+import dork
 import reminder
 import phototools
 import tvremote
@@ -1607,6 +1608,9 @@ def _route(raw, t, lang):
     _tc = phototools.parse_teach(raw)
     if _tc:
         return _simple_action(_tc, " ", lang, ok="", fail=_txt(lang, "I couldn't open the teaching screen.", "പഠിപ്പിക്കൽ സ്ക്രീൻ തുറക്കാൻ കഴിഞ്ഞില്ല."))
+    _dk = dork.parse(raw)
+    if _dk:
+        return _simple_action(_dk["action"], _dk["say"], "en", ok="", fail=_dk["action"]["fail_say"])
     _ps = phototools.parse_press_search(raw)
     if _ps:
         return _simple_action(_ps, " ", lang, ok="", fail=_txt(lang, "I couldn't find a search button.", "സെർച്ച് ബട്ടൺ കണ്ടില്ല."))
@@ -2033,10 +2037,8 @@ def _route(raw, t, lang):
     # --- air hand mode: a cursor fixed in the middle, clicked with a hand gesture (front camera)
     if has_any(t, ["air hand", "airhand", "air-hand", "hand mode", "hand cursor", "എയർ ഹാൻഡ്"]):
         if has_any(t, ["stop", "off", "exit", "close", "end", "disable", "turn off", "നിർത്ത"]):
-            return _simple_action({"kind": "airhand", "on": False}, _txt(lang, "Air hand mode off.", "എയർ ഹാൻഡ് മോഡ് ഓഫ്."), lang)
-        return _simple_action({"kind": "airhand", "on": True}, _txt(
-            lang, "Air hand mode on. Point with your index finger to move the cursor. Fold your little finger to click, index finger to scroll up, ring finger to scroll down. Back of your hand is back. Little, middle and ring fingers up with thumb and index touching is home.",
-            "എയർ ഹാൻഡ് മോഡ് ഓൺ. ഫ്രണ്ട് ക്യാമറയ്ക്ക് കൈപ്പത്തി കാണിക്കൂ."),
+            return _simple_action({"kind": "airhand", "on": False}, " ", lang)
+        return _simple_action({"kind": "airhand", "on": True}, " ",
             lang, fail=_txt(lang, "I couldn't start air hand mode. Check camera permission and the hand model.",
                             "എയർ ഹാൻഡ് മോഡ് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
 

@@ -2,6 +2,7 @@ package com.techmallu.jerry
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -110,6 +111,24 @@ object Teach {
                 "type" -> {
                     if (!svc.typeText(st.optString("text"), true) && ++tries <= 6) { main.postDelayed(step, 600); return@Runnable }
                     i++; tries = 0; main.postDelayed(step, 600); return@Runnable
+                }
+                "url" -> {
+                    val u = Uri.parse(st.optString("url"))
+                    val it = Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try { ctx.startActivity(Intent(it).setPackage("com.android.chrome")) } catch (_: Throwable) { try { ctx.startActivity(it) } catch (_: Throwable) {} }
+                    i++; tries = 0; main.postDelayed(step, 3800); return@Runnable
+                }
+                "click_text" -> {
+                    val want = st.optString("text")
+                    Thread {
+                        val ok = try { svc.clickByLabel(want) || ClickText.run(ctx, want) } catch (_: Throwable) { false }
+                        main.post {
+                            if (ok) { i++; tries = 0; main.postDelayed(step, 3000) }
+                            else if (++tries > 8) end(false, "I couldn't find $want on the screen.")
+                            else { svc.swipe("down"); main.postDelayed(step, 1200) }
+                        }
+                    }.start()
+                    return@Runnable
                 }
                 "search" -> { Actions.pressSearch(); i++; tries = 0; main.postDelayed(step, 1200); return@Runnable }
                 "back" -> { svc.back(); i++; tries = 0; main.postDelayed(step, 800); return@Runnable }

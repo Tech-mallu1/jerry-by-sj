@@ -13,15 +13,28 @@ Blocks (dict, key "t"):
   search                     press the search / go button (or the keyboard's search key)
   back | home
   scroll {dir}
+  google {query}             open a Google search for the words (in Chrome)
+  click_text {text}          find that term or web address on the screen (search result or page), scrolling down if needed, and tap it
 """
 import json
 import re
+import urllib.parse
 
 import teach
 
 
 def _charts():
     return teach._D.setdefault("charts", {})
+
+
+def clean_term(text):
+    """A web address is matched without https://, www. and the path: thulasi.psc.kerala.gov.in/thulasi/ -> thulasi.psc.kerala.gov.in"""
+    t = str(text or "").strip()
+    if re.match(r"(?i)^(?:https?://)?(?:www\.)?[a-z0-9\-]+(?:\.[a-z0-9\-]+)+(?:[/?#].*)?$", t):
+        t = re.sub(r"(?i)^https?://", "", t)
+        t = re.sub(r"(?i)^www\.", "", t)
+        t = re.split(r"[/?#]", t)[0]
+    return t
 
 
 def blocks_text(b):
@@ -40,6 +53,10 @@ def blocks_text(b):
         return "Type “%s”" % b.get("text", "")
     if t == "scroll":
         return "Scroll " + b.get("dir", "down")
+    if t == "google":
+        return "Google “%s”" % b.get("query", "")
+    if t == "click_text":
+        return "Find and tap “%s”" % b.get("text", "")
     return {"search": "Press search", "back": "Press back", "home": "Press home"}.get(t, str(t))
 
 
@@ -81,6 +98,14 @@ def compile_blocks(blocks, depth=0):
             steps.append({"k": "type", "text": str(b.get("text", ""))})
         elif t == "scroll":
             steps.append({"k": "scroll", "dir": b.get("dir", "down")})
+        elif t == "google":
+            q = str(b.get("query", "")).strip()
+            if q:
+                steps.append({"k": "url", "url": "https://www.google.com/search?q=" + urllib.parse.quote_plus(q), "l": q})
+        elif t == "click_text":
+            txt = clean_term(b.get("text", ""))
+            if txt:
+                steps.append({"k": "click_text", "text": txt, "l": txt})
         elif t in ("search", "back", "home"):
             steps.append({"k": t})
     return steps, missing
@@ -124,8 +149,8 @@ def delete(name):
     return had
 
 
-_EDIT = re.compile(r"(?i)^\s*(?:open|edit|make|create|build|new|show)\s+(?:a\s+|the\s+|my\s+|new\s+)?flow\s?charts?\s*$")
-_RUN = re.compile(r"(?i)^\s*(?:run|start|do|play)\s+(?:the\s+|my\s+)?flow\s?chart\s+(?P<n>.+?)\s*$")
+_EDIT = re.compile(r"(?i)^\s*(?:(?:jerry|hey jerry)[, ]+)?(?:(?:open|edit|make|create|build|new|show|start)\s+)?(?:a\s+|the\s+|my\s+|new\s+)?flow[\s-]?charts?(?:\s+maker|\s+editor)?\s*$")
+_RUN = re.compile(r"(?i)^\s*(?:run|start|do|play)\s+(?:the\s+|my\s+)?flow[\s-]?chart\s+(?P<n>.+?)\s*$")
 _LIST = re.compile(r"(?i)^\s*(?:list|what are)\s+(?:my\s+|the\s+)?flow\s?charts?\s*$")
 
 

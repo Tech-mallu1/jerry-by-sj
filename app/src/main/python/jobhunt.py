@@ -13,7 +13,7 @@ def parse(raw):
     t = " ".join(raw.lower().replace("?", " ").replace("!", " ").split())
     if re.search(r"\b(?:choose|select|pick|change|upload)\s+(?:a\s+|my\s+|the\s+|new\s+)?resume\b", t) and not re.search(r"\b(?:skill|title|summary)\b", t):
         return {"kind": "resume_pick"}
-    ap = re.search(r"\bapply\b.*\b(?:jobs?|internships?|naukr\w*|linkedin)\b|\b(?:job ?hunt|auto apply|start applying)\b", t)
+    ap = re.search(r"\bapply\b.*\b(?:jobs?|internships?|naukr\w*|linkedin)\b|\b(?:job ?hunt\w*|jobs? ?hunt\w*|hunt(?:ing)? (?:for )?(?:the )?jobs?|auto apply|start applying)\b", t)
     up = re.search(r"\b(?:update|refresh)\s+(?:my\s+)?(?:resume|profile)(?:\s+(?:on|in)\s+(?:naukr\w*|linkedin|both))?\s*$", t) or \
         re.search(r"\b(?:update|refresh)\s+(?:my\s+)?(?:resume|profile)\s+(?:on|in)\s+(?:naukr\w*|linkedin)", t)
     if not (ap or up):

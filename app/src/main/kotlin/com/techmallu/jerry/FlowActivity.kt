@@ -38,6 +38,8 @@ class FlowActivity : Activity() {
         "wait" -> "Wait  " + (b.optLong("ms", 1000) / 1000.0) + " s"
         "type" -> "Type  “" + b.optString("text") + "”"
         "scroll" -> "Scroll  " + b.optString("dir", "down")
+        "google" -> "Google  “" + b.optString("query") + "”"
+        "click_text" -> "Find and tap  “" + b.optString("text") + "”"
         "search" -> "Press search"
         "back" -> "Press back"
         "home" -> "Press home"
@@ -67,6 +69,8 @@ class FlowActivity : Activity() {
         add1.addView(chip("+ Workflow") { pickName("flows", "Run which workflow?", "flow") })
         add1.addView(chip("+ Open app") { pickApp("open") })
         add1.addView(chip("+ Close app") { pickApp("close") })
+        add2.addView(chip("+ Google search") { askText("Words to search on Google") { add(JSONObject().put("t", "google").put("query", it)) } })
+        add2.addView(chip("+ Find & tap text/site") { askText("Word, title or web address to find and tap") { add(JSONObject().put("t", "click_text").put("text", it)) } })
         add2.addView(chip("+ Type") { askText("Text to type") { add(JSONObject().put("t", "type").put("text", it)) } })
         add2.addView(chip("+ Search") { add(JSONObject().put("t", "search")) })
         add2.addView(chip("+ Wait") { askText("Seconds to wait", true) { add(JSONObject().put("t", "wait").put("ms", ((it.toDoubleOrNull() ?: 1.0) * 1000).toLong())) } })
@@ -77,6 +81,7 @@ class FlowActivity : Activity() {
         root.addView(HorizontalScrollView(this).apply { addView(add2) })
         val bar = LinearLayout(this).apply { gravity = Gravity.CENTER }
         bar.addView(chip("Save") { save() })
+        bar.addView(chip("Save & run") { save(true) })
         bar.addView(chip("Clear") { blocks = JSONArray(); redraw() })
         bar.addView(chip("Close") { finish() })
         root.addView(bar)
@@ -93,6 +98,12 @@ class FlowActivity : Activity() {
                 for (k in ch.keys()) saved.addView(chip(k) {
                     nameBox.setText(k); blocks = ch.optJSONArray(k) ?: JSONArray(); redraw()
                 })
+                val want = intent.getStringExtra("edit")
+                if (want != null) {
+                    intent.removeExtra("edit"); nameBox.setText(want)
+                    blocks = ch.optJSONArray(want) ?: JSONArray().put(JSONObject().put("t", "flow").put("name", want))   // a recorded workflow becomes one block
+                    redraw()
+                }
                 if (ch.length() == 0) saved.addView(TextView(this).apply { text = "No saved flowcharts yet"; setTextColor(Color.GRAY); textSize = 12f })
             }
         }.start()
@@ -106,13 +117,28 @@ class FlowActivity : Activity() {
             val b = blocks.getJSONObject(i)
             val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             row.addView(TextView(this).apply { text = "${i + 1}"; setTextColor(Color.parseColor("#22D3EE")); textSize = 16f; setPadding(0, 0, dp(10), 0) })
-            row.addView(TextView(this).apply { text = label(b); setTextColor(Color.WHITE); textSize = 15f; setPadding(dp(10), dp(12), dp(10), dp(12)); setBackgroundColor(Color.parseColor("#22FFFFFF")) },
+            row.addView(TextView(this).apply { text = label(b); setTextColor(Color.WHITE); textSize = 15f; setPadding(dp(10), dp(12), dp(10), dp(12)); setBackgroundColor(Color.parseColor("#22FFFFFF"))
+                setOnClickListener { editBlock(b) } },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             row.addView(chip("↑") { move(i, -1) }); row.addView(chip("↓") { move(i, 1) }); row.addView(chip("✕") { remove(i) })
             listBox.addView(row)
             if (i < blocks.length() - 1) listBox.addView(TextView(this).apply { text = "↓"; setTextColor(Color.GRAY); gravity = Gravity.CENTER })
         }
         if (blocks.length() == 0) listBox.addView(TextView(this).apply { text = "Add blocks below."; setTextColor(Color.GRAY); setPadding(0, dp(20), 0, 0) })
+    }
+
+    /** Tap a block to change it: text, seconds, scroll direction; others are replaced or removed. */
+    private fun editBlock(b: JSONObject) {
+        when (b.optString("t")) {
+            "type" -> askText("Text to type", false, b.optString("text")) { b.put("text", it); redraw() }
+            "google" -> askText("Words to search on Google", false, b.optString("query")) { b.put("query", it); redraw() }
+            "click_text" -> askText("Word, title or web address to find and tap", false, b.optString("text")) { b.put("text", it); redraw() }
+            "wait" -> askText("Seconds to wait", true, (b.optLong("ms", 1000) / 1000.0).toString()) { b.put("ms", ((it.toDoubleOrNull() ?: 1.0) * 1000).toLong()); redraw() }
+            "scroll" -> AlertDialog.Builder(this).setItems(arrayOf("down", "up")) { _, w -> b.put("dir", if (w == 0) "down" else "up"); redraw() }.show()
+            "item", "flow" -> pickName(if (b.optString("t") == "item") "items" else "flows", "Choose another", b.optString("t"), b)
+            "open", "close" -> pickApp(b.optString("t"), b)
+            else -> Toast.makeText(this, "Nothing to change here. Use ✕ to remove it.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun move(i: Int, by: Int) {
@@ -125,14 +151,14 @@ class FlowActivity : Activity() {
         val n = JSONArray(); for (k in 0 until blocks.length()) if (k != i) n.put(blocks.get(k)); blocks = n; redraw()
     }
 
-    private fun pickName(key: String, title: String, type: String) {
+    private fun pickName(key: String, title: String, type: String, replace: JSONObject? = null) {
         val names = ArrayList<String>(); val arr = info.optJSONArray(key)
         if (arr != null) for (i in 0 until arr.length()) names.add(arr.getString(i))
         if (names.isEmpty()) { Toast.makeText(this, "Nothing taught yet. Say “let’s learn”, or mark a spot, first.", Toast.LENGTH_LONG).show(); return }
-        AlertDialog.Builder(this).setTitle(title).setItems(names.toTypedArray()) { _, w -> add(JSONObject().put("t", type).put("name", names[w])) }.show()
+        AlertDialog.Builder(this).setTitle(title).setItems(names.toTypedArray()) { _, w -> if (replace != null) { replace.put("name", names[w]); redraw() } else add(JSONObject().put("t", type).put("name", names[w])) }.show()
     }
 
-    private fun pickApp(type: String) {
+    private fun pickApp(type: String, replace: JSONObject? = null) {
         val pm = packageManager
         val apps = try {
             pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -140,20 +166,23 @@ class FlowActivity : Activity() {
         } catch (_: Exception) { emptyList() }
         if (apps.isEmpty()) return
         AlertDialog.Builder(this).setTitle(if (type == "open") "Open which app?" else "Close which app?")
-            .setItems(apps.map { it.first }.toTypedArray()) { _, w -> add(JSONObject().put("t", type).put("pkg", apps[w].second).put("label", apps[w].first)) }.show()
+            .setItems(apps.map { it.first }.toTypedArray()) { _, w -> if (replace != null) { replace.put("pkg", apps[w].second).put("label", apps[w].first); redraw() } else add(JSONObject().put("t", type).put("pkg", apps[w].second).put("label", apps[w].first)) }.show()
     }
 
-    private fun askText(title: String, number: Boolean = false, got: (String) -> Unit) {
-        val e = EditText(this).apply { inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT }
+    private fun askText(title: String, number: Boolean = false, start: String = "", got: (String) -> Unit) {
+        val e = EditText(this).apply { setText(start); inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT }
         AlertDialog.Builder(this).setTitle(title).setView(e).setPositiveButton("Add") { _, _ -> got(e.text.toString()) }.setNegativeButton("Cancel", null).show()
     }
 
-    private fun save() {
+    private fun save(run: Boolean = false) {
         val name = nameBox.text.toString().trim()
         val arr = blocks.toString()
         Thread {
             val say = Brain.chartSave(name, arr)
-            runOnUiThread { Toast.makeText(this, say, Toast.LENGTH_LONG).show(); reload() }
+            runOnUiThread {
+                Toast.makeText(this, say, Toast.LENGTH_LONG).show(); reload()
+                if (run && say.startsWith("Saved")) { JerryService.runText(this, "run flowchart $name"); finish() }
+            }
         }.start()
     }
 }

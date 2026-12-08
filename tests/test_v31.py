@@ -68,3 +68,75 @@ def test_flowchart_and_search_and_resume():
     assert r["action"]["kind"] == "teach"
     r = json.loads(brain.handle("open flowchart"))
     assert r["action"]["kind"] == "flow_editor"
+
+
+def test_v36_changes():
+    import json, modes, flowchart, jobhunt, teach
+    brain.reset_all()
+    for s in ["flowchart", "flow chart", "open flowchart", "open flow chart", "Flow-chart"]:
+        assert flowchart.parse(s)["action"]["kind"] == "flow_editor", s
+    r = json.loads(brain.handle("open flow chart"))
+    assert r["action"]["kind"] == "flow_editor"
+    for s in ["do job hunt", "jerry do job hunt", "job hunting", "jobhunt", "hunt for jobs"]:
+        assert jobhunt.parse(s) and jobhunt.parse(s)["kind"] == "job_hunt", s
+    # air hand / mark mode: no announcements
+    r = json.loads(brain.handle("air hand mode"))
+    assert r["say"].strip() == ""
+    r = json.loads(brain.handle("mark mode"))
+    assert r["say"].strip() == ""
+    # unlearned -> claude
+    import tempfile, os
+    modes.init(os.path.join(tempfile.mkdtemp(), "l.json"))
+    modes.save("make my toaster dance", "en", "test")
+    modes.save("make my toaster dance", "en", "test")
+    modes.save("fold the laundry", "en", "test")
+    r = modes.claude_dump("send unlearned commands to claude")
+    assert r["action"]["kind"] == "claude_type" and "toaster" in r["action"]["text"] and "laundry" in r["action"]["text"]
+    assert "said 2 times" in r["action"]["text"]
+    assert "Nothing new" in modes.claude_dump("send unlearned commands to claude")["say"]
+    assert modes.claude_dump("send all unlearned commands again to claude")["action"]["kind"] == "claude_type"
+    # flow rows show charts
+    teach._D["items"]["x"] = [{"pkg": "p", "r": "", "t": "", "d": "", "cl": "", "b": [1, 2, 3, 4], "sw": 1, "sh": 1, "x": 1, "y": 1, "mark": True}]
+    flowchart.save("c1", json.dumps([{"t": "item", "name": "x"}, {"t": "home"}]))
+    rows = json.loads(teach.list_json())
+    assert [r for r in rows if r["label"] == "c1"][0]["chart"] is True
+    teach.rename_item("flow", "c1", "c2")
+    assert "c2" in teach._D["charts"] and "c1" not in teach._D["charts"]
+    teach.delete_item("flow", "c2")
+    assert "c2" not in teach._D["charts"]
+
+
+def test_dork():
+    import json, datetime, dork
+    t = datetime.date(2026, 12, 8)
+    assert dork.build("dork cyber crime on 6th december 2026", t) == ('"cyber crime" after:2026-12-06 before:2026-12-07', "")
+    assert dork.build("dork site gov dot in filetype pdf cyber crime", t)[0] == '"cyber crime" filetype:pdf site:gov.in'
+    assert dork.build("dork jobs forensic last week", t)[1] == "qdr:w"
+    assert dork.build("dork cyber crime yesterday", t)[0] == '"cyber crime" after:2026-12-07 before:2026-12-08'
+    assert dork.build("dork title incident response", t)[0] == 'intitle:"incident response"'
+    assert dork.build("search for cats", t) is None
+    brain.reset_all()
+    r = json.loads(brain.handle("jerry dork cyber crime on 6th december 2026"))
+    assert r["action"]["kind"] == "open_url" and "google.com/search?q=" in r["action"]["url"] and "after%3A2026-12-06" in r["action"]["url"]
+
+
+def test_dork_video():
+    import datetime, dork
+    t = datetime.date(2026, 12, 8)
+    assert dork.build("dork mp4 wwe raw on 7th december 2026", t)[0] == '"wwe raw" filetype:mp4 after:2026-12-07 before:2026-12-08'
+    assert dork.build("dork cyber crime video yesterday", t)[0].startswith('"cyber crime" filetype:mp4')
+
+
+def test_flowchart_google_and_click_text():
+    import json, flowchart, teach
+    brain.reset_all()
+    blocks = [{"t": "google", "query": "kerala psc thulasi"},
+              {"t": "click_text", "text": "https://thulasi.psc.kerala.gov.in/thulasi/"},
+              {"t": "click_text", "text": "Notifications"}]
+    assert "Saved" in flowchart.save("psc path", json.dumps(blocks))
+    st = teach._D["flows"]["psc path"]["steps"]
+    assert [x["k"] for x in st] == ["url", "click_text", "click_text"]
+    assert st[0]["url"] == "https://www.google.com/search?q=kerala+psc+thulasi"
+    assert st[1]["text"] == "thulasi.psc.kerala.gov.in"
+    assert flowchart.clean_term("Kerala Public Service Commission") == "Kerala Public Service Commission"
+    assert flowchart.clean_term("www.psc.kerala.gov.in/") == "psc.kerala.gov.in"

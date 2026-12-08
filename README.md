@@ -484,3 +484,16 @@ While a video app (YouTube, Meow, Hotstar, JioCinema, SonyLIV, ZEE5, MX Player �
 - **"do a search" / "press the search button"**: presses the keyboard search key, else a Search/Go button.
 - **Saying "Jerry"** notes the wake so the media guard puts a paused video back within ~0.1 s (it was 0.4 s).
 - **Job hunt resume check**: the Naukri resume update must be *confirmed by the app* before any applying. If not, Jerry opens a file picker (you choose a PDF/Word file; kept until you choose another — "choose resume" or the button in Job hunt), retries, and if it still isn't updated it does not apply. The daily 9 am run can't ask, so it skips applying and says to run "choose resume". LinkedIn Easy Apply uploads the staged resume when a form asks.
+
+## v1.35.1
+- **Learned section**: every workflow row now has **Run** and **Edit** (plus Rename/Delete). Edit opens the flowchart editor with that chart (a recorded workflow opens as one block); tap any block to change its text / seconds / app / spot; "Save & run" in the editor. Renaming or deleting a flow also renames/deletes its chart.
+- "flowchart", "flow chart", "open flowchart", "open flow chart" all open the maker.
+- "do job hunt" / "job hunting" / "hunt for jobs" start the job hunt. If it still doesn't start by voice, check Modes → "Job hunt" is on (a switched-off mode says so) and that the phrase was heard correctly.
+- **Unlearned commands → Claude**: say "send unlearned commands to claude" (or "dump learning to claude", "ask claude to solve my learning"). Jerry types every unanswered My learning item not yet sent into the Claude app, asking for what each should do and the code to add. "…all again" resends everything. Open your Jerry Android assistant chat/project in Claude first, since Jerry types into whichever chat opens.
+- Mark mode and air hand mode no longer announce themselves (errors are still spoken).
+
+## v1.35.2 — dork
+Say "dork <words>" and Jerry builds the Google operators and opens the search. Dates: "on 6th december 2026" → `after:2026-12-06 before:2026-12-07`; "after/before <date>", "yesterday", "today", "last/past week|month|year|24 hours" (Google time filter). Also pdf/ppt/doc/xls/txt/csv types, "site gov dot in", "government"/"university" shortcuts, "title …", "url …". Also video/audio types (mp4, mkv, avi, mov, webm, mp3, "video"). No credential-hunting templates.
+
+## v1.35.4 — flowchart: Google search + find-and-tap
+Two new flowchart blocks. **Google search** opens a Google search for your words in Chrome. **Find & tap text/site** looks on the screen for a word, a title or a web address (https://, www. and the path are ignored: `https://thulasi.psc.kerala.gov.in/thulasi/` matches the result line `thulasi.psc.kerala.gov.in`), scrolls down up to 8 times if it is not visible, and taps it; if the screen has no readable text it reads the screenshot instead. Chain them: Google "kerala psc thulasi" → Find & tap "thulasi.psc.kerala.gov.in" → Find & tap "Notifications". If a term can't be found the run stops and says which one.

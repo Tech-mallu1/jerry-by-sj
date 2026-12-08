@@ -485,11 +485,11 @@ def parse(raw, t):
         set_override(on)
         return {"say": "Marked spots now come before other commands." if on else "Marked spots are now checked after other commands."}
     if _MARKMODE.search(low):
-        return {"say": "Mark mode. Tap the exact spot on the screen, then tell me its name. Say cancel to leave.",
+        return {"say": " ",
                 "action": {"kind": "mark", "op": "start", "fail_say": "I need screen access for mark mode."}}
     if re.match(r"^(?:cancel|exit|stop|leave)\s+mark(?:ing)?(?:\s+mode)?$", low):
         _S["mark"] = None
-        return {"say": "Mark mode off.", "action": {"kind": "mark", "op": "stop"}}
+        return {"say": " ", "action": {"kind": "mark", "op": "stop"}}
     if _SHOWMARKS.search(low):
         mk = marks()
         if not mk:
@@ -631,8 +631,9 @@ def list_json():
         rows.append({"kind": "item", "label": label, "detail": ", ".join(parts), "pkg": pkgs[0] if pkgs else "",
                      "remark": bool(marks)})
     for name, f in sorted(_D["flows"].items()):
-        rows.append({"kind": "flow", "label": name, "detail": "workflow, %d steps" % len(f.get("steps", [])), "pkg": f.get("pkg", ""),
-                     "remark": False})
+        ch = (_D.get("charts") or {}).get(name)
+        rows.append({"kind": "flow", "label": name, "pkg": f.get("pkg", ""), "remark": False, "chart": bool(ch),
+                     "detail": ("flowchart, %d blocks" % len(ch.get("blocks", []))) if ch else "workflow, %d steps" % len(f.get("steps", []))})
     for phrase, target in sorted(_D["aliases"].items()):
         rows.append({"kind": "phrase", "label": phrase, "detail": "when you say it, taps %s" % target, "pkg": "", "remark": False})
     return json.dumps(rows)
@@ -644,6 +645,8 @@ def delete_item(kind, label):
     if not book or key not in _D[book]:
         return "0"
     del _D[book][key]
+    if kind == "flow":
+        (_D.get("charts") or {}).pop(key, None)
     if kind == "item":                                  # phrases that tapped it no longer have a target
         for ph in [p for p, tg in _D["aliases"].items() if tg == key]:
             del _D["aliases"][ph]
@@ -668,6 +671,10 @@ def rename_item(kind, label, new):
     elif kind == "flow":
         val["name"] = nk
         _D[book][nk] = val
+        ch = (_D.get("charts") or {}).pop(old, None)
+        if ch:
+            ch["name"] = nk
+            _D["charts"][nk] = ch
     else:
         _D[book][nk] = val
     _save()
