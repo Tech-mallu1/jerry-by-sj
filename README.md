@@ -516,3 +516,7 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 - Every day at 4 am (and on "back up my cards" / the button in Learned) Jerry writes `Documents/Jerry cards/jerry-cards-YYYY-MM-DD.zip` and keeps the newest 30. Contents: every .json/.jsonl in Jerry's data (My learning, taught spots and flowcharts, astrology profiles, notes, resume), the chosen resume file, drawn examples and the library. Voice models and logins are not included.
 - No root needed (MediaStore, shared Documents). Switch: "Back up my cards every day at 4 am". HyperOS may delay 4 am unless Jerry is set to "No restrictions"/autostart.
 - There is no restore feature yet: Jerry's data folder is private, so the zips are safe copies to keep or move to a new phone once restore is built.
+
+## v1.38.1 — "open" cut-off fix and a hearing-time setting
+- Cause: "open you" (half of "open youtube") counted as a safe command, so Jerry committed it after 450 ms; the speech-end detector could also fire in a pause after "open". Now an early "open X" is sent only when X is exactly an installed app name and no longer app name starts with it.
+- New setting "Wait after I stop talking (ms)" in Live eyes and ears: your own number (300–5000) for the speech-end wait; empty follows Reply speed.

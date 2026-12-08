@@ -60,7 +60,9 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     // ---- voice activity detector: a small adaptive-loudness detector on the same microphone stream. When you stop
     // talking it commits the sentence after a short silence instead of waiting for the recognizer's long timeout.
     @Volatile private var vadQuiet = false
-    private fun vadTrailMs(): Long = when (Prefs.str(ctx, Prefs.REPLY_SPEED, "normal")) { "fast" -> 350L; "patient" -> 1200L; else -> 600L }
+    /** Your own "wait after I stop talking" in milliseconds (setting), or 0 to follow Reply speed. */
+    private fun customMs(): Long = (Prefs.str(ctx, Prefs.HEAR_MS, "").trim().toLongOrNull() ?: 0L).coerceIn(0L, 5000L)
+    private fun vadTrailMs(): Long = if (customMs() > 0) customMs() else when (Prefs.str(ctx, Prefs.REPLY_SPEED, "normal")) { "fast" -> 350L; "patient" -> 1200L; else -> 600L }
     private fun vadEnded() {
         if (!want || feed == null) return
         vadQuiet = true
@@ -77,7 +79,7 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
     // also submitted by Jerry itself after a short silence.
     private var lastPartial = ""
     /** How long after the last word Jerry decides you are done: fast / normal / patient (setting "Reply speed"). */
-    private fun commitMs(): Long = when (Prefs.str(ctx, Prefs.REPLY_SPEED, "normal")) { "fast" -> 900L; "patient" -> 2400L; else -> 1800L }
+    private fun commitMs(): Long = if (customMs() > 0) customMs() + 900L else when (Prefs.str(ctx, Prefs.REPLY_SPEED, "normal")) { "fast" -> 900L; "patient" -> 2400L; else -> 1800L }
     /** A sentence is complete: check the voice if the lock is on, then hand it to the service. */
     private fun gateAndDeliver(t: String, sound: ByteArray?) {
         fun deliver(text: String) {
@@ -298,7 +300,7 @@ class JerryListener(private val ctx: Context, private val cb: Callback) {
                     main.removeCallbacks(commitPartial)
                     // a short, safe command (scroll, back, volume, open an app) is committed as soon as the words stop changing
                     val early = Prefs.flag(ctx, Prefs.EARLY_ACT, true) && Brain.earlyOk(t)
-                    main.postDelayed(commitPartial, if (vadQuiet) 150L else if (early) 450L else commitMs())
+                    main.postDelayed(commitPartial, if (vadQuiet) 150L else if (early) maxOf(450L, customMs()) else commitMs())
                 }
             }
         }

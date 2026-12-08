@@ -179,3 +179,9 @@ def test_backup_parse():
         assert phototools.parse_backup(s) is None, s
     brain.reset_all(); brain.configure('{}')
     assert json.loads(brain.handle("back up my cards"))["action"]["kind"] == "cards_backup"
+
+
+def test_early_open_needs_whole_app_name():
+    brain.set_context("[]", '[{"label": "YouTube", "pkg": "a"}, {"label": "Chrome", "pkg": "c"}]')
+    assert not brain.early_ok("open you") and not brain.early_ok("open") and not brain.early_ok("open chr")
+    assert brain.early_ok("open youtube") and brain.early_ok("open chrome")

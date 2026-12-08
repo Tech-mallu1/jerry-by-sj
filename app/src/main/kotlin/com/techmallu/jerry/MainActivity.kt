@@ -550,6 +550,9 @@ class MainActivity : AppCompatActivity() {
         cvi.addView(text("Reply speed: type fast, normal or patient. Fast answers sooner after you stop talking; patient waits longer for slow talkers.",
             12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
         cvi.addView(box("Reply speed (fast / normal / patient)", Prefs.REPLY_SPEED, false), matchWrap())
+        cvi.addView(text("How long Jerry waits after you stop talking, in milliseconds (for example 1200). Raise it if Jerry cuts you off after the first word; lower it for quicker answers. Empty = follow Reply speed.",
+            12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
+        cvi.addView(box("Wait after I stop talking (ms, empty = automatic)", Prefs.HEAR_MS, false), matchWrap())
         cvi.addView(button("Teach Jerry by drawing (say \"teach screen\")", false) {
             Toast.makeText(this, "Say \"teach screen\" while the app you want to teach is open.", Toast.LENGTH_LONG).show()
         }, matchWrap())

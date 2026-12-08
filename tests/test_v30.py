@@ -34,6 +34,7 @@ def test_learning_numbering():
 
 
 def test_early_commit_only_for_safe_commands():
+    brain.set_context("[]", '[{"label": "YouTube", "pkg": "a"}]')
     for ok in ("scroll down", "go back", "volume up", "open youtube", "turn off the torch", "volume up 5 on tv"):
         assert modes.early_ok(ok), ok
     for bad in ("send message to amma", "call mom", "open youtube and send hi", "delete all photos", "what is the capital of france", "turn on tv", ""):
