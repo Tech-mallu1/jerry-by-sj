@@ -94,7 +94,7 @@ class MainActivity : AppCompatActivity() {
         switch(cmo, "1. Google AI mode (open questions use only Google AI results)", Prefs.AI_ON, true) { upd() }
         switch(cmo, "2. Basic navigation (voice + maps, Claude and GitHub, TV, alarms, voice lock, library, mark mode, Truecaller bot)", Prefs.MODE_NAV, true) { upd() }
         switch(cmo, "3. Air hand mode (also works in YouTube and other players)", Prefs.MEDIA_AIR, true) { upd() }
-        switch(cmo, "4. Job hunt mode (PSC, Gmail address scan, Naukri and LinkedIn, resume editor)", Prefs.MODE_JOB, true) { upd() }
+        switch(cmo, "4. Job hunt mode (PSC, Gmail address scan, Naukri, LinkedIn, Indeed and Apna, resume editor)", Prefs.MODE_JOB, true) { upd() }
         switch(cmo, "5. My learning mode (saves what Jerry doesn't know, numbered)", Prefs.MODE_LEARN, true) { upd() }
         switch(cmo, "6. Automation mode (movie download with the Telegram bot)", Prefs.MODE_AUTO, true) { upd() }
         cmo.addView(button("Show My learning") { JerryService.runText(this, "show my learning") }, matchWrap().apply { topMargin = dp(6) })
@@ -559,6 +559,10 @@ class MainActivity : AppCompatActivity() {
         cvi.addView(button("My life timeline (photos by year)", false) { startActivity(Intent(this, TimelineActivity::class.java)) }, matchWrap())
         switch(cvi, "Auto-skip video ads (presses Skip ad in YouTube and other video apps)", Prefs.SKIP_ADS, true) {}
         switch(cvi, "Number the videos on the YouTube screen (say play video 3)", Prefs.NUMBER_VIDEOS, true) { VideoNumbers.hide() }
+        switch(cvi, "See-through captions over every app (what Jerry hears and says)", Prefs.CAPTIONS, true) { Captions.reload(this) }
+        cvi.addView(box("Caption position (bottom / top)", Prefs.CAPTION_POS, false), matchWrap())
+        cvi.addView(box("Caption text size (11 to 30, default 17)", Prefs.CAPTION_SIZE, false), matchWrap())
+        cvi.addView(button("Apply caption position and size", false) { Captions.reload(this) }, matchWrap())
         switch(cvi, "Fast end-of-speech detection (answers shortly after you stop talking)", Prefs.VAD, true) {}
         switch(cvi, "Act early on safe commands (scroll, back, volume, open an app)", Prefs.EARLY_ACT, true) {}
         cvi.addView(text("Say \"what is playing\" with the live screen on and Jerry listens to the sound an app is playing and tells you what it says. Many apps and calls block this.",
@@ -573,9 +577,9 @@ class MainActivity : AppCompatActivity() {
         cpc.addView(text(Prefs.str(this, "pc_last", "Not synced yet."), 12f, color = C_SECONDARY).apply { setPadding(0, dp(4), 0, 0) }, matchWrap())
         cpc.addView(button("Sync now") { JerryService.runText(this, "sync with pc") }, matchWrap().apply { topMargin = dp(6) })
 
-        val cjh = card(col, "Job hunt (Naukri + LinkedIn apps)")
+        val cjh = card(col, "Job hunt (Naukri, LinkedIn, Indeed, Apna)")
         cjh.addView(button("Choose the resume to upload", false) { startActivity(Intent(this, ResumePickActivity::class.java)) }, matchWrap())
-        cjh.addView(text("Say \"apply for jobs\". Jerry refreshes your resume on Naukri, then applies to beginner cyber security and digital forensic roles in the Naukri and LinkedIn apps. Keep the phone unlocked.",
+        cjh.addView(text("Say \"apply for jobs\". Jerry refreshes your resume on Naukri, then applies to beginner cyber security and digital forensic roles in the Naukri, LinkedIn, Indeed and Apna apps (say "apply on Indeed" or "apply on Apna" for one). Keep the phone unlocked.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
         cjh.addView(text(Prefs.str(this, "jobhunt_last", "No run yet."), 12f, color = C_SECONDARY), matchWrap())
         cjh.addView(box("Applications per site per run (default 8)", "jobhunt_max", false), matchWrap())
@@ -613,41 +617,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, if (r != null) "PDF saved in Downloads." else "Could not make the PDF.", Toast.LENGTH_LONG).show()
         })
         resCard.addView(rrow, matchWrap())
-
-        // v2.0: mother's morning bus
-        val cb = card(col, "Mom's morning bus (Chalo)")
-        val busStatus = text(BusWatch.last(this), 12f, color = C_SECONDARY)
-        cb.addView(busStatus, matchWrap())
-        fun lab(t: String) = cb.addView(text(t, 12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, 0) }, matchWrap())
-        lab("Her name and phone number")
-        val bName = field("Amma", Prefs.str(this, BusWatch.NAME, "Amma")); cb.addView(bName, matchWrap())
-        val bPhone = field("+91...", Prefs.str(this, BusWatch.PHONE, "")); cb.addView(bPhone, matchWrap())
-        lab("Bus from / to (spoken to her)")
-        val bFrom = field("Pazhakutty", Prefs.str(this, BusWatch.FROM, "Pazhakutty")); cb.addView(bFrom, matchWrap())
-        val bTo = field("Vithura", Prefs.str(this, BusWatch.TO, "Vithura")); cb.addView(bTo, matchWrap())
-        lab("Chalo taps, in order, comma separated (e.g. the saved route name)")
-        val bTaps = field("route or stop names", Prefs.str(this, BusWatch.TAPS, "").ifBlank { "?Close,?Cancel,Vithura Jersey Farm,View details" }); cb.addView(bTaps, matchWrap())
-        lab("Start, end (24 h) and minutes between checks")
-        val bStart = field("06:30", Prefs.str(this, BusWatch.START, "06:30")); cb.addView(bStart, matchWrap())
-        val bEnd = field("07:30", Prefs.str(this, BusWatch.END, "07:30")); cb.addView(bEnd, matchWrap())
-        val bEvery = field("10", Prefs.str(this, BusWatch.EVERY, "10")); cb.addView(bEvery, matchWrap())
-        switch(cb, "Phone her with each update", BusWatch.CALL, true)
-        switch(cb, "Speak to her in Malayalam (off = English)", "bus_ml_flag", true)
-        switch(cb, "Bus tracking on every morning", BusWatch.ON, false) { BusWatch.apply(this) }
-        val brow = LinearLayout(this).apply { setPadding(0, dp(8), 0, dp(4)) }
-        brow.addView(button("Save") {
-            Prefs.setStr(this, BusWatch.NAME, bName.text.toString().trim()); Prefs.setStr(this, BusWatch.PHONE, bPhone.text.toString().trim())
-            Prefs.setStr(this, BusWatch.FROM, bFrom.text.toString().trim()); Prefs.setStr(this, BusWatch.TO, bTo.text.toString().trim())
-            Prefs.setStr(this, BusWatch.TAPS, bTaps.text.toString().trim()); Prefs.setStr(this, BusWatch.START, bStart.text.toString().trim())
-            Prefs.setStr(this, BusWatch.END, bEnd.text.toString().trim()); Prefs.setStr(this, BusWatch.EVERY, bEvery.text.toString().trim())
-            Prefs.setStr(this, BusWatch.LANG, if (Prefs.flag(this, "bus_ml_flag", true)) "ml" else "en")
-            BusWatch.apply(this); Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show()
-        })
-        brow.addView(button("Check now", false) {
-            Prefs.setStr(this, BusWatch.LANG, if (Prefs.flag(this, "bus_ml_flag", true)) "ml" else "en")
-            BusWatch.tickNow(this); Toast.makeText(this, "Checking. See the notification.", Toast.LENGTH_LONG).show()
-        })
-        cb.addView(brow, matchWrap())
 
         // v1.8: Device Owner / root, updates, relay calls
         val cp = card(col, "Device power and updates")

@@ -78,7 +78,6 @@ object Priv {
         parts.add(if (isOwner(ctx)) "Device Owner is set" else "Device Owner is not set")
         parts.add(if (hasRoot(true)) "root works" else "no root")
         parts.add(if (Prefs.flag(ctx, "jobwatch_on", false)) "job alerts every 4 hours are on" else "job alerts are off")
-        parts.add(if (Prefs.flag(ctx, BusWatch.ON, false)) "mom's bus tracking is on" else "bus tracking is off")
         parts.add(if (Prefs.str(ctx, AutoUpdate.KEY_URL, "").isNotBlank()) "update address is set" else "no update address")
         val py = try { Brain.skillsJson(); "the Python brain answers" } catch (_: Throwable) { "the Python brain did not answer" }
         parts.add(py)

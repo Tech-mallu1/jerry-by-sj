@@ -26,7 +26,7 @@
    "1 Google AI mode: open questions go to Google AI Mode. Off = Jerry never uses Google for answers.",
    "2 Basic navigation: calls, apps, clicks, Claude/GitHub, TV, alarms, mark mode, Truecaller bot.",
    "3 Air hand mode: hand gestures through the front camera.",
-   "4 Job hunt: Naukri / LinkedIn, PSC, Gmail jobs, resume.",
+   "4 Job hunt: Naukri / LinkedIn / Indeed / Apna, PSC, Gmail jobs, resume.",
    "5 My learning: whatever Jerry can't do is saved with a number to learn from later.",
    "6 Automation: Telegram movie bot and similar."
   ],
@@ -252,10 +252,10 @@
  },
  {
   "group": "Work and career",
-  "title": "Job hunt (Naukri + LinkedIn)",
+  "title": "Job hunt (Naukri, LinkedIn, Indeed, Apna)",
   "what": "Updates your resume, then applies to beginner cyber security / digital forensics jobs in the apps.",
   "how": [
-   "\"Do job hunt\" runs both; \"apply on Naukri\" / \"apply on LinkedIn\" one only.",
+   "\"Do job hunt\" runs all four; \"apply on Naukri\", \"apply on LinkedIn\", \"apply on Indeed\" or \"apply on Apna\" one only.",
    "\"Update my resume on Naukri\" updates without applying.",
    "\"Choose resume\" picks the file to upload (kept until you pick another)."
   ],
@@ -265,7 +265,7 @@
    "Jerry stops a job when a form asks something he can't answer; he never invents answers."
   ],
   "check": [
-   "Naukri and LinkedIn apps installed and signed in; accessibility on."
+   "Naukri, LinkedIn, Indeed and Apna apps installed (any you skip are reported as not installed) and signed in; accessibility on."
   ]
  },
  {
@@ -382,10 +382,10 @@
  },
  {
   "group": "Daily helpers",
-  "title": "Alarms, reminders, bus",
-  "what": "Alarms, reminders and Mom's morning bus (Chalo).",
+  "title": "Alarms and reminders",
+  "what": "Alarms and reminders.",
   "how": [
-   "\"What is my next alarm\"; the Alarms card; the Reminders card; the Mom's morning bus card."
+   "\"What is my next alarm\"; the Alarms card; the Reminders card."
   ],
   "tips": [],
   "check": []

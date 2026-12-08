@@ -258,15 +258,6 @@ object Actions {
                     val r = Priv.run(ctx, a)
                     ui.post { if (r.second.isNotBlank()) { note = r.second; noteLang = "en" }; done(r.first) }
                 }.start()
-                "bus" -> {
-                    when (a.optString("op")) {
-                        "now" -> { BusWatch.tickNow(ctx); note = "Checking the bus. The result will show in a notification."; noteLang = "en" }
-                        "on" -> { Prefs.setFlag(ctx, BusWatch.ON, true); BusWatch.apply(ctx); note = "Bus tracking is on."; noteLang = "en" }
-                        "off" -> { Prefs.setFlag(ctx, BusWatch.ON, false); BusWatch.apply(ctx); note = "Bus tracking is off."; noteLang = "en" }
-                        else -> { note = BusWatch.last(ctx); noteLang = "en" }
-                    }
-                    done(true)
-                }
                 "health" -> Thread {
                     val m = Priv.health(ctx)
                     ui.post { note = m; noteLang = "en"; done(true) }

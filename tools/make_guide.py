@@ -19,7 +19,7 @@ S("Start here", "The six modes (filters)", "Every command goes through six filte
   ["1 Google AI mode: open questions go to Google AI Mode. Off = Jerry never uses Google for answers.",
    "2 Basic navigation: calls, apps, clicks, Claude/GitHub, TV, alarms, mark mode, Truecaller bot.",
    "3 Air hand mode: hand gestures through the front camera.",
-   "4 Job hunt: Naukri / LinkedIn, PSC, Gmail jobs, resume.",
+   "4 Job hunt: Naukri / LinkedIn / Indeed / Apna, PSC, Gmail jobs, resume.",
    "5 My learning: whatever Jerry can't do is saved with a number to learn from later.",
    "6 Automation: Telegram movie bot and similar."],
   ["If a command says \"<mode> is switched off\", turn that mode on in the Modes card."])
@@ -110,13 +110,13 @@ S("Answers and search", "Press search / click a result", "In Chrome or any searc
   ["\"Do a search\" or \"press the search button\" presses the keyboard search key or the Search/Go button.",
    "For picking a result, build a flowchart: Google search → Find & tap <term or site>."], [])
 
-S("Work and career", "Job hunt (Naukri + LinkedIn)", "Updates your resume, then applies to beginner cyber security / digital forensics jobs in the apps.",
-  ["\"Do job hunt\" runs both; \"apply on Naukri\" / \"apply on LinkedIn\" one only.", "\"Update my resume on Naukri\" updates without applying.",
+S("Work and career", "Job hunt (Naukri, LinkedIn, Indeed, Apna)", "Updates your resume, then applies to beginner cyber security / digital forensics jobs in the apps.",
+  ["\"Do job hunt\" runs all four; \"apply on Naukri\", \"apply on LinkedIn\", \"apply on Indeed\" or \"apply on Apna\" one only.", "\"Update my resume on Naukri\" updates without applying.",
    "\"Choose resume\" picks the file to upload (kept until you pick another)."],
   ["Keep the phone unlocked while it runs. A daily 9 am run can be switched on in the Job hunt card.",
    "Jerry applies only after the app confirms the resume update; if not, he asks you to choose a resume and does not apply otherwise.",
    "Jerry stops a job when a form asks something he can't answer; he never invents answers."],
-  ["Naukri and LinkedIn apps installed and signed in; accessibility on."])
+  ["Naukri, LinkedIn, Indeed and Apna apps installed (any you skip are reported as not installed) and signed in; accessibility on."])
 
 S("Work and career", "Resume editor and career help", "Edit your stored resume by voice and export a PDF.",
   ["See the Resume editor card: add/remove skills, set title and summary, read it back, export PDF.", "\"Update my resume title to …\"."],
@@ -153,8 +153,8 @@ S("Connected devices", "Claude and GitHub loop", "Type in the Claude app, push z
   ["\"Type in Claude <message>\"; \"push the zip to GitHub\"; \"update Jerry from Claude\"; \"build status\"; \"Claude limit\"."],
   ["Set the GitHub token in the Claude and GitHub card."])
 
-S("Daily helpers", "Alarms, reminders, bus", "Alarms, reminders and Mom's morning bus (Chalo).",
-  ["\"What is my next alarm\"; the Alarms card; the Reminders card; the Mom's morning bus card."], [])
+S("Daily helpers", "Alarms and reminders", "Alarms and reminders.",
+  ["\"What is my next alarm\"; the Alarms card; the Reminders card."], [])
 
 S("Daily helpers", "Voice lock, library, Gmail scan", "Respond only to your voice; dictionaries and books; Gmail address scan.",
   ["\"Learn my voice\", \"only listen to me\", \"listen to everyone\".", "\"Meaning of serendipity\", \"dog in hindi\", \"download hindi dictionary\"."], [])

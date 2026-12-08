@@ -15,6 +15,8 @@ object JobHunt {
 
     private val NAUKRI = listOf("naukriApp.appModules.login", "com.naukri.app")
     private const val LI = "com.linkedin.android"
+    private val INDEED = listOf("com.indeed.android.jobsearch")
+    private val APNA = listOf("com.apnatime", "com.apna.app")
     const val RESUME_NAME = "Sai_Jyothish_Resume.pdf"
 
     private fun nodes(): Pair<String, List<N>>? {
@@ -172,14 +174,60 @@ object JobHunt {
         return applied
     }
 
-    /** site: naukri | linkedin | both.  Returns (ok, spoken summary). */
+    /**
+     * Indeed and Apna: search inside the app, open each matching beginner job and press its apply button.
+     * Both ask their own questions in some jobs; Jerry presses Continue through plain steps and backs out of a question it cannot answer.
+     */
+    private fun portalApply(ctx: Context, pkg: String, name: String, kw: String, max: Int): Int {
+        if (name == "Indeed") openUrl(ctx, pkg, "https://in.indeed.com/jobs?q=" + Uri.encode(kw) + "&fromage=7&explvl=entry_level")
+        else {
+            launch(ctx, pkg); nap(4500)
+            if (clickRx("Search|Search jobs|Search for jobs|Find jobs", false, 4000)) {
+                nap(900); svc()?.typeText(kw, true); nap(500); svc()?.imeEnter()
+            }
+        }
+        nap(6500)
+        val seen = HashSet<String>(); var applied = 0; var scrolls = 0
+        while (applied < max && scrolls < 14) {
+            val ns = cur()
+            val card = ns.firstOrNull { n -> n.text.length in 12..220 && n.b[1] > 350 && n.b[3] - n.b[1] > 90 && !BAD.containsMatchIn(n.text) && seen.add(n.text) &&
+                Regex("analyst|forensic|security|soc|cyber|intern|trainee|associate", RegexOption.IGNORE_CASE).containsMatchIn(n.text) }
+            if (card == null) { svc()?.swipe("down"); nap(900); scrolls++; continue }
+            tap(card); nap(3200)
+            if (clickRx("Apply now|Easily apply|Easy apply|Apply|Quick apply|Apply for this job", false, 4000)) {
+                nap(2200)
+                var guard = 0
+                while (guard++ < 9) {
+                    val c = cur()
+                    if (find(c, "Application submitted|application has been submitted|Applied successfully|Successfully applied|Application sent|You have applied", false) != null) { applied++; break }
+                    if (find(c, "Please enter|Enter a valid|required|Make a selection|Answer|Select an option", false) != null) {   // a question Jerry cannot answer
+                        svc()?.back(); nap(800); clickRx("Discard|Leave|Exit", true, 1500); break
+                    }
+                    if (find(c, "Upload resume|Upload a resume|Upload CV|Choose resume|Choose a file", false) != null) {
+                        if (clickRx("Upload resume|Upload a resume|Upload CV|Choose resume|Choose a file", false)) { pickFromPicker(); nap(1500) }
+                    }
+                    when {
+                        clickRx("Submit your application|Submit application|Submit", false) -> nap(2500)
+                        clickRx("Continue|Next|Review", true) -> nap(1500)
+                        else -> nap(1200)
+                    }
+                }
+                clickRx("Done|Dismiss|Not now|Close", true, 1200)
+            }
+            svc()?.back(); nap(1200)
+            if (nodes()?.first != pkg) { launch(ctx, pkg); nap(2500) }
+        }
+        return applied
+    }
+
+    /** site: naukri | linkedin | indeed | apna | both (= all four).  Returns (ok, spoken summary). */
     fun run(ctx: Context, site: String, apply: Boolean, interactive: Boolean = true): Pair<Boolean, String> {
         if (svc() == null) return false to "Turn on Jerry's accessibility service first."
         ctxRef = ctx
         val per = Prefs.str(ctx, "jobhunt_max", "8").toIntOrNull()?.coerceIn(1, 25) ?: 8
         val kws = listOf("digital forensics", "cyber security fresher", "soc analyst fresher", "cyber forensic")
         val parts = ArrayList<String>()
-        if (site != "linkedin") {
+        if (site == "naukri" || site == "both") {
             val p = appPkg(ctx, NAUKRI, "naukri")
             if (p == null) parts.add("Naukri isn't installed") else {
                 var upd = stageResume(ctx) && naukriUpdate(ctx, p)
@@ -193,11 +241,19 @@ object JobHunt {
                 else if (apply) { var n = 0; for (k in kws) { if (n >= per) break; n += naukriApply(ctx, p, k, per - n) }; parts.add("applied to $n on Naukri") }
             }
         }
-        if (site != "naukri") {
+        if (site == "linkedin" || site == "both") {
             if (appPkg(ctx, listOf(LI), "linkedin") == null) parts.add("LinkedIn isn't installed") else {
                 linkedinUpdate(ctx); stageResume(ctx)
                 if (apply) { var n = 0; for (k in kws) { if (n >= per) break; n += linkedinApply(ctx, k, per - n) }; parts.add("applied to $n on LinkedIn") }
             }
+        }
+        for ((key, pkgs, nm) in listOf(Triple("indeed", INDEED, "Indeed"), Triple("apna", APNA, "Apna"))) {
+            if (site != key && site != "both") continue
+            val p = appPkg(ctx, pkgs, key)
+            if (p == null) { parts.add("$nm isn't installed"); continue }
+            stageResume(ctx)
+            if (apply) { var n = 0; for (k in kws) { if (n >= per) break; n += portalApply(ctx, p, nm, k, per - n) }; parts.add("applied to $n on $nm") }
+            else parts.add("$nm has nothing to update; the resume is chosen when applying")
         }
         val s = parts.joinToString("; ").replaceFirstChar { it.uppercase() } + "."
         Prefs.setStr(ctx, "jobhunt_last", s + " (" + java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.US).format(java.util.Date()) + ")")
@@ -213,7 +269,7 @@ class JobHuntWorker(ctx: Context, p: androidx.work.WorkerParameters) : androidx.
         val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         if (!pm.isInteractive) return Result.retry()
         val (_, say) = try { JobHunt.run(c, "both", true, false) } catch (_: Throwable) { false to "Job hunt failed." }
-        BusWatch.show(c, say)
+        Notice.show(c, say)
         return Result.success()
     }
 }

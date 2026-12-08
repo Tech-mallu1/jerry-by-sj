@@ -2,7 +2,7 @@
 1 google_ai   open questions answered only from Google AI Mode
 2 navigation  basic: voice + map navigation, Claude/GitHub, TV, alarms, voice lock, library, mark mode, Truecaller bot
 3 air_hand    hand control, also while YouTube or another player is running
-4 job_hunt    PSC, Gmail address scan, Naukri/LinkedIn job hunt, resume editor
+4 job_hunt    PSC, Gmail address scan, Naukri/LinkedIn/Indeed/Apna job hunt, resume editor
 5 learning    what Jerry could not answer or do is saved with a number; used for training later
 6 automation  movie download through the Telegram bot
 """
@@ -50,7 +50,7 @@ def mode_of(resp):
     if not a:
         return "navigation" if d.get("type") in ("execute", "screen") else None
     k = a.get("kind", "")
-    if k == "open_url" and a.get("site") in ("Naukri", "LinkedIn"): return "job_hunt"
+    if k == "open_url" and a.get("site") in ("Naukri", "LinkedIn", "Indeed", "Apna"): return "job_hunt"
     if k == "chat_show" and not a.get("question"): return "navigation"
     return KIND.get(k, "navigation")
 

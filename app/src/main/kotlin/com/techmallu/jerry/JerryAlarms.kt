@@ -158,7 +158,6 @@ class BootReceiver : BroadcastReceiver() {
             WeatherScheduler.apply(ctx)
             ReminderScheduler.apply(ctx)
             UpdateScheduler.apply(ctx)
-            BusWatch.apply(ctx)
             CallRelay.rescheduleAll(ctx)
             WakeWord.apply(ctx)
             if (a == Intent.ACTION_MY_PACKAGE_REPLACED) Speaker.speak(ctx, "Jerry is updated to version " + AutoUpdate.installedName(ctx) + ".", "en")

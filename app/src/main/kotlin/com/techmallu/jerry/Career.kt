@@ -216,7 +216,7 @@ class JobWatchWorker(ctx: android.content.Context, p: androidx.work.WorkerParame
         if (fresh.length() > 0) {
             val top = fresh.getJSONObject(0).getString("title")
             val text = "${fresh.length()} new: $top" + if (fresh.length() > 1) " (+${fresh.length() - 1} more)" else ""
-            BusWatch.show(c, text)                                   // reuses the high-priority notification
+            Notice.show(c, text)                                
             Prefs.setStr(c, "jobwatch_last", text)
         }
         return Result.success()

@@ -10,9 +10,12 @@ object Bubble {
         if (orb != null) return
         val app = ctx.applicationContext
         orb = OverlayOrb(app) { JerryService.bubbleTap(app) }.also { it.show() }
+        Captions.show(app)
     }
 
-    fun hide() { orb?.hide(); orb = null }
+    fun hide() { orb?.hide(); orb = null; Captions.hide() }
+
+    fun isShown() = orb != null
 
     fun dim(on: Boolean) { orb?.setDim(on) }
 }

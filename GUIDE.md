@@ -25,7 +25,7 @@ Every command goes through six filters. Switch any of them off in the Modes card
 - 1 Google AI mode: open questions go to Google AI Mode. Off = Jerry never uses Google for answers.
 - 2 Basic navigation: calls, apps, clicks, Claude/GitHub, TV, alarms, mark mode, Truecaller bot.
 - 3 Air hand mode: hand gestures through the front camera.
-- 4 Job hunt: Naukri / LinkedIn, PSC, Gmail jobs, resume.
+- 4 Job hunt: Naukri / LinkedIn / Indeed / Apna, PSC, Gmail jobs, resume.
 - 5 My learning: whatever Jerry can't do is saved with a number to learn from later.
 - 6 Automation: Telegram movie bot and similar.
 
@@ -205,10 +205,10 @@ In Chrome or any search box.
 ## Work and career
 
 
-### Job hunt (Naukri + LinkedIn)
+### Job hunt (Naukri, LinkedIn, Indeed, Apna)
 Updates your resume, then applies to beginner cyber security / digital forensics jobs in the apps.
 
-- "Do job hunt" runs both; "apply on Naukri" / "apply on LinkedIn" one only.
+- "Do job hunt" runs all four; "apply on Naukri", "apply on LinkedIn", "apply on Indeed" or "apply on Apna" one only.
 - "Update my resume on Naukri" updates without applying.
 - "Choose resume" picks the file to upload (kept until you pick another).
 
@@ -217,7 +217,7 @@ Updates your resume, then applies to beginner cyber security / digital forensics
 - Jerry applies only after the app confirms the resume update; if not, he asks you to choose a resume and does not apply otherwise.
 - Jerry stops a job when a form asks something he can't answer; he never invents answers.
 
-**Needs:** Naukri and LinkedIn apps installed and signed in; accessibility on.
+**Needs:** Naukri, LinkedIn, Indeed and Apna apps installed (any you skip are reported as not installed) and signed in; accessibility on.
 
 ### Resume editor and career help
 Edit your stored resume by voice and export a PDF.
@@ -301,10 +301,10 @@ Type in the Claude app, push zips to GitHub, watch builds, install updates.
 ## Daily helpers
 
 
-### Alarms, reminders, bus
-Alarms, reminders and Mom's morning bus (Chalo).
+### Alarms and reminders
+Alarms and reminders.
 
-- "What is my next alarm"; the Alarms card; the Reminders card; the Mom's morning bus card.
+- "What is my next alarm"; the Alarms card; the Reminders card.
 
 ### Voice lock, library, Gmail scan
 Respond only to your voice; dictionaries and books; Gmail address scan.

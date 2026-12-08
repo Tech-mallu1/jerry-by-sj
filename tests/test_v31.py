@@ -185,3 +185,12 @@ def test_early_open_needs_whole_app_name():
     brain.set_context("[]", '[{"label": "YouTube", "pkg": "a"}, {"label": "Chrome", "pkg": "c"}]')
     assert not brain.early_ok("open you") and not brain.early_ok("open") and not brain.early_ok("open chr")
     assert brain.early_ok("open youtube") and brain.early_ok("open chrome")
+
+
+def test_job_sites_indeed_apna():
+    import jobhunt
+    assert jobhunt.parse("apply on indeed")["site"] == "indeed"
+    assert jobhunt.parse("apply for jobs on apna")["site"] == "apna"
+    assert jobhunt.parse("do job hunt")["site"] == "both"
+    assert jobhunt.parse("update my resume on indeed") == {"kind": "job_hunt", "site": "indeed", "apply": False}
+    assert "Indeed" in jobhunt.say({"kind": "job_hunt", "site": "both", "apply": True})

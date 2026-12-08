@@ -212,8 +212,6 @@
         </receiver>
 
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
-        <receiver android:name=".BusReceiver" android:exported="false" />
-        <service android:name=".BusService" android:exported="false" android:foregroundServiceType="dataSync" />
         <receiver android:name=".ScheduledCallReceiver" android:exported="false" />
 
         <service
