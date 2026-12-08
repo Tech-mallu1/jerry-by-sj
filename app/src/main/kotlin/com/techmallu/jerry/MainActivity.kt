@@ -86,6 +86,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(chipRow, matchWrap())
 
         // conversation card
+        col.addView(button("Guide: every feature and how to use it", true) { startActivity(Intent(this, GuideActivity::class.java)) }, matchWrap())
         val cmo = card(col, "Modes (the six filters)")
         cmo.addView(text("Every command goes through these filters. Switch one off and Jerry says so instead of doing it. Anything Jerry can't answer or do is saved with a number in My learning, for training later.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())

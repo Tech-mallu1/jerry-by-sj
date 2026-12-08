@@ -497,3 +497,6 @@ Say "dork <words>" and Jerry builds the Google operators and opens the search. D
 
 ## v1.35.4 — flowchart: Google search + find-and-tap
 Two new flowchart blocks. **Google search** opens a Google search for your words in Chrome. **Find & tap text/site** looks on the screen for a word, a title or a web address (https://, www. and the path are ignored: `https://thulasi.psc.kerala.gov.in/thulasi/` matches the result line `thulasi.psc.kerala.gov.in`), scrolls down up to 8 times if it is not visible, and taps it; if the screen has no readable text it reads the screenshot instead. Chain them: Google "kerala psc thulasi" → Find & tap "thulasi.psc.kerala.gov.in" → Find & tap "Notifications". If a term can't be found the run stops and says which one.
+
+## v1.36.0 — the Jerry guide
+A **Guide** button at the top of the app (or say "open guide", "how to use Jerry", "guide for flowchart") opens every feature with what it does, how to use it, the best way and what it needs; tap a title to open it, type to search. Content lives in `tools/make_guide.py` (edit, then run `python3 tools/make_guide.py` → `app/src/main/assets/guide.json` and `GUIDE.md`).

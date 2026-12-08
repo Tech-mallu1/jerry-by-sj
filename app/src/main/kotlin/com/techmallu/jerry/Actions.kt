@@ -320,6 +320,7 @@ object Actions {
                     val (ok, say) = try { TvRemote.run(ctx, a.optString("key"), a.optInt("n", 1), a.optString("app")) } catch (e: Throwable) { false to "I couldn't use the TV remote." }
                     ui.post { note = say; noteLang = "en"; done(ok) }
                 }.start()
+                "guide_open" -> done(start(ctx, Intent(ctx, GuideActivity::class.java).putExtra("q", a.optString("q", ""))))
                 "press_search" -> done(pressSearch())
                 "flow_editor" -> done(start(ctx, Intent(ctx, FlowActivity::class.java)))
                 "resume_pick" -> done(start(ctx, Intent(ctx, ResumePickActivity::class.java)))

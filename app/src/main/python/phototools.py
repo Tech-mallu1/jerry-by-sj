@@ -63,6 +63,18 @@ def parse_press_search(raw):
     return None
 
 
+def parse_guide(raw):
+    t = " ".join(raw.lower().replace("?", " ").split())
+    if re.search(r"^(?:open|show|start)\s+(?:the\s+|my\s+)?(?:jerry\s+)?(?:user\s+)?(?:guide|manual|help)$|^(?:jerry\s+)?(?:guide|user guide|help guide)$|^how\s+(?:do\s+i|to)\s+use\s+jerry$", t):
+        return {"kind": "guide_open", "q": ""}
+    m = re.search(r"^(?:jerry\s+)?guide\s+(?:for|on|about)\s+(.+)$|^how\s+(?:do\s+i|to)\s+use\s+(.+?)\s+in\s+jerry$", t)
+    if m:
+        q = (m.group(1) or m.group(2) or "").strip()
+        if q and q != "jerry":
+            return {"kind": "guide_open", "q": q}
+    return None
+
+
 def parse_timeline(raw):
     t = " ".join(raw.lower().split())
     if re.search(r"\b(my\s+)?(life\s+)?timeline\b|\bhow\s+i\s+looked\b|\bme\s+(each|every)\s+year\b|\bphotos?\s+(of\s+me\s+)?(year\s+by\s+year|by\s+year)\b", t):

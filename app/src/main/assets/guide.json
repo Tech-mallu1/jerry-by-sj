@@ -1,0 +1,418 @@
+[
+ {
+  "group": "Start here",
+  "title": "Talking to Jerry",
+  "what": "Jerry listens in English and Malayalam and answers in the language you used.",
+  "how": [
+   "Say \"Hey Jerry\" or just \"Jerry\" (wake word, Settings → Hey Jerry), or use the power-button assistant shortcut.",
+   "Then say the command: \"Jerry open YouTube\" works in one go.",
+   "\"Stop listening\" / \"നിർത്തൂ\" stops him.",
+   "Type instead: the \"Type a command\" card at the bottom of the app."
+  ],
+  "tips": [
+   "Short, clear commands work best: verb first (open, click, call, play, search).",
+   "In Live eyes and ears, set Reply speed (fast / normal / patient). Fast answers sooner but may cut you off if you pause mid-sentence.",
+   "Turn on \"Act early on safe commands\" so scroll, back, home, volume and open-app start before you finish the sentence."
+  ],
+  "check": [
+   "Mic permission on, Jerry not battery-restricted (HyperOS: Battery → No restrictions, Autostart on)."
+  ]
+ },
+ {
+  "group": "Start here",
+  "title": "The six modes (filters)",
+  "what": "Every command goes through six filters. Switch any of them off in the Modes card.",
+  "how": [
+   "1 Google AI mode: open questions go to Google AI Mode. Off = Jerry never uses Google for answers.",
+   "2 Basic navigation: calls, apps, clicks, Claude/GitHub, TV, alarms, mark mode, Truecaller bot.",
+   "3 Air hand mode: hand gestures through the front camera.",
+   "4 Job hunt: Naukri / LinkedIn, PSC, Gmail jobs, resume.",
+   "5 My learning: whatever Jerry can't do is saved with a number to learn from later.",
+   "6 Automation: Telegram movie bot and similar."
+  ],
+  "tips": [
+   "If a command says \"<mode> is switched off\", turn that mode on in the Modes card."
+  ],
+  "check": []
+ },
+ {
+  "group": "Start here",
+  "title": "Calls, messages, email, apps",
+  "what": "The everyday phone commands.",
+  "how": [
+   "\"Call John\", \"ജോണിനെ വിളിക്കൂ\".",
+   "\"Send WhatsApp to Amma saying I'll be late\", \"Telegram Anu hi\".",
+   "\"Send email\" → Jerry asks who, subject and message. Say addresses like john dot doe at gmail dot com.",
+   "\"Open YouTube\", \"What's the weather?\", \"What's on the screen?\""
+  ],
+  "tips": [
+   "Opening an app no longer chats afterwards, so you can scroll and pick yourself.",
+   "Emails and messages are always confirmed before sending."
+  ],
+  "check": []
+ },
+ {
+  "group": "Screen control",
+  "title": "Click anything you can read",
+  "what": "Say the words on the screen and Jerry taps them.",
+  "how": [
+   "\"Click Telegram\", \"tap 256GB\", \"select Notifications\".",
+   "Corners and colours: \"click top right corner\", \"tap the blue button\".",
+   "\"Scroll down\", \"go back\", \"next video\", \"like\", \"subscribe\", \"share\"."
+  ],
+  "tips": [
+   "Say the most distinctive word of the item. If two things match, Jerry asks which one.",
+   "If Jerry can't find it by text he reads a screenshot (OCR); this is slower."
+  ],
+  "check": [
+   "Accessibility service on. Screenshot reading needs Android 11+."
+  ]
+ },
+ {
+  "group": "Screen control",
+  "title": "Live eyes and ears",
+  "what": "Jerry watches the screen (and hears device audio) live so actions are faster and he can check that a tap worked.",
+  "how": [
+   "Say \"start live screen\" and accept the screen-capture prompt once. \"Stop live screen\" ends it.",
+   "\"What is playing?\" listens to the audio on the phone and tells you.",
+   "The Live eyes and ears card shows the live view, reply speed and the early-act switch."
+  ],
+  "tips": [
+   "Live screen uses battery. Turn it on for taught workflows and job hunt, off otherwise.",
+   "Android shows a screen-sharing icon while it runs; that is normal."
+  ],
+  "check": [
+   "Screen capture permission (asked when you start it)."
+  ]
+ },
+ {
+  "group": "YouTube",
+  "title": "Numbered videos",
+  "what": "On YouTube (and similar apps) every video, Short and post gets a number badge so you can say the number.",
+  "how": [
+   "Open YouTube and wait a second: badges appear on each card and follow your scrolling.",
+   "\"Play video 3\", \"number 3\", \"watch number five\", \"play the second video\".",
+   "\"Play short 2\", \"open post 3\" count only that kind.",
+   "Switch: Live eyes and ears → \"Number the videos\"."
+  ],
+  "tips": [
+   "The numbers come from reading the screen picture. If one is wrong, say \"teach screen\" and correct it (see Teach by drawing).",
+   "Full-screen videos and ads get no number."
+  ],
+  "check": [
+   "Draw-over-other-apps permission for Jerry."
+  ]
+ },
+ {
+  "group": "YouTube",
+  "title": "Auto-skip ads",
+  "what": "Presses the Skip button of video ads for you.",
+  "how": [
+   "On by default: Live eyes and ears → \"Auto-skip video ads\".",
+   "\"Turn on skip ads\" / \"stop skipping ads\"."
+  ],
+  "tips": [
+   "It presses \"Skip ad\" always, and a plain \"Skip\" only when the screen says Sponsored/Ad, so \"Skip intro\" is left alone.",
+   "Ads without a skip button still play."
+  ],
+  "check": []
+ },
+ {
+  "group": "Teaching Jerry",
+  "title": "Teach by drawing",
+  "what": "Show Jerry what something looks like: draw it and give it a label.",
+  "how": [
+   "Open the app, say \"teach screen\" (or \"draw and label\").",
+   "Pick Box, Outline or Cutout (tap an object). Tap a cyan number to correct one of Jerry's guesses.",
+   "Choose a label (video, short, post, ad, person, button) or type your own, press Save, then Done."
+  ],
+  "tips": [
+   "Label 10–20 items per app to see numbering improve.",
+   "Apps that block screenshots can't be taught."
+  ],
+  "check": []
+ },
+ {
+  "group": "Teaching Jerry",
+  "title": "Let's learn and Mark mode",
+  "what": "Teach Jerry a button or a workflow by doing it once.",
+  "how": [
+   "\"Let's learn\": use the phone normally; after a tap say \"that's the shutter button\". \"Done learning\", then \"save this as take photo\". Replay: \"run workflow take photo\".",
+   "\"Mark mode\": tap the exact spot, say its name. Then \"click shutter\" taps it. \"Show my marks\", \"forget shutter\", \"cancel\".",
+   "\"When I say capture, click shutter\" makes a spoken shortcut."
+  ],
+  "tips": [
+   "Marks are per app. Use marks for buttons that apps don't report (cameras).",
+   "Keyboard taps and typed text are never recorded."
+  ],
+  "check": []
+ },
+ {
+  "group": "Teaching Jerry",
+  "title": "Learned section (your teachings)",
+  "what": "Everything you taught lives in the Learned card of the app.",
+  "how": [
+   "Each marked spot, button, workflow and phrase can be renamed or deleted.",
+   "Workflows and flowcharts also have Run and Edit.",
+   "\"Re-mark\" if an app moved a button."
+  ],
+  "tips": [
+   "Name things with one or two clear words."
+  ],
+  "check": []
+ },
+ {
+  "group": "Teaching Jerry",
+  "title": "Flowchart maker",
+  "what": "Join marked spots, taught workflows and app steps into one workflow.",
+  "how": [
+   "Say \"open flowchart\" (or Learned → Flowchart maker).",
+   "Add blocks: marked spot, workflow, open app, close app, Google search, find & tap text/site, type, press search, wait, back, home, scroll.",
+   "Tap a block to change it; ↑ ↓ reorder; ✕ removes. Name it and Save (or Save & run).",
+   "Run: \"run flowchart <name>\" or \"run workflow <name>\".",
+   "Example: Google \"kerala psc thulasi\" → Find & tap thulasi.psc.kerala.gov.in → Find & tap Notifications."
+  ],
+  "tips": [
+   "For a website, type the address (https:// and the path are ignored).",
+   "Add a Wait block after steps that load slowly.",
+   "Closing an app = Home + ending its background process; some apps restart themselves."
+  ],
+  "check": []
+ },
+ {
+  "group": "Teaching Jerry",
+  "title": "Skill cards",
+  "what": "Workflows as JSON files you can export, edit, share and import.",
+  "how": [
+   "\"Export skill <name>\" saves a card to Downloads.",
+   "\"Import skill\" opens a file picker.",
+   "\"List skill cards\", \"delete skill card <name>\"."
+  ],
+  "tips": [
+   "Edit the JSON by hand to add selectors or fix a step."
+  ],
+  "check": []
+ },
+ {
+  "group": "Teaching Jerry",
+  "title": "My learning (unknown commands)",
+  "what": "Anything Jerry can't answer or do is saved with a number so he can learn it.",
+  "how": [
+   "\"My learning\" / \"show learning\" reads the latest; \"learning item 5\"; \"how many learning\"; \"clear learning\".",
+   "\"Send unlearned commands to Claude\" types the unsent ones into the Claude app asking for solutions. \"…all again\" resends everything."
+  ],
+  "tips": [
+   "Open your Jerry Android assistant chat in Claude first.",
+   "The same list syncs to Jerry PC."
+  ],
+  "check": []
+ },
+ {
+  "group": "Answers and search",
+  "title": "Google AI Mode",
+  "what": "Questions Jerry has no command for are asked to Google AI Mode and read aloud.",
+  "how": [
+   "Just ask. Or \"ask Google AI mode …\" to force a fresh answer.",
+   "\"New chat\" starts over; \"close chat\" / \"that's all\" hides the panel."
+  ],
+  "tips": [
+   "Repeat questions are answered from saved notes (\"From my notes\").",
+   "Switch it off in the Modes card to stop Jerry using Google."
+  ],
+  "check": [
+   "Google app signed in with AI Mode available."
+  ]
+ },
+ {
+  "group": "Answers and search",
+  "title": "Dork (smart Google search)",
+  "what": "Say plain words; Jerry builds Google's search operators and opens the search.",
+  "how": [
+   "\"Dork cyber crime on 6th december 2026\" → \"cyber crime\" after:2026-12-06 before:2026-12-07.",
+   "File types: \"dork pdf digital forensics\", mp4, ppt, doc, xls …",
+   "Sites: \"dork site gov dot in pdf cyber crime\", \"government\", \"university\".",
+   "Dates: after / before / yesterday / today / last week / month / year."
+  ],
+  "tips": [
+   "Use it for study material, official reports and public information.",
+   "Files found this way can be unauthorised copies; check the source."
+  ],
+  "check": []
+ },
+ {
+  "group": "Answers and search",
+  "title": "Press search / click a result",
+  "what": "In Chrome or any search box.",
+  "how": [
+   "\"Do a search\" or \"press the search button\" presses the keyboard search key or the Search/Go button.",
+   "For picking a result, build a flowchart: Google search → Find & tap <term or site>."
+  ],
+  "tips": [],
+  "check": []
+ },
+ {
+  "group": "Work and career",
+  "title": "Job hunt (Naukri + LinkedIn)",
+  "what": "Updates your resume, then applies to beginner cyber security / digital forensics jobs in the apps.",
+  "how": [
+   "\"Do job hunt\" runs both; \"apply on Naukri\" / \"apply on LinkedIn\" one only.",
+   "\"Update my resume on Naukri\" updates without applying.",
+   "\"Choose resume\" picks the file to upload (kept until you pick another)."
+  ],
+  "tips": [
+   "Keep the phone unlocked while it runs. A daily 9 am run can be switched on in the Job hunt card.",
+   "Jerry applies only after the app confirms the resume update; if not, he asks you to choose a resume and does not apply otherwise.",
+   "Jerry stops a job when a form asks something he can't answer; he never invents answers."
+  ],
+  "check": [
+   "Naukri and LinkedIn apps installed and signed in; accessibility on."
+  ]
+ },
+ {
+  "group": "Work and career",
+  "title": "Resume editor and career help",
+  "what": "Edit your stored resume by voice and export a PDF.",
+  "how": [
+   "See the Resume editor card: add/remove skills, set title and summary, read it back, export PDF.",
+   "\"Update my resume title to …\"."
+  ],
+  "tips": [
+   "Update the resume here first, then run job hunt."
+  ],
+  "check": []
+ },
+ {
+  "group": "Work and career",
+  "title": "Vacancy alerts (PSC) and Gmail jobs",
+  "what": "Kerala PSC Thulasi notifications, eligibility and job mails.",
+  "how": [
+   "Set it up in the KPSC Thulasi and Job and vacancy alerts cards.",
+   "Use a flowchart to open the Thulasi site and tap a section."
+  ],
+  "tips": [],
+  "check": []
+ },
+ {
+  "group": "Life and fun",
+  "title": "Astrology",
+  "what": "Offline Vedic charts: rasi chart, dasha, doshas, panchang, marriage matching.",
+  "how": [
+   "Give birth details once, then ask for chart, today's panchang or matching (\"porutham with wife\").",
+   "Profiles are stored on the phone and sync to Jerry PC."
+  ],
+  "tips": [
+   "Birth time matters: a few minutes can change the ascendant."
+  ],
+  "check": []
+ },
+ {
+  "group": "Life and fun",
+  "title": "My life timeline",
+  "what": "Photos of you from your gallery, year by year.",
+  "how": [
+   "Say \"my timeline\" (or the button in Live eyes and ears), press Scan gallery, tap the photo that is you for each year, then Play.",
+   "Enter your birth year to see your age; \"Take selfie\" adds today."
+  ],
+  "tips": [
+   "Everything runs on the phone."
+  ],
+  "check": []
+ },
+ {
+  "group": "Life and fun",
+  "title": "Camera and gallery",
+  "what": "Camera modes by voice (using the spots you marked) and opening photos by number.",
+  "how": [
+   "Mark the shutter etc. once in mark mode; then \"take photo\", \"selfie\", \"portrait\".",
+   "\"Open photo 3\" in the gallery list."
+  ],
+  "tips": [],
+  "check": []
+ },
+ {
+  "group": "Life and fun",
+  "title": "Air hand mode",
+  "what": "Control the phone with hand gestures in front of the front camera.",
+  "how": [
+   "Say \"air hand mode\" (stop: \"stop air hand mode\").",
+   "Index + middle up = click; fold index = scroll up; fold ring = scroll down; back of hand = back; OK sign = home."
+  ],
+  "tips": [
+   "Good light helps. Swap the back gesture in Behaviour if it fires on your palm."
+  ],
+  "check": [
+   "Camera permission."
+  ]
+ },
+ {
+  "group": "Connected devices",
+  "title": "Jerry PC and sync",
+  "what": "The Windows 11 app with the same features and sync over Wi-Fi.",
+  "how": [
+   "Build it with the pc-build GitHub workflow, run it, and say \"sync with phone\" there to see the address and token.",
+   "On the phone say \"sync with pc\". Learning items and astrology profiles merge; logins never leave a device."
+  ],
+  "tips": [
+   "Phone and PC on the same Wi-Fi."
+  ],
+  "check": []
+ },
+ {
+  "group": "Connected devices",
+  "title": "TV, Telegram bots",
+  "what": "Play on a TV; look up numbers or movies through Telegram bots.",
+  "how": [
+   "\"Play … on TV\", TV remote commands; see the TV card.",
+   "Truecaller and movie bots: see the Telegram bots card (needs your Telegram login on the phone)."
+  ],
+  "tips": [],
+  "check": []
+ },
+ {
+  "group": "Connected devices",
+  "title": "Claude and GitHub loop",
+  "what": "Type in the Claude app, push zips to GitHub, watch builds, install updates.",
+  "how": [
+   "\"Type in Claude <message>\"; \"push the zip to GitHub\"; \"update Jerry from Claude\"; \"build status\"; \"Claude limit\"."
+  ],
+  "tips": [
+   "Set the GitHub token in the Claude and GitHub card."
+  ],
+  "check": []
+ },
+ {
+  "group": "Daily helpers",
+  "title": "Alarms, reminders, bus",
+  "what": "Alarms, reminders and Mom's morning bus (Chalo).",
+  "how": [
+   "\"What is my next alarm\"; the Alarms card; the Reminders card; the Mom's morning bus card."
+  ],
+  "tips": [],
+  "check": []
+ },
+ {
+  "group": "Daily helpers",
+  "title": "Voice lock, library, Gmail scan",
+  "what": "Respond only to your voice; dictionaries and books; Gmail address scan.",
+  "how": [
+   "\"Learn my voice\", \"only listen to me\", \"listen to everyone\".",
+   "\"Meaning of serendipity\", \"dog in hindi\", \"download hindi dictionary\"."
+  ],
+  "tips": [],
+  "check": []
+ },
+ {
+  "group": "Troubleshooting",
+  "title": "If something doesn't work",
+  "what": "Quick checks.",
+  "how": [
+   "Accessibility service on (Setup card). Draw-over-apps allowed. Mic, notification, photo and screen-capture permissions given.",
+   "HyperOS: Battery saver → No restrictions for Jerry, Autostart on, lock Jerry in recents.",
+   "A command says a mode is off: Modes card.",
+   "Wrong tap: use Teach by drawing or Mark mode for that screen.",
+   "Send me a screen recording or the build log when something fails."
+  ],
+  "tips": [],
+  "check": []
+ }
+]

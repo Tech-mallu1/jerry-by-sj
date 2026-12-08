@@ -140,3 +140,17 @@ def test_flowchart_google_and_click_text():
     assert st[1]["text"] == "thulasi.psc.kerala.gov.in"
     assert flowchart.clean_term("Kerala Public Service Commission") == "Kerala Public Service Commission"
     assert flowchart.clean_term("www.psc.kerala.gov.in/") == "psc.kerala.gov.in"
+
+
+def test_guide():
+    import json
+    assert phototools.parse_guide("open guide") == {"kind": "guide_open", "q": ""}
+    assert phototools.parse_guide("how to use jerry")["q"] == ""
+    assert phototools.parse_guide("guide for flowchart") == {"kind": "guide_open", "q": "flowchart"}
+    assert phototools.parse_guide("how do i use dork in jerry")["q"] == "dork"
+    assert phototools.parse_guide("how do i use burp suite") is None
+    assert phototools.parse_guide("how to cook rice") is None
+    brain.reset_all()
+    assert json.loads(brain.handle("open guide"))["action"]["kind"] == "guide_open"
+    g = json.load(open("app/src/main/assets/guide.json", encoding="utf-8"))
+    assert len(g) >= 25 and all(x["title"] and x["how"] for x in g)

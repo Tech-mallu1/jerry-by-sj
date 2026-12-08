@@ -1608,6 +1608,9 @@ def _route(raw, t, lang):
     _tc = phototools.parse_teach(raw)
     if _tc:
         return _simple_action(_tc, " ", lang, ok="", fail=_txt(lang, "I couldn't open the teaching screen.", "പഠിപ്പിക്കൽ സ്ക്രീൻ തുറക്കാൻ കഴിഞ്ഞില്ല."))
+    _gd = phototools.parse_guide(raw)
+    if _gd:
+        return _simple_action(_gd, " ", lang, ok="", fail=_txt(lang, "I couldn't open the guide.", "ഗൈഡ് തുറക്കാൻ കഴിഞ്ഞില്ല."))
     _dk = dork.parse(raw)
     if _dk:
         return _simple_action(_dk["action"], _dk["say"], "en", ok="", fail=_dk["action"]["fail_say"])
