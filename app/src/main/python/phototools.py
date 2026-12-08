@@ -56,6 +56,13 @@ def parse_adskip(raw):
     return None
 
 
+def parse_press_search(raw):
+    t = " ".join(raw.lower().split())
+    if re.search(r"^(?:please\s+)?(?:do|run|make|start|hit|press|click|tap|submit|perform)\s+(?:a\s+|the\s+)?search(?:\s+(?:button|now))?$|^search\s+(?:button|now)$|^press\s+enter\s+to\s+search$", t):
+        return {"kind": "press_search"}
+    return None
+
+
 def parse_timeline(raw):
     t = " ".join(raw.lower().split())
     if re.search(r"\b(my\s+)?(life\s+)?timeline\b|\bhow\s+i\s+looked\b|\bme\s+(each|every)\s+year\b|\bphotos?\s+(of\s+me\s+)?(year\s+by\s+year|by\s+year)\b", t):

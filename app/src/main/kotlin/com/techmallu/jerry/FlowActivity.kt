@@ -1,0 +1,159 @@
+package com.techmallu.jerry
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Flowchart maker (in Learning lessons): stack blocks — marked spots, taught workflows, open app, close app, type,
+ * search, wait, back, home, scroll — and save them as one workflow. Run it with "run flowchart <name>".
+ */
+class FlowActivity : Activity() {
+    private var blocks = JSONArray()
+    private lateinit var listBox: LinearLayout
+    private lateinit var nameBox: EditText
+    private lateinit var saved: LinearLayout
+    private var info = JSONObject()
+    private val d by lazy { resources.displayMetrics.density }
+    private fun dp(v: Int) = (v * d).toInt()
+
+    private fun label(b: JSONObject): String = when (b.optString("t")) {
+        "item" -> "Tap  " + b.optString("name")
+        "flow" -> "Run  " + b.optString("name")
+        "open" -> "Open  " + b.optString("label").ifEmpty { b.optString("pkg") }
+        "close" -> "Close  " + b.optString("label").ifEmpty { b.optString("pkg") }
+        "wait" -> "Wait  " + (b.optLong("ms", 1000) / 1000.0) + " s"
+        "type" -> "Type  “" + b.optString("text") + "”"
+        "scroll" -> "Scroll  " + b.optString("dir", "down")
+        "search" -> "Press search"
+        "back" -> "Press back"
+        "home" -> "Press home"
+        else -> b.optString("t")
+    }
+
+    private fun chip(t: String, on: () -> Unit) = TextView(this).apply {
+        text = t; setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER
+        setPadding(dp(12), dp(8), dp(12), dp(8)); setBackgroundColor(Color.parseColor("#33FFFFFF")); setOnClickListener { on() }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) }
+    }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.parseColor("#0B1220")); setPadding(dp(12), dp(24), dp(12), dp(8)) }
+        root.addView(TextView(this).apply { text = "Flowchart"; setTextColor(Color.WHITE); textSize = 22f })
+        root.addView(TextView(this).apply { text = "Stack blocks, name it, Save. Run it by saying “run flowchart <name>”."; setTextColor(Color.parseColor("#9CA3AF")); textSize = 13f })
+        saved = LinearLayout(this)
+        root.addView(HorizontalScrollView(this).apply { addView(saved) })
+        nameBox = EditText(this).apply { hint = "Flowchart name"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); inputType = InputType.TYPE_CLASS_TEXT; textSize = 15f }
+        root.addView(nameBox)
+        listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(ScrollView(this).apply { addView(listBox) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val add1 = LinearLayout(this); val add2 = LinearLayout(this)
+        add1.addView(chip("+ Marked spot") { pickName("items", "Tap which spot?", "item") })
+        add1.addView(chip("+ Workflow") { pickName("flows", "Run which workflow?", "flow") })
+        add1.addView(chip("+ Open app") { pickApp("open") })
+        add1.addView(chip("+ Close app") { pickApp("close") })
+        add2.addView(chip("+ Type") { askText("Text to type") { add(JSONObject().put("t", "type").put("text", it)) } })
+        add2.addView(chip("+ Search") { add(JSONObject().put("t", "search")) })
+        add2.addView(chip("+ Wait") { askText("Seconds to wait", true) { add(JSONObject().put("t", "wait").put("ms", ((it.toDoubleOrNull() ?: 1.0) * 1000).toLong())) } })
+        add2.addView(chip("+ Back") { add(JSONObject().put("t", "back")) })
+        add2.addView(chip("+ Home") { add(JSONObject().put("t", "home")) })
+        add2.addView(chip("+ Scroll") { add(JSONObject().put("t", "scroll").put("dir", "down")) })
+        root.addView(HorizontalScrollView(this).apply { addView(add1) })
+        root.addView(HorizontalScrollView(this).apply { addView(add2) })
+        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        bar.addView(chip("Save") { save() })
+        bar.addView(chip("Clear") { blocks = JSONArray(); redraw() })
+        bar.addView(chip("Close") { finish() })
+        root.addView(bar)
+        setContentView(root)
+        reload(); redraw()
+    }
+
+    private fun reload() {
+        Thread {
+            val j = try { JSONObject(Brain.chartLists()) } catch (_: Exception) { JSONObject() }
+            runOnUiThread {
+                info = j; saved.removeAllViews()
+                val ch = j.optJSONObject("charts") ?: JSONObject()
+                for (k in ch.keys()) saved.addView(chip(k) {
+                    nameBox.setText(k); blocks = ch.optJSONArray(k) ?: JSONArray(); redraw()
+                })
+                if (ch.length() == 0) saved.addView(TextView(this).apply { text = "No saved flowcharts yet"; setTextColor(Color.GRAY); textSize = 12f })
+            }
+        }.start()
+    }
+
+    private fun add(o: JSONObject) { blocks.put(o); redraw() }
+
+    private fun redraw() {
+        listBox.removeAllViews()
+        for (i in 0 until blocks.length()) {
+            val b = blocks.getJSONObject(i)
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            row.addView(TextView(this).apply { text = "${i + 1}"; setTextColor(Color.parseColor("#22D3EE")); textSize = 16f; setPadding(0, 0, dp(10), 0) })
+            row.addView(TextView(this).apply { text = label(b); setTextColor(Color.WHITE); textSize = 15f; setPadding(dp(10), dp(12), dp(10), dp(12)); setBackgroundColor(Color.parseColor("#22FFFFFF")) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(chip("↑") { move(i, -1) }); row.addView(chip("↓") { move(i, 1) }); row.addView(chip("✕") { remove(i) })
+            listBox.addView(row)
+            if (i < blocks.length() - 1) listBox.addView(TextView(this).apply { text = "↓"; setTextColor(Color.GRAY); gravity = Gravity.CENTER })
+        }
+        if (blocks.length() == 0) listBox.addView(TextView(this).apply { text = "Add blocks below."; setTextColor(Color.GRAY); setPadding(0, dp(20), 0, 0) })
+    }
+
+    private fun move(i: Int, by: Int) {
+        val j = i + by
+        if (j < 0 || j >= blocks.length()) return
+        val a = blocks.get(i); blocks.put(i, blocks.get(j)); blocks.put(j, a); redraw()
+    }
+
+    private fun remove(i: Int) {
+        val n = JSONArray(); for (k in 0 until blocks.length()) if (k != i) n.put(blocks.get(k)); blocks = n; redraw()
+    }
+
+    private fun pickName(key: String, title: String, type: String) {
+        val names = ArrayList<String>(); val arr = info.optJSONArray(key)
+        if (arr != null) for (i in 0 until arr.length()) names.add(arr.getString(i))
+        if (names.isEmpty()) { Toast.makeText(this, "Nothing taught yet. Say “let’s learn”, or mark a spot, first.", Toast.LENGTH_LONG).show(); return }
+        AlertDialog.Builder(this).setTitle(title).setItems(names.toTypedArray()) { _, w -> add(JSONObject().put("t", type).put("name", names[w])) }.show()
+    }
+
+    private fun pickApp(type: String) {
+        val pm = packageManager
+        val apps = try {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }.distinctBy { it.second }.sortedBy { it.first.lowercase() }
+        } catch (_: Exception) { emptyList() }
+        if (apps.isEmpty()) return
+        AlertDialog.Builder(this).setTitle(if (type == "open") "Open which app?" else "Close which app?")
+            .setItems(apps.map { it.first }.toTypedArray()) { _, w -> add(JSONObject().put("t", type).put("pkg", apps[w].second).put("label", apps[w].first)) }.show()
+    }
+
+    private fun askText(title: String, number: Boolean = false, got: (String) -> Unit) {
+        val e = EditText(this).apply { inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT }
+        AlertDialog.Builder(this).setTitle(title).setView(e).setPositiveButton("Add") { _, _ -> got(e.text.toString()) }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun save() {
+        val name = nameBox.text.toString().trim()
+        val arr = blocks.toString()
+        Thread {
+            val say = Brain.chartSave(name, arr)
+            runOnUiThread { Toast.makeText(this, say, Toast.LENGTH_LONG).show(); reload() }
+        }.start()
+    }
+}

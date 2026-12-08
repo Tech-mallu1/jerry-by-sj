@@ -478,3 +478,9 @@ The accessibility tree of the YouTube app didn't expose its video cards, so numb
 
 ## v1.34.1 — auto-skip ads
 While a video app (YouTube, Meow, Hotstar, JioCinema, SonyLIV, ZEE5, MX Player …) is on screen, Jerry checks once a second for a Skip button and presses it. "Skip ad(s)" is always pressed; a plain "Skip" is pressed only when the screen also says Sponsored / Ad, so "Skip intro" and sign-up "Skip" buttons are left alone. Switch in Live eyes and ears ("Auto-skip video ads", on by default); voice: "turn on skip ads" / "stop skipping ads". Full-screen videos and ads no longer get a number badge.
+
+## v1.35.0 — flowcharts, "do a search", faster wake, resume check
+- **Flowchart maker** (Learned card → "Flowchart maker", or say "open flowchart"): stack blocks — marked spot/button, taught workflow, **open app**, **close app**, type, press search, wait, back, home, scroll — reorder with ↑/↓, name it, Save. Saved as a normal taught workflow: say "run flowchart <name>" (or "run workflow <name>"). Close app = Home + end the background process (`KILL_BACKGROUND_PROCESSES`; force-stop too if root/Shizuku is present).
+- **"do a search" / "press the search button"**: presses the keyboard search key, else a Search/Go button.
+- **Saying "Jerry"** notes the wake so the media guard puts a paused video back within ~0.1 s (it was 0.4 s).
+- **Job hunt resume check**: the Naukri resume update must be *confirmed by the app* before any applying. If not, Jerry opens a file picker (you choose a PDF/Word file; kept until you choose another — "choose resume" or the button in Job hunt), retries, and if it still isn't updated it does not apply. The daily 9 am run can't ask, so it skips applying and says to run "choose resume". LinkedIn Easy Apply uploads the staged resume when a form asks.

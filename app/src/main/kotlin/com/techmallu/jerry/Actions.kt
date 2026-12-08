@@ -320,6 +320,9 @@ object Actions {
                     val (ok, say) = try { TvRemote.run(ctx, a.optString("key"), a.optInt("n", 1), a.optString("app")) } catch (e: Throwable) { false to "I couldn't use the TV remote." }
                     ui.post { note = say; noteLang = "en"; done(ok) }
                 }.start()
+                "press_search" -> done(pressSearch())
+                "flow_editor" -> done(start(ctx, Intent(ctx, FlowActivity::class.java)))
+                "resume_pick" -> done(start(ctx, Intent(ctx, ResumePickActivity::class.java)))
                 "teach_draw" -> {
                     val svc = JerryAccessibilityService.instance
                     if (svc == null) { note = "Turn on Jerry's accessibility service first."; noteLang = "en"; done(false) }
@@ -582,6 +585,29 @@ object Actions {
         val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         val action = if (granted) Intent.ACTION_CALL else Intent.ACTION_DIAL
         done(start(ctx, Intent(action, Uri.fromParts("tel", a.getString("phone"), null))))
+    }
+
+    /** Presses the search / go button: the keyboard's search key first, then a button called Search / Go / the magnifier. */
+    fun pressSearch(): Boolean {
+        val svc = JerryAccessibilityService.instance ?: return false
+        return svc.imeEnter() || svc.clickByLabel("Search") || svc.clickByLabel("Go") || svc.clickByLabel("Search or type web address")
+    }
+
+    /**
+     * Closes an app without root: go Home, then end its background process. Works for most apps; with root / Shizuku
+     * it is force-stopped. Apps that restart themselves may come back.
+     */
+    fun closeApp(ctx: Context, pkg: String): Boolean {
+        if (pkg.isBlank() || pkg == ctx.packageName) return false
+        try { JerryAccessibilityService.instance?.home() } catch (_: Exception) {}
+        var ok = false
+        try {
+            val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            Handler(Looper.getMainLooper()).postDelayed({ try { am.killBackgroundProcesses(pkg) } catch (_: Exception) {} }, 700)
+            ok = true
+        } catch (_: Exception) {}
+        try { Thread { Priv.su("am force-stop $pkg") }.start() } catch (_: Throwable) {}
+        return ok
     }
 
     fun openApp(ctx: Context, pkg: String): Boolean {

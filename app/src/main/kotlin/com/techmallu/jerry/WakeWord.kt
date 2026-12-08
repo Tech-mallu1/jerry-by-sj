@@ -154,6 +154,7 @@ class WakeWordService : Service() {
                            else JSONObject(rec.partialResult).optString("partial")
                 if (JERRY.containsMatchIn(text)) {
                     rec.reset()
+                    MediaGuard.note()                                     // "Jerry" heard: whatever pauses now (the mic taking focus) is put right back at once
                     val cmd = captureCommand(model, ar, buf)             // "Jerry open YouTube": take the rest of the sentence now
                     quietUntil = SystemClock.uptimeMillis() + 4_000
                     wake(cmd)

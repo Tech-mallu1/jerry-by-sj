@@ -11,6 +11,8 @@ SKILLS = ["Digital Evidence Analysis", "Chain of Custody", "FTK Imager", "Celleb
 
 def parse(raw):
     t = " ".join(raw.lower().replace("?", " ").replace("!", " ").split())
+    if re.search(r"\b(?:choose|select|pick|change|upload)\s+(?:a\s+|my\s+|the\s+|new\s+)?resume\b", t) and not re.search(r"\b(?:skill|title|summary)\b", t):
+        return {"kind": "resume_pick"}
     ap = re.search(r"\bapply\b.*\b(?:jobs?|internships?|naukr\w*|linkedin)\b|\b(?:job ?hunt|auto apply|start applying)\b", t)
     up = re.search(r"\b(?:update|refresh)\s+(?:my\s+)?(?:resume|profile)(?:\s+(?:on|in)\s+(?:naukr\w*|linkedin|both))?\s*$", t) or \
         re.search(r"\b(?:update|refresh)\s+(?:my\s+)?(?:resume|profile)\s+(?:on|in)\s+(?:naukr\w*|linkedin)", t)
@@ -22,6 +24,8 @@ def parse(raw):
 
 
 def say(a):
+    if a.get("kind") == "resume_pick":
+        return "Choose the resume file you want Jerry to upload."
     s = {"naukri": "Naukri", "linkedin": "LinkedIn", "both": "Naukri and LinkedIn"}[a["site"]]
     if a["apply"]:
         return "Starting. I'll update your resume on %s, then apply to beginner cyber and forensic roles. Keep the phone unlocked." % s

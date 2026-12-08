@@ -62,7 +62,9 @@ object JobHunt {
     /** Put the resume where the file picker can find it: Download/Sai_Jyothish_Resume.pdf. */
     fun stageResume(ctx: Context): Boolean = try {
         val tmp = File(ctx.cacheDir, RESUME_NAME)
-        ctx.assets.open("resume.pdf").use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+        val mine = ResumeChoice.chosen(ctx)
+        if (mine != null) mine.copyTo(tmp, true)
+        else ctx.assets.open("resume.pdf").use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
         val r = Priv.su("cp '${tmp.absolutePath}' '/sdcard/Download/$RESUME_NAME' && chmod 666 '/sdcard/Download/$RESUME_NAME'")
         if (r != null && r.first == 0) true else {
             val dl = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
@@ -97,7 +99,10 @@ object JobHunt {
         nap(2500)
         clickRx("Save|Upload|Update|Done|Ok|Got it", true, 3000)
         nap(3000)
-        return true
+        // confirmed only when the app says so; otherwise the caller asks you to choose a resume
+        var seen = false
+        repeat(4) { if (!seen) { seen = find(cur(), "uploaded|updated successfully|successfully updated|Updated today|Last updated|Resume updated", false) != null; if (!seen) nap(900) } }
+        return seen
     }
 
     private fun linkedinUpdate(ctx: Context): Boolean = true     // LinkedIn keeps the resume in Easy Apply; it is chosen at apply time (below).
@@ -149,6 +154,9 @@ object JobHunt {
                     if (find(c, "Please enter|Enter a valid|required|Make a selection", false) != null) {          // a question Jerry cannot answer
                         svc()?.back(); nap(800); clickRx("Discard", true, 2000); break
                     }
+                    if (find(c, "Upload resume|Upload a resume|Choose resume", false) != null && find(c, "Sai_Jyothish_Resume", false) == null) {
+                        if (clickRx("Upload resume|Upload a resume|Choose resume", false)) { pickFromPicker(); nap(1500) }
+                    }
                     when {
                         clickRx("Submit application", false) -> nap(2500)
                         clickRx("Review", true) -> nap(1500)
@@ -165,7 +173,7 @@ object JobHunt {
     }
 
     /** site: naukri | linkedin | both.  Returns (ok, spoken summary). */
-    fun run(ctx: Context, site: String, apply: Boolean): Pair<Boolean, String> {
+    fun run(ctx: Context, site: String, apply: Boolean, interactive: Boolean = true): Pair<Boolean, String> {
         if (svc() == null) return false to "Turn on Jerry's accessibility service first."
         ctxRef = ctx
         val per = Prefs.str(ctx, "jobhunt_max", "8").toIntOrNull()?.coerceIn(1, 25) ?: 8
@@ -174,14 +182,20 @@ object JobHunt {
         if (site != "linkedin") {
             val p = appPkg(ctx, NAUKRI, "naukri")
             if (p == null) parts.add("Naukri isn't installed") else {
-                val upd = stageResume(ctx) && naukriUpdate(ctx, p)
-                parts.add(if (upd) "Naukri resume updated" else "couldn't update the Naukri resume")
-                if (apply) { var n = 0; for (k in kws) { if (n >= per) break; n += naukriApply(ctx, p, k, per - n) }; parts.add("applied to $n on Naukri") }
+                var upd = stageResume(ctx) && naukriUpdate(ctx, p)
+                if (!upd && interactive) {                       // not confirmed: ask which resume to upload, then try once more
+                    parts.add("the resume update wasn't confirmed, so I asked you to choose one")
+                    if (ResumeChoice.ask(ctx)) upd = stageResume(ctx) && naukriUpdate(ctx, p)
+                }
+                if (upd) parts.add("Naukri resume updated")
+                else parts.add("Naukri resume NOT updated" + (if (interactive) "" else " (say 'choose resume' to pick one)"))
+                if (apply && !upd) parts.add("I did not apply on Naukri until the resume is updated")
+                else if (apply) { var n = 0; for (k in kws) { if (n >= per) break; n += naukriApply(ctx, p, k, per - n) }; parts.add("applied to $n on Naukri") }
             }
         }
         if (site != "naukri") {
             if (appPkg(ctx, listOf(LI), "linkedin") == null) parts.add("LinkedIn isn't installed") else {
-                linkedinUpdate(ctx)
+                linkedinUpdate(ctx); stageResume(ctx)
                 if (apply) { var n = 0; for (k in kws) { if (n >= per) break; n += linkedinApply(ctx, k, per - n) }; parts.add("applied to $n on LinkedIn") }
             }
         }
@@ -198,7 +212,7 @@ class JobHuntWorker(ctx: Context, p: androidx.work.WorkerParameters) : androidx.
         if (!Prefs.flag(c, "jobhunt_daily", false)) return Result.success()
         val pm = c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         if (!pm.isInteractive) return Result.retry()
-        val (_, say) = try { JobHunt.run(c, "both", true) } catch (_: Throwable) { false to "Job hunt failed." }
+        val (_, say) = try { JobHunt.run(c, "both", true, false) } catch (_: Throwable) { false to "Job hunt failed." }
         BusWatch.show(c, say)
         return Result.success()
     }

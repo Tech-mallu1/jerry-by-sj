@@ -473,6 +473,7 @@ class MainActivity : AppCompatActivity() {
 
         // learned skills + card file
         val cl = card(col, "Learned")
+        cl.addView(button("Flowchart maker (join spots and steps into a workflow)", false) { startActivity(Intent(this, FlowActivity::class.java)) }, matchWrap())
         learnedBox = cl
         showLearned()
 
@@ -563,6 +564,7 @@ class MainActivity : AppCompatActivity() {
         cpc.addView(button("Sync now") { JerryService.runText(this, "sync with pc") }, matchWrap().apply { topMargin = dp(6) })
 
         val cjh = card(col, "Job hunt (Naukri + LinkedIn apps)")
+        cjh.addView(button("Choose the resume to upload", false) { startActivity(Intent(this, ResumePickActivity::class.java)) }, matchWrap())
         cjh.addView(text("Say \"apply for jobs\". Jerry refreshes your resume on Naukri, then applies to beginner cyber security and digital forensic roles in the Naukri and LinkedIn apps. Keep the phone unlocked.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
         cjh.addView(text(Prefs.str(this, "jobhunt_last", "No run yet."), 12f, color = C_SECONDARY), matchWrap())

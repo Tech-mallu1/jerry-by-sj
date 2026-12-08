@@ -101,9 +101,19 @@ object Teach {
         step = Runnable {
             if (i >= steps.length()) { end(true, "Done."); return@Runnable }
             val st = steps.getJSONObject(i)
-            if (st.optString("k") == "scroll") {
-                svc.swipe(st.optString("dir", "down")); i++; tries = 0
-                main.postDelayed(step, 1000); return@Runnable
+            when (st.optString("k")) {
+                "scroll" -> { svc.swipe(st.optString("dir", "down")); i++; tries = 0; main.postDelayed(step, 1000); return@Runnable }
+                // flowchart blocks
+                "open" -> { Actions.openApp(ctx, st.optString("pkg")); i++; tries = 0; main.postDelayed(step, 2200); return@Runnable }
+                "close" -> { Actions.closeApp(ctx, st.optString("pkg")); i++; tries = 0; main.postDelayed(step, 900); return@Runnable }
+                "wait" -> { i++; tries = 0; main.postDelayed(step, st.optLong("ms", 1000)); return@Runnable }
+                "type" -> {
+                    if (!svc.typeText(st.optString("text"), true) && ++tries <= 6) { main.postDelayed(step, 600); return@Runnable }
+                    i++; tries = 0; main.postDelayed(step, 600); return@Runnable
+                }
+                "search" -> { Actions.pressSearch(); i++; tries = 0; main.postDelayed(step, 1200); return@Runnable }
+                "back" -> { svc.back(); i++; tries = 0; main.postDelayed(step, 800); return@Runnable }
+                "home" -> { svc.home(); i++; tries = 0; main.postDelayed(step, 800); return@Runnable }
             }
             val sample = st.optJSONObject("s")
             val snap = try { svc.snapshot() } catch (_: Throwable) { null }

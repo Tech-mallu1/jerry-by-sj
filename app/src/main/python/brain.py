@@ -35,6 +35,7 @@ import library
 import voicelock
 import screenhash
 import skillcard
+import flowchart
 import reminder
 import phototools
 import tvremote
@@ -1606,6 +1607,9 @@ def _route(raw, t, lang):
     _tc = phototools.parse_teach(raw)
     if _tc:
         return _simple_action(_tc, " ", lang, ok="", fail=_txt(lang, "I couldn't open the teaching screen.", "പഠിപ്പിക്കൽ സ്ക്രീൻ തുറക്കാൻ കഴിഞ്ഞില്ല."))
+    _ps = phototools.parse_press_search(raw)
+    if _ps:
+        return _simple_action(_ps, " ", lang, ok="", fail=_txt(lang, "I couldn't find a search button.", "സെർച്ച് ബട്ടൺ കണ്ടില്ല."))
     _ad = phototools.parse_adskip(raw)
     if _ad:
         return _simple_action(_ad, _txt(lang, "Ad skipping is on." if _ad["value"] else "Ad skipping is off.",
@@ -1672,6 +1676,12 @@ def _route(raw, t, lang):
         return _out("screen", "", lang, op="click", target=al)
 
     # --- teach mode: "let's learn", "that's the shutter button", "run workflow X"
+    fc = flowchart.parse(raw)
+    if fc:
+        if fc.get("action"):
+            a = fc["action"]
+            return _simple_action(a, fc["say"], "en", fail=a.get("fail_say", "I couldn't do that."))
+        return _out("say", fc["say"], "en")
     tc = teach.parse(raw, t)
     if tc:
         if "action" in tc:
@@ -2933,6 +2943,18 @@ def screen_blocker(snap_json, pkg, expected_pkg="", labels_json="[]"):
     except Exception:
         labels = []
     return screenhash.blocker(snap_json, pkg, expected_pkg, labels)
+
+
+def chart_lists():
+    return flowchart.lists()
+
+
+def chart_save(name, blocks_json):
+    return flowchart.save(name, blocks_json)
+
+
+def chart_delete(name):
+    return "Deleted." if flowchart.delete(name) else "There is no such flowchart."
 
 
 def skill_export(name):

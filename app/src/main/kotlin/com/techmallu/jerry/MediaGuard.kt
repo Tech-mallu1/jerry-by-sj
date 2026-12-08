@@ -51,7 +51,7 @@ object MediaGuard {
         override fun run() {
             if (!running) return
             try { check() } catch (_: Exception) {}
-            main.postDelayed(this, 400)
+            main.postDelayed(this, 120)
         }
     }
 

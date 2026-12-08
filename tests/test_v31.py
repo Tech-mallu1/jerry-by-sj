@@ -46,3 +46,25 @@ def test_adskip_commands():
     brain.reset_all()
     r = json.loads(brain.handle("auto skip ads"))
     assert r["action"]["key"] == "skip_ads"
+
+
+def test_flowchart_and_search_and_resume():
+    import json, flowchart, teach, jobhunt
+    brain.reset_all()
+    assert phototools.parse_press_search("do a search") == {"kind": "press_search"}
+    assert phototools.parse_press_search("press the search button")
+    assert phototools.parse_press_search("search for cats") is None
+    assert jobhunt.parse("choose resume") == {"kind": "resume_pick"}
+    assert jobhunt.parse("update my resume title to analyst") is None or jobhunt.parse("update my resume title to analyst").get("kind") != "resume_pick"
+    teach._D["items"]["search box"] = [{"pkg": "com.android.chrome", "r": "", "t": "", "d": "", "cl": "", "b": [1, 2, 3, 4], "sw": 1080, "sh": 2400, "x": 500, "y": 200, "mark": True}]
+    blocks = [{"t": "open", "pkg": "com.android.chrome", "label": "Chrome"}, {"t": "item", "name": "search box"},
+              {"t": "type", "text": "cats"}, {"t": "search"}, {"t": "wait", "ms": 1500}, {"t": "close", "pkg": "com.android.chrome", "label": "Chrome"}]
+    say = flowchart.save("cat search", json.dumps(blocks))
+    assert "Saved" in say, say
+    st = teach._D["flows"]["cat search"]["steps"]
+    assert [x["k"] for x in st] == ["open", "click", "type", "search", "wait", "close"]
+    assert "unknown thing" in flowchart.save("bad", json.dumps([{"t": "item", "name": "unknown thing"}])) or "don't know" in flowchart.save("bad", json.dumps([{"t": "item", "name": "unknown thing"}]))
+    r = json.loads(brain.handle("run flowchart cat search"))
+    assert r["action"]["kind"] == "teach"
+    r = json.loads(brain.handle("open flowchart"))
+    assert r["action"]["kind"] == "flow_editor"
