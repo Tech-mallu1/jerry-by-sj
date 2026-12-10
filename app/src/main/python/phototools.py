@@ -158,3 +158,11 @@ def parse_backup(raw):
     if re.search(r"^(?:jerry\s+)?(?:back ?up|save a copy of|export)\s+(?:all\s+)?(?:my\s+|the\s+)?(?:jerry\s+)?(?:cards?|learning|learned|skills?)(?:\s+now)?$|^(?:jerry\s+)?(?:back ?up)\s+now$", t):
         return {"kind": "cards_backup", "ok_say": "Cards saved in Documents, Jerry cards.", "fail_say": "I couldn't save the cards."}
     return None
+
+
+def parse_wake_term(raw):
+    t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
+    m = re.match(r"^(?:jerry\s+)?(add|remove|delete)\s+(?:a\s+|the\s+)?wake\s*(?:word|term|name)s?\s+(.+)$", t)
+    if not m:
+        return None
+    return {"kind": "wake_term", "op": "remove" if m.group(1) != "add" else "add", "term": m.group(2).strip()}

@@ -7,7 +7,7 @@
 ### Talking to Jerry
 Jerry listens in English and Malayalam and answers in the language you used.
 
-- Say "Hey Jerry" or just "Jerry" (wake word, Settings → Hey Jerry), or use the power-button assistant shortcut.
+- Say "Hey Jerry" or just "Jerry" (wake word; add your own extra wake words with the + button in the Wake word card, or say "add wake word buddy"), or use the power-button assistant shortcut.
 - Then say the command: "Jerry open YouTube" works in one go.
 - "Stop listening" / "നിർത്തൂ" stops him.
 - Type instead: the "Type a command" card at the bottom of the app.
@@ -204,6 +204,19 @@ In Chrome or any search box.
 
 ## Work and career
 
+
+### Analyze mode maker
+Teach Jerry to look a product up in a shopping app and tell you what it found.
+
+- Open the flowchart maker. Build a chart for the app, for example: Open app Flipkart, Tap the search box, Type {keyword}, Search, Open best match, Pictures 3, Read screen 4 times. Name it flipkart.
+- Then say "analyze iphone 17 pro in flipkart". Jerry fills {keyword}, runs the chart and says price, rating, colours, storage and key specifications.
+- Make one chart per app. The app name in the sentence picks the chart whose name or Open-app block matches.
+
+**Best way:**
+- Keep the phone unlocked while it runs. Apps change their screens, so a chart may need an extra Wait or one more scroll.
+- Jerry reads the text on screen only; he cannot judge a picture. If an app hides its text, the summary will say so.
+
+**Needs:** Accessibility on. Learn the search box with mark mode first.
 
 ### Job hunt (Naukri, LinkedIn, Indeed, Apna)
 Updates your resume, then applies to beginner cyber security / digital forensics jobs in the apps.

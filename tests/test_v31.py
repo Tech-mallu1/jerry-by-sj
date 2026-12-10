@@ -194,3 +194,45 @@ def test_job_sites_indeed_apna():
     assert jobhunt.parse("do job hunt")["site"] == "both"
     assert jobhunt.parse("update my resume on indeed") == {"kind": "job_hunt", "site": "indeed", "apply": False}
     assert "Indeed" in jobhunt.say({"kind": "job_hunt", "site": "both", "apply": True})
+
+
+def _analyze_setup():
+    import json, teach, flowchart
+    brain.reset_all(); brain.configure('{}')
+    blocks = [{"t": "open", "pkg": "com.flipkart.android", "label": "Flipkart"}, {"t": "type", "text": "{keyword}"}, {"t": "search"},
+              {"t": "pick"}, {"t": "gallery", "n": 2}, {"t": "read", "scrolls": 3}]
+    return flowchart.save("flipkart", json.dumps(blocks)), blocks
+
+
+def test_analyze_chart_and_command():
+    import json, flowchart
+    msg, _ = _analyze_setup()
+    assert "Saved" in msg
+    r = json.loads(brain.handle("analyze iphone 17 pro in flipkart"))
+    a = r["action"]
+    assert a["kind"] == "teach" and a["flow"]["vars"] == {"keyword": "iphone 17 pro"}
+    ks = [s["k"] for s in a["flow"]["steps"]]
+    assert ks == ["open", "type", "search", "pick", "gallery", "read", "report"], ks
+    r = json.loads(brain.handle("analyze iphone in amazon"))
+    assert "don't have an analyze flowchart" in r["say"]
+    assert flowchart.parse_analyze("review my emails in gmail") is None
+
+
+def test_report_summary():
+    import json, flowchart
+    lines = ["RESULT:Apple iPhone 17 Pro (Silver, 256 GB)", "RESULT:Apple iPhone 17 Pro (Blue, 512 GB)",
+             "Apple iPhone 17 Pro (Silver, 256 GB)", "₹1,34,900", "₹1,49,900", "4.6", "12,345 Ratings & 1,200 Reviews",
+             "Colour", "Silver", "Blue", "Storage", "256 GB", "512 GB", "Processor", "A19 Pro", "Battery capacity: 4000 mAh"]
+    t = flowchart.report(json.dumps(lines), "iphone 17 pro")
+    for want in ["Apple iPhone 17 Pro", "₹1,34,900", "Rating 4.6", "12,345", "silver", "256 GB", "512 GB", "Processor A19 Pro", "other matching result"]:
+        assert want in t, (want, t)
+    assert "couldn't read" in flowchart.report("[]", "x")
+
+
+def test_wake_term_parse():
+    import json
+    assert phototools.parse_wake_term("add wake word hey buddy") == {"kind": "wake_term", "op": "add", "term": "hey buddy"}
+    assert phototools.parse_wake_term("jerry remove wake word buddy")["op"] == "remove"
+    assert phototools.parse_wake_term("add a wake word") is None
+    brain.reset_all(); brain.configure('{}')
+    assert json.loads(brain.handle("add wake word computer"))["action"]["kind"] == "wake_term"

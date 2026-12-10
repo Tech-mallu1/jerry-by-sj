@@ -744,6 +744,13 @@ class JerryAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** A sideways swipe along a row at [yFrac] of the screen height (for picture carousels). */
+    fun swipeRow(yFrac: Float, toLeft: Boolean): Boolean {
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.toFloat(); val h = dm.heightPixels.toFloat()
+        return if (toLeft) stroke(w * 0.8f, h * yFrac, w * 0.2f, h * yFrac, 300) else stroke(w * 0.2f, h * yFrac, w * 0.8f, h * yFrac, 300)
+    }
+
     private fun swipeBy(dir: String, frac: Float, ms: Long): Boolean {
         val dm = resources.displayMetrics
         val w = dm.widthPixels.toFloat()

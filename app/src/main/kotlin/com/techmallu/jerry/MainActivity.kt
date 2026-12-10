@@ -273,6 +273,28 @@ class MainActivity : AppCompatActivity() {
             }
         }
         switch(cw, "Only while charging", Prefs.WAKE_CHARGING, false)
+        cw.addView(text("Extra wake words: press + to add a name that wakes Jerry as well as \"Jerry\" (letters a to z, up to 3 words). Pick sounds that are not common words, or Jerry will wake by accident. Say \"add wake word buddy\" or \"remove wake word buddy\" too.",
+            12f, color = C_SECONDARY).apply { setPadding(0, dp(8), 0, dp(4)) }, matchWrap())
+        val termList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun showTerms() {
+            termList.removeAllViews()
+            for (t in WakeWord.terms(this)) {
+                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+                row.addView(text(t, 14f, color = C_PRIMARY), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(button("Remove", false) { WakeWord.removeTerm(this, t); showTerms() })
+                termList.addView(row, matchWrap())
+            }
+        }
+        cw.addView(termList, matchWrap())
+        val newTerm = field("a new wake word, for example hey buddy", "")
+        val addRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        addRow.addView(newTerm, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addRow.addView(button("+") {
+            val err = WakeWord.addTerm(this, newTerm.text.toString())
+            if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show() else { newTerm.setText(""); showTerms() }
+        })
+        cw.addView(addRow, matchWrap())
+        showTerms()
         wakeStatus.text = if (WakeWord.enabled(this) && WakeWord.ready(this)) "On" else "Off"
         cw.addView(wakeStatus, matchWrap())
 

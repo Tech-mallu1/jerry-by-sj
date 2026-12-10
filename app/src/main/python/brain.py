@@ -1621,6 +1621,9 @@ def _route(raw, t, lang):
     _tc = phototools.parse_teach(raw)
     if _tc:
         return _simple_action(_tc, " ", lang, ok="", fail=_txt(lang, "I couldn't open the teaching screen.", "പഠിപ്പിക്കൽ സ്ക്രീൻ തുറക്കാൻ കഴിഞ്ഞില്ല."))
+    _wt = phototools.parse_wake_term(raw)
+    if _wt:
+        return _simple_action(_wt, " ", lang, ok="", fail=_txt(lang, "I couldn't change the wake words.", "വേക്ക് വേഡ് മാറ്റാൻ കഴിഞ്ഞില്ല."))
     _cb = phototools.parse_backup(raw)
     if _cb:
         return _simple_action(_cb, _txt(lang, "Saving your cards.", "കാർഡുകൾ സേവ് ചെയ്യുന്നു."), lang, ok=_cb["ok_say"], fail=_cb["fail_say"])
@@ -1702,7 +1705,9 @@ def _route(raw, t, lang):
         return _out("screen", "", lang, op="click", target=al)
 
     # --- teach mode: "let's learn", "that's the shutter button", "run workflow X"
-    fc = flowchart.parse(raw)
+    fc = flowchart.parse_analyze(raw)
+    if fc is None:
+        fc = flowchart.parse(raw)
     if fc:
         if fc.get("action"):
             a = fc["action"]
@@ -2967,6 +2972,10 @@ def screen_blocker(snap_json, pkg, expected_pkg="", labels_json="[]"):
     except Exception:
         labels = []
     return screenhash.blocker(snap_json, pkg, expected_pkg, labels)
+
+
+def analyze_report(lines_json, keyword=""):
+    return flowchart.report(lines_json, keyword)
 
 
 def chart_lists():

@@ -15,6 +15,12 @@ Blocks (dict, key "t"):
   scroll {dir}
   google {query}             open a Google search for the words (in Chrome)
   click_text {text}          find that term or web address on the screen (search result or page), scrolling down if needed, and tap it
+
+Analyze blocks (a chart that uses {keyword} becomes an analyze chart: "analyze iphone 17 in flipkart" fills {keyword}):
+  pick {text}                tap the on-screen result that best matches the words (default {keyword}); notes the other matches
+  read {scrolls}             read the text on screen, scrolling down that many times (description, specifications, ratings)
+  gallery {n}                swipe through the product pictures n times (reads their labels)
+  report                     say what was found (price, rating, colours, storage, key specs); added at the end when missing
 """
 import json
 import re
@@ -57,6 +63,14 @@ def blocks_text(b):
         return "Google “%s”" % b.get("query", "")
     if t == "click_text":
         return "Find and tap “%s”" % b.get("text", "")
+    if t == "pick":
+        return "Open the best match for “%s”" % (b.get("text") or "{keyword}")
+    if t == "read":
+        return "Read the screen, scrolling %d times" % int(b.get("scrolls", 0))
+    if t == "gallery":
+        return "Swipe through %d pictures" % int(b.get("n", 3))
+    if t == "report":
+        return "Say what was found"
     return {"search": "Press search", "back": "Press back", "home": "Press home"}.get(t, str(t))
 
 
@@ -106,6 +120,14 @@ def compile_blocks(blocks, depth=0):
             txt = clean_term(b.get("text", ""))
             if txt:
                 steps.append({"k": "click_text", "text": txt, "l": txt})
+        elif t == "pick":
+            steps.append({"k": "pick", "text": str(b.get("text") or "{keyword}"), "l": "the best match"})
+        elif t == "read":
+            steps.append({"k": "read", "scrolls": max(0, min(int(b.get("scrolls", 0)), 12))})
+        elif t == "gallery":
+            steps.append({"k": "gallery", "n": max(1, min(int(b.get("n", 3)), 10))})
+        elif t == "report":
+            steps.append({"k": "report"})
         elif t in ("search", "back", "home"):
             steps.append({"k": t})
     return steps, missing
@@ -171,3 +193,158 @@ def parse(raw):
         names = sorted(_charts().keys())
         return {"say": ("Flowcharts: " + ", ".join(names) + ".") if names else "No flowcharts yet. Say open flowchart."}
     return None
+
+
+# ------------------------------------------------------------------ analyze: "analyze iphone 17 in flipkart"
+_ANALYZE = re.compile(r"(?i)^\s*(?:(?:jerry|hey jerry)[, ]+)?(?P<v>analy[sz]e|review|check out)\s+(?:the\s+)?(?P<kw>.+?)\s+(?:in|on|at|from|using)\s+(?P<app>[a-z0-9 ]+?)\s*$")
+
+
+def _uses_keyword(blocks):
+    return any("{keyword}" in json.dumps(b) for b in blocks or [])
+
+
+def chart_for_app(app):
+    """The analyze chart that belongs to an app: its name matches, or it opens that app."""
+    a = teach.norm_label(app).replace(" ", "")
+    if not a:
+        return None
+    best = None
+    for key, c in _charts().items():
+        if not _uses_keyword(c.get("blocks")):
+            continue
+        names = [key.replace(" ", "")] + [teach.norm_label(b.get("label", "")).replace(" ", "") for b in c.get("blocks", []) if b.get("t") == "open"]
+        if any(n and (n == a or a in n or n in a) for n in names):
+            if best is None or key.replace(" ", "") == a:
+                best = key
+    return best
+
+
+def parse_analyze(raw):
+    m = _ANALYZE.match(raw)
+    if not m:
+        return None
+    kw = " ".join(m.group("kw").split())
+    key = chart_for_app(m.group("app"))
+    if not key and not re.match(r"(?i)analy", m.group("v")):
+        return None
+    if not key:
+        mine = [k for k, c in _charts().items() if _uses_keyword(c.get("blocks"))]
+        return {"say": "I don't have an analyze flowchart for %s.%s Make one in the flowchart maker with {keyword} in the search step." %
+                (m.group("app"), (" I have " + ", ".join(sorted(mine)[:5]) + ".") if mine else "")}
+    flow = dict(teach._D["flows"].get(key) or {})
+    steps = list(flow.get("steps", []))
+    if not any(st.get("k") == "report" for st in steps):
+        steps.append({"k": "report"})
+    flow["steps"] = steps
+    flow["vars"] = {"keyword": kw}
+    flow["analyze"] = True
+    return {"say": "Analyzing %s in %s. Keep the phone unlocked." % (kw, m.group("app")),
+            "action": {"kind": "teach", "op": "run", "flow": flow, "fail_say": "I got stuck while analyzing %s." % kw}}
+
+
+# ------------------------------------------------------------------ report: turn the lines read off the screen into a summary
+_COLOURS = ["black", "white", "blue", "red", "green", "yellow", "pink", "purple", "silver", "gold", "grey", "gray", "orange", "titanium",
+            "midnight", "starlight", "graphite", "violet", "cream", "lavender", "teal", "brown", "natural", "desert", "cosmic", "deep blue"]
+_SPEC_KEYS = ["display", "screen size", "processor", "chipset", "ram", "storage", "internal storage", "rear camera", "primary camera", "front camera",
+              "battery", "battery capacity", "operating system", "os", "warranty", "weight", "network type", "sim type"]
+
+
+def _tokens(s):
+    return [w for w in re.findall(r"[a-z0-9]+", (s or "").lower())]
+
+
+def _inr(v):
+    """Indian digit grouping: 134900 -> 1,34,900"""
+    s = str(int(v))
+    if len(s) <= 3:
+        return "₹" + s
+    head, tail = s[:-3], s[-3:]
+    parts = []
+    while len(head) > 2:
+        parts.insert(0, head[-2:]); head = head[:-2]
+    if head:
+        parts.insert(0, head)
+    return "₹" + ",".join(parts) + "," + tail
+
+
+def report(lines_json, keyword=""):
+    """lines_json: list of strings read from the screen (lines starting 'RESULT:' are other matching search results)."""
+    try:
+        lines = [str(x).strip() for x in json.loads(lines_json)]
+    except Exception:
+        lines = []
+    lines = [l for l in lines if l]
+    if not lines:
+        return "I couldn't read anything on the screen."
+    results = [l[7:].strip() for l in lines if l.startswith("RESULT:")]
+    body = [l for l in lines if not l.startswith("RESULT:")]
+    text = "\n".join(body)
+    out = []
+    kt = set(_tokens(keyword))
+    title = ""
+    best = 0
+    for l in body[:80]:
+        if 8 <= len(l) <= 140:
+            sc = len(kt & set(_tokens(l)))
+            if sc > best:
+                best, title = sc, l
+    if title:
+        out.append(title.rstrip(". ") + ".")
+    prices = []
+    for m in re.finditer(r"₹\s?([\d,]{3,})", text):
+        v = m.group(1).replace(",", "")
+        if v.isdigit() and v not in prices:
+            prices.append(v)
+    if prices:
+        out.append("Price %s." % _inr(prices[0]) + (" Other prices on the page: %s." % ", ".join(_inr(x) for x in prices[1:3]) if len(prices) > 1 else ""))
+    rating = None
+    for m in re.finditer(r"(?<![\d.])([1-5](?:\.\d)?)\s*(?:★|/\s*5|out of 5|stars?)", text, re.I):
+        rating = m.group(1); break
+    if rating is None:
+        for l in body:
+            if re.fullmatch(r"[1-5]\.\d", l):
+                rating = l; break
+    count = re.search(r"([\d,]{2,})\s+(?:ratings?|reviews?)", text, re.I)
+    if rating or count:
+        out.append("Rating %s%s." % (rating + " out of 5" if rating else "not shown",
+                                      (" from %s ratings" % count.group(1)) if count else ""))
+    low = text.lower()
+    cols = []
+    for c in _COLOURS:
+        if re.search(r"\b%s\b" % re.escape(c), low) and c not in cols and not any(c in x for x in cols):
+            cols.append(c)
+    if cols:
+        out.append("Colours seen: %s." % ", ".join(cols[:8]))
+    stor = []
+    for m in re.finditer(r"\b(\d{1,4})\s?(GB|TB)\b", text, re.I):
+        v = "%s %s" % (m.group(1), m.group(2).upper())
+        if v not in stor:
+            stor.append(v)
+    if stor:
+        out.append("Memory and storage options mentioned: %s." % ", ".join(stor[:8]))
+    specs = []
+    for i, l in enumerate(body):
+        ll = l.lower().rstrip(":")
+        if ll in _SPEC_KEYS and i + 1 < len(body) and len(body[i + 1]) < 120:
+            specs.append("%s %s" % (l.rstrip(":"), body[i + 1]))
+        else:
+            m = re.match(r"(?i)^(%s)\s*[:\-]\s*(.{2,100})$" % "|".join(re.escape(k) for k in _SPEC_KEYS), l)
+            if m:
+                specs.append("%s %s" % (m.group(1), m.group(2)))
+    seen, keep = set(), []
+    for sp in specs:
+        k = sp.lower()
+        if k not in seen:
+            seen.add(k); keep.append(sp)
+    if keep:
+        out.append("Specifications: " + "; ".join(keep[:6]) + ".")
+    if len(results) > 1:
+        uniq = []
+        for r in results:
+            if r not in uniq:
+                uniq.append(r)
+        n_o = len(uniq) - 1
+        out.append("The search also showed %d other matching result%s, such as %s." % (n_o, "" if n_o == 1 else "s", "; ".join(uniq[1:3])))
+    if len(out) <= 1:
+        out.append("I read the page but could not find a price, rating or specifications on it. The screen may hide its text from accessibility.")
+    return " ".join(out)

@@ -318,6 +318,11 @@ object Actions {
                 }.start()
                 "guide_open" -> done(start(ctx, Intent(ctx, GuideActivity::class.java).putExtra("q", a.optString("q", ""))))
                 "press_search" -> done(pressSearch())
+                "wake_term" -> {
+                    val t = a.optString("term")
+                    if (a.optString("op") == "remove") { val ok = WakeWord.removeTerm(ctx, t); note = if (ok) "Removed the wake word $t." else "I don't have $t as a wake word."; noteLang = "en"; done(ok) }
+                    else { val err = WakeWord.addTerm(ctx, t); note = err ?: "Added the wake word $t."; noteLang = "en"; done(err == null) }
+                }
                 "cards_backup" -> { Thread { val n = CardBackup.run(ctx); Handler(Looper.getMainLooper()).post { done(n != null) } }.start() }
                 "flow_editor" -> done(start(ctx, Intent(ctx, FlowActivity::class.java)))
                 "resume_pick" -> done(start(ctx, Intent(ctx, ResumePickActivity::class.java)))
@@ -595,8 +600,28 @@ object Actions {
      * Closes an app without root: go Home, then end its background process. Works for most apps; with root / Shizuku
      * it is force-stopped. Apps that restart themselves may come back.
      */
+    /**
+     * Close an app for real: open its App info page and press Force stop, then OK (accessibility does the taps, no root needed).
+     * Falls back to the older home + kill-background method when accessibility is off or the page can't be opened.
+     */
     fun closeApp(ctx: Context, pkg: String): Boolean {
         if (pkg.isBlank() || pkg == ctx.packageName) return false
+        val svc = JerryAccessibilityService.instance
+        if (svc != null) {
+            try {
+                ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+                val h = Handler(Looper.getMainLooper())
+                val force = listOf("Force stop", "Force Stop", "FORCE STOP", "Force close")
+                var pressed = false
+                fun press(labels: List<String>) = labels.any { l -> try { svc.clickByLabel(l) } catch (_: Exception) { false } }
+                h.postDelayed({ pressed = press(force) }, 1100)
+                h.postDelayed({ if (pressed) press(listOf("OK", "Ok", "Force stop", "Yes")) else press(force) }, 1900)
+                h.postDelayed({ if (!pressed) press(listOf("OK", "Ok", "Force stop")); svc.home() }, 2900)
+                try { h.postDelayed({ (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).killBackgroundProcesses(pkg) }, 3300) } catch (_: Exception) {}
+                return true
+            } catch (_: Exception) { /* fall through to the older way */ }
+        }
         try { JerryAccessibilityService.instance?.home() } catch (_: Exception) {}
         var ok = false
         try {

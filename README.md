@@ -531,3 +531,9 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 
 ## v1.39.2 — build fix
 - MainActivity: unescaped quotes in the Job hunt card text (said "apply on Indeed") broke Kotlin compilation; escaped.
+
+## v1.40.0 — extra wake words, real app closing, analyze mode maker
+- Wake word card: a + button adds names that wake Jerry like "Jerry" (up to 8, letters a–z, up to 3 words; the Vosk word list and the match are rebuilt and the listener restarted). "add wake word buddy" / "remove wake word buddy" work by voice. Uncommon sounds work best; common words cause false wakes.
+- "close <app>" now opens the app's App info page and presses Force stop, then OK, through accessibility (no root), then goes home; the old home + kill-background method is the fallback when accessibility is off.
+- Analyze mode maker. New flowchart blocks: Open best match (tap the on-screen result that has ≥60 % of the words), Read screen (n scrolls), Pictures (swipe the carousel n times), Say findings. `{keyword}` in Type / Google / Find-and-tap / Open-best-match text is filled in at run time. Say "analyze iphone 17 pro in flipkart": the chart whose name or Open-app block matches "flipkart" runs with that keyword, then Jerry says price (Indian digit grouping), rating and count, colours, memory/storage options, key specifications and how many other results matched. Reads text only (no picture judging, no variant tapping yet).
+- Not tried on a phone: the Flipkart screen layout will need a recording to tune waits and scroll counts.

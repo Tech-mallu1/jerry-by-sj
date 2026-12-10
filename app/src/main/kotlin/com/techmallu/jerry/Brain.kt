@@ -59,6 +59,7 @@ object Brain {
     fun screenDiff(a: String, b: String): Double = try { module("brain").callAttr("screen_diff", a, b).toDouble() } catch (_: Throwable) { 100.0 }
     fun screenBlocker(snap: String, pkg: String, expected: String, labels: String): String =
         try { module("brain").callAttr("screen_blocker", snap, pkg, expected, labels).toString() } catch (_: Throwable) { "" }
+    fun analyzeReport(lines: String, keyword: String): String = try { module("brain").callAttr("analyze_report", lines, keyword).toString() } catch (_: Throwable) { "I read the page but could not summarise it." }
     fun chartLists(): String = try { module("brain").callAttr("chart_lists").toString() } catch (_: Throwable) { "{}" }
     fun chartSave(name: String, blocks: String): String = try { module("brain").callAttr("chart_save", name, blocks).toString() } catch (e: Throwable) { "I couldn't save that." }
     fun chartDelete(name: String): String = try { module("brain").callAttr("chart_delete", name).toString() } catch (e: Throwable) { "I couldn't delete that." }

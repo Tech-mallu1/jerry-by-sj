@@ -6,7 +6,7 @@ def S(group, title, what, how, tips=None, check=None):
     G.append({"group": group, "title": title, "what": what, "how": how, "tips": tips or [], "check": check or []})
 
 S("Start here", "Talking to Jerry", "Jerry listens in English and Malayalam and answers in the language you used.",
-  ["Say \"Hey Jerry\" or just \"Jerry\" (wake word, Settings → Hey Jerry), or use the power-button assistant shortcut.",
+  ["Say \"Hey Jerry\" or just \"Jerry\" (wake word; add your own extra wake words with the + button in the Wake word card, or say \"add wake word buddy\"), or use the power-button assistant shortcut.",
    "Then say the command: \"Jerry open YouTube\" works in one go.",
    "\"Stop listening\" / \"നിർത്തൂ\" stops him.",
    "Type instead: the \"Type a command\" card at the bottom of the app."],
@@ -110,6 +110,13 @@ S("Answers and search", "Press search / click a result", "In Chrome or any searc
   ["\"Do a search\" or \"press the search button\" presses the keyboard search key or the Search/Go button.",
    "For picking a result, build a flowchart: Google search → Find & tap <term or site>."], [])
 
+S("Work and career", "Analyze mode maker", "Teach Jerry to look a product up in a shopping app and tell you what it found.",
+  ["Open the flowchart maker. Build a chart for the app, for example: Open app Flipkart, Tap the search box, Type {keyword}, Search, Open best match, Pictures 3, Read screen 4 times. Name it flipkart.",
+   "Then say \"analyze iphone 17 pro in flipkart\". Jerry fills {keyword}, runs the chart and says price, rating, colours, storage and key specifications.",
+   "Make one chart per app. The app name in the sentence picks the chart whose name or Open-app block matches."],
+  ["Keep the phone unlocked while it runs. Apps change their screens, so a chart may need an extra Wait or one more scroll.",
+   "Jerry reads the text on screen only; he cannot judge a picture. If an app hides its text, the summary will say so."],
+  ["Accessibility on. Learn the search box with mark mode first."])
 S("Work and career", "Job hunt (Naukri, LinkedIn, Indeed, Apna)", "Updates your resume, then applies to beginner cyber security / digital forensics jobs in the apps.",
   ["\"Do job hunt\" runs all four; \"apply on Naukri\", \"apply on LinkedIn\", \"apply on Indeed\" or \"apply on Apna\" one only.", "\"Update my resume on Naukri\" updates without applying.",
    "\"Choose resume\" picks the file to upload (kept until you pick another)."],

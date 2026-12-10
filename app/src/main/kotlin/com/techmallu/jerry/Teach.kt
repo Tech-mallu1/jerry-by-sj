@@ -97,7 +97,31 @@ object Teach {
         }
         var i = 0
         var tries = 0
-        fun end(ok: Boolean, msg: String) { running = false; selfUntil = 0L; finished(ok, msg) }
+        // analyze charts: {keyword} is filled in, and the lines read off the screen are collected for the spoken summary
+        val vars = flow.optJSONObject("vars")
+        val keyword = vars?.optString("keyword") ?: ""
+        fun sub(s: String, enc: Boolean = false): String = s.replace("{keyword}", if (enc) Uri.encode(keyword) else keyword)
+        val collected = ArrayList<String>()
+        var counter = 0
+        fun words(s: String): List<String> = Regex("[a-z0-9]+").findAll(s.lowercase()).map { it.value }.toList()
+        fun readLines() {
+            val sn = try { svc.snapshot() } catch (_: Throwable) { null } ?: return
+            try {
+                val arr = JSONArray(sn.json)
+                for (k in 0 until arr.length()) {
+                    val o = arr.getJSONObject(k)
+                    for (t in listOf(o.optString("t"), o.optString("d"))) {
+                        val x = t.trim()
+                        if (x.length in 1..300 && x !in collected) collected.add(x)
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+        fun end(ok: Boolean, msg: String) {
+            running = false; selfUntil = 0L
+            val m = if (ok && collected.isNotEmpty()) Brain.analyzeReport(JSONArray(collected).toString(), keyword) else msg
+            finished(ok, m)
+        }
         lateinit var step: Runnable
         step = Runnable {
             if (i >= steps.length()) { end(true, "Done."); return@Runnable }
@@ -108,18 +132,61 @@ object Teach {
                 "open" -> { Actions.openApp(ctx, st.optString("pkg")); i++; tries = 0; main.postDelayed(step, 2200); return@Runnable }
                 "close" -> { Actions.closeApp(ctx, st.optString("pkg")); i++; tries = 0; main.postDelayed(step, 900); return@Runnable }
                 "wait" -> { i++; tries = 0; main.postDelayed(step, st.optLong("ms", 1000)); return@Runnable }
+                "report" -> { i++; tries = 0; main.postDelayed(step, 100); return@Runnable }
+                "read" -> {
+                    readLines()
+                    if (counter < st.optInt("scrolls", 0)) { counter++; svc.swipe("down"); main.postDelayed(step, 1100) }
+                    else { counter = 0; i++; tries = 0; main.postDelayed(step, 300) }
+                    return@Runnable
+                }
+                "gallery" -> {
+                    if (counter < st.optInt("n", 3)) { counter++; svc.swipeRow(0.30f, true); main.postDelayed({ readLines() }, 700); main.postDelayed(step, 1000) }
+                    else { counter = 0; i++; tries = 0; main.postDelayed(step, 300) }
+                    return@Runnable
+                }
+                "pick" -> {
+                    val kt = words(sub(st.optString("text", "{keyword}")))
+                    Thread {
+                        var best: IntArray? = null; var bestScore = 0.0
+                        val matches = ArrayList<String>()
+                        val sn = try { svc.snapshot() } catch (_: Throwable) { null }
+                        if (sn != null && kt.isNotEmpty()) try {
+                            val arr = JSONArray(sn.json)
+                            for (k in 0 until arr.length()) {
+                                val o = arr.getJSONObject(k); val b = o.optJSONArray("b") ?: continue
+                                val txt = o.optString("t").ifBlank { o.optString("d") }
+                                if (txt.length < 8 || txt.length > 200 || b.getInt(1) < 250) continue      // too short, too long, or the search bar
+                                val tw = words(txt)
+                                val sc = kt.count { it in tw }.toDouble() / kt.size
+                                if (sc >= 0.6) {
+                                    matches.add(txt)
+                                    if (sc > bestScore + 1e-9) { bestScore = sc; best = intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)) }
+                                }
+                            }
+                        } catch (_: Throwable) {}
+                        main.post {
+                            val hit = best
+                            if (hit != null) {
+                                for (m in matches.take(6)) collected.add("RESULT:$m")
+                                svc.tapRect(hit); i++; tries = 0; main.postDelayed(step, 3500)
+                            } else if (++tries > 6) end(false, "I couldn't find a result matching ${kt.joinToString(" ")}.")
+                            else { svc.swipe("down"); main.postDelayed(step, 1200) }
+                        }
+                    }.start()
+                    return@Runnable
+                }
                 "type" -> {
-                    if (!svc.typeText(st.optString("text"), true) && ++tries <= 6) { main.postDelayed(step, 600); return@Runnable }
+                    if (!svc.typeText(sub(st.optString("text")), true) && ++tries <= 6) { main.postDelayed(step, 600); return@Runnable }
                     i++; tries = 0; main.postDelayed(step, 600); return@Runnable
                 }
                 "url" -> {
-                    val u = Uri.parse(st.optString("url"))
+                    val u = Uri.parse(sub(st.optString("url").replace("{keyword}", "%7Bkeyword%7D"), false).replace("%7Bkeyword%7D", Uri.encode(keyword)))
                     val it = Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     try { ctx.startActivity(Intent(it).setPackage("com.android.chrome")) } catch (_: Throwable) { try { ctx.startActivity(it) } catch (_: Throwable) {} }
                     i++; tries = 0; main.postDelayed(step, 3800); return@Runnable
                 }
                 "click_text" -> {
-                    val want = st.optString("text")
+                    val want = sub(st.optString("text"))
                     Thread {
                         val ok = try { svc.clickByLabel(want) || ClickText.run(ctx, want) } catch (_: Throwable) { false }
                         main.post {

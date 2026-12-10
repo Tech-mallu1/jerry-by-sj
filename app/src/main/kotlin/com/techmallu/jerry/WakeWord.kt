@@ -40,6 +40,30 @@ object WakeWord {
     fun ready(ctx: Context) = File(modelDir(ctx), "am").exists()
     fun enabled(ctx: Context) = Prefs.flag(ctx, Prefs.WAKE_WORD, false)
 
+    // ---- extra wake terms: names (letters and spaces, English sounds) that wake Jerry like "Jerry" does
+    fun terms(ctx: Context): List<String> = Prefs.str(ctx, "wake_terms", "").split("|").map { it.trim() }.filter { it.isNotEmpty() }
+    private fun clean(t: String) = t.lowercase().replace(Regex("[^a-z ]"), " ").trim().replace(Regex("\\s+"), " ")
+    /** Returns null when added, or the reason it was refused. */
+    fun addTerm(ctx: Context, raw: String): String? {
+        val t = clean(raw)
+        if (t.length < 3) return "Use at least 3 letters a to z (the wake model is English)."
+        if (t.split(" ").size > 3) return "Keep it to three words or fewer."
+        val all = terms(ctx)
+        if (t == "jerry" || all.contains(t)) return "That is already a wake word."
+        if (all.size >= 8) return "Eight extra wake words is the limit."
+        Prefs.setStr(ctx, "wake_terms", (all + t).joinToString("|")); restart(ctx); return null
+    }
+    fun removeTerm(ctx: Context, raw: String): Boolean {
+        val t = clean(raw); val all = terms(ctx)
+        if (!all.contains(t)) return false
+        Prefs.setStr(ctx, "wake_terms", (all - t).joinToString("|")); restart(ctx); return true
+    }
+    private fun restart(ctx: Context) { try { ctx.stopService(Intent(ctx, WakeWordService::class.java)) } catch (_: Throwable) {}; android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ apply(ctx) }, 600) }
+    /** The word list the recogniser may hear. */
+    fun grammar(ctx: Context): String = org.json.JSONArray((listOf("jerry") + terms(ctx) + "[unk]")).toString()
+    /** Matches "jerry" or any extra term as whole words. */
+    fun matcher(ctx: Context): Regex = Regex("\\b(?:" + (listOf("jerry") + terms(ctx)).joinToString("|") { w -> w.split(" ").joinToString("\\s+") { Regex.escape(it) } } + ")\\b")
+
     /** Start or stop the listening service to match the setting (and the model being there). */
     fun apply(ctx: Context) {
         try {
@@ -140,7 +164,8 @@ class WakeWordService : Service() {
         try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
             model = Model(WakeWord.modelDir(this).absolutePath)
-            rec = Recognizer(model, 16000f, "[\"jerry\", \"[unk]\"]")      // "eda Jerry" / "Jerry": the "eda" part is just [unk]
+            rec = Recognizer(model, 16000f, WakeWord.grammar(this))      // "eda Jerry" / "Jerry" and your extra terms: other words are just [unk]
+            val wakeRx = WakeWord.matcher(this)
             val buf = ShortArray(1600)                                  // 100 ms
             while (run) {
                 if (mustWait()) {
@@ -152,10 +177,10 @@ class WakeWordService : Service() {
                 if (n <= 0) { Thread.sleep(40); continue }
                 val text = if (rec.acceptWaveForm(buf, n)) JSONObject(rec.result).optString("text")
                            else JSONObject(rec.partialResult).optString("partial")
-                if (JERRY.containsMatchIn(text)) {
+                if (wakeRx.containsMatchIn(text)) {
                     rec.reset()
                     MediaGuard.note()                                     // "Jerry" heard: whatever pauses now (the mic taking focus) is put right back at once
-                    val cmd = captureCommand(model, ar, buf)             // "Jerry open YouTube": take the rest of the sentence now
+                    val cmd = captureCommand(model, ar, buf, wakeRx)             // "Jerry open YouTube": take the rest of the sentence now
                     quietUntil = SystemClock.uptimeMillis() + 4_000
                     wake(cmd)
                 }
@@ -169,7 +194,7 @@ class WakeWordService : Service() {
     }
 
     /** After the name: a second, free-vocabulary recogniser listens up to 6 s for the command and returns it ("" if none). */
-    private fun captureCommand(model: Model, ar: AudioRecord, buf: ShortArray): String {
+    private fun captureCommand(model: Model, ar: AudioRecord, buf: ShortArray, wakeRx: Regex): String {
         var free: Recognizer? = null
         try {
             free = Recognizer(model, 16000f)
@@ -185,7 +210,7 @@ class WakeWordService : Service() {
                 else if (spoke == 0L && SystemClock.uptimeMillis() > end - 4_500) break      // nothing said after the name
             }
             if (last.isEmpty()) last = JSONObject(free.finalResult).optString("text")
-            return last.replace(Regex("^(?:(?:hey|eda|a) )?jerry\\s*"), "").trim()
+            return last.replace(Regex("^(?:(?:hey|eda|a) )?(?:" + wakeRx.pattern.removePrefix("\\b(?:").removeSuffix(")\\b") + ")\\s*"), "").trim()
         } catch (_: Throwable) {
             return ""
         } finally {
