@@ -40,7 +40,7 @@ jobs:
           for f in brain.py memory.py ops.py skills100.py skills200.py phones.py shop.py cyber_tutor.py; do
             [ -f "app/src/main/python/$f" ] || { echo "MISSING app/src/main/python/$f"; missing=1; }
           done
-          for f in Shopping.kt BusWatch.kt CallRelay.kt AutoUpdate.kt PrivilegedController.kt; do
+          for f in Shopping.kt Notice.kt CallRelay.kt AutoUpdate.kt PrivilegedController.kt; do
             [ -f "app/src/main/kotlin/com/techmallu/jerry/$f" ] || { echo "MISSING $f"; missing=1; }
           done
           grep -q "skills200" app/src/main/python/brain.py || { echo "brain.py is an old version"; missing=1; }
