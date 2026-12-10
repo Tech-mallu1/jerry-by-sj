@@ -20,6 +20,8 @@ import java.util.concurrent.Executors
  * Typed text, passwords and keyboard taps are never sent.
  */
 object Teach {
+    /** Letters read off a captcha by Google Lens; kept between runs so a later Type block holding {captcha} can type them. */
+    @Volatile var captcha = ""
     @Volatile var wants = false
     @Volatile var selfUntil = 0L                      // Jerry's own taps must not be recorded
     @Volatile var running = false
@@ -100,7 +102,6 @@ object Teach {
         // analyze charts: {keyword} is filled in, and the lines read off the screen are collected for the spoken summary
         val vars = flow.optJSONObject("vars")
         val keyword = vars?.optString("keyword") ?: ""
-        var captcha = ""      // letters read off the captcha by Google Lens; typed by a Type block holding {captcha}
         fun sub(s: String, enc: Boolean = false): String = s.replace("{captcha}", captcha).replace("{keyword}", if (enc) Uri.encode(keyword) else keyword)
         val collected = ArrayList<String>()
         var counter = 0
@@ -219,6 +220,78 @@ object Teach {
                             if (hit != null) { svc.doubleTapAt((hit[0] + hit[2]) / 2, (hit[1] + hit[3]) / 2); i++; tries = 0; main.postDelayed(step, 1500) }
                             else if (++tries > 4) end(false, "I couldn't find ${st.optString("text")} on the screen.")
                             else main.postDelayed(step, 900)
+                        }
+                    }.start()
+                    return@Runnable
+                }
+                "captcha_photo" -> {
+                    // What you did by hand: screenshot -> Google Photos -> newest photo -> 3 dots -> Google Lens -> read the letters -> back to the app
+                    val origPkg = try { svc.foregroundPkg() } catch (_: Throwable) { "" }
+                    val dm = ctx.resources.displayMetrics
+                    Thread {
+                        fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (_: Throwable) {} }
+                        fun fail(msg: String) { main.post { end(false, msg) } }
+                        fun nodes(): Pair<String, List<JSONObject>> {
+                            val sn = try { svc.snapshot() } catch (_: Throwable) { null } ?: return Pair("", emptyList())
+                            val out = ArrayList<JSONObject>()
+                            try { val a = JSONArray(sn.json); for (k in 0 until a.length()) out.add(a.getJSONObject(k)) } catch (_: Throwable) {}
+                            return Pair(sn.pkg ?: "", out)
+                        }
+                        fun box(o: JSONObject): IntArray? { val b = o.optJSONArray("b") ?: return null; return if (b.length() == 4) intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)) else null }
+                        fun clickAny(labels: List<String>, ms: Long): Boolean {
+                            val until = SystemClock.uptimeMillis() + ms
+                            while (SystemClock.uptimeMillis() < until) {
+                                for (o in nodes().second) {
+                                    val txt = (o.optString("t") + "|" + o.optString("d")).lowercase()
+                                    val b = box(o) ?: continue
+                                    if (labels.any { l -> txt.split("|").any { it.trim() == l } }) { svc.tapRect(b); return true }
+                                }
+                                sleep(700)
+                            }
+                            return false
+                        }
+                        val api = android.os.Build.VERSION.SDK_INT
+                        if (api < 28 || !svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)) { fail("I couldn't take the screenshot."); return@Thread }
+                        sleep(3000)
+                        if (!Actions.openApp(ctx, "com.google.android.apps.photos")) { fail("Google Photos isn't installed."); return@Thread }
+                        sleep(3500)
+                        // the newest picture: the first square thumbnail at the top of the grid (not a video)
+                        var thumb: IntArray? = null
+                        for (attempt in 0 until 6) {
+                            val cands = nodes().second.mapNotNull { o ->
+                                val b = box(o) ?: return@mapNotNull null
+                                val w = b[2] - b[0]; val h = b[3] - b[1]
+                                val d = o.optString("d").lowercase()
+                                if (w > dm.widthPixels * 0.15 && w < dm.widthPixels * 0.5 && Math.abs(w - h) <= w * 0.12 && b[1] > dm.heightPixels * 0.12 && !d.contains("video")) b else null
+                            }.sortedWith(compareBy({ it[1] / 40 }, { it[0] }))
+                            if (cands.isNotEmpty()) { thumb = cands[0]; break }
+                            sleep(900)
+                        }
+                        if (thumb == null) { fail("I couldn't find the newest photo in Google Photos."); return@Thread }
+                        svc.tapRect(thumb)
+                        sleep(2500)
+                        // the 3 dots, top right
+                        val dots = nodes().second.firstOrNull { o -> val d = o.optString("d").lowercase(); (d == "more options" || d == "more") && (box(o)?.get(1) ?: 9999) < dm.heightPixels * 0.2 }
+                        if (dots != null) svc.tapRect(box(dots)!!) else svc.tapAt(dm.widthPixels * 0.95f, dm.heightPixels * 0.065f)
+                        sleep(1200)
+                        if (!clickAny(listOf("google lens", "lens"), 6000)) { fail("I couldn't find Google Lens in the photo menu."); return@Thread }
+                        // read the answer
+                        var code = ""
+                        for (n in 0 until 40) {
+                            sleep(1000)
+                            val (pkg, list) = nodes()
+                            if (pkg == origPkg) continue
+                            val lines = JSONArray()
+                            for (o in list) { lines.put(o.optString("t")); lines.put(o.optString("d")) }
+                            code = Brain.captchaFrom(lines.toString())
+                            if (code.isNotEmpty()) break
+                        }
+                        // back to the page
+                        if (origPkg.isNotEmpty()) Actions.openApp(ctx, origPkg) else svc.home()
+                        sleep(1800)
+                        main.post {
+                            if (code.isEmpty()) end(false, "I couldn't read the captcha.")
+                            else { captcha = code; i++; tries = 0; main.postDelayed(step, 500) }
                         }
                     }.start()
                     return@Runnable

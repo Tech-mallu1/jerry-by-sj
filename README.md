@@ -581,3 +581,9 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 - Removed the whole Thulasi feature: the "KPSC Thulasi" settings card (saved login, Chrome switch, check/forget buttons), the login and notification checker, Jerry's own Thulasi browser window, the encrypted login store, the voice commands ("check psc notifications", "apply psc 175", spoken access code) and their tests. The saved encrypted login is wiped from the phone the first time this version starts.
 - Kept: the "Job and vacancy alerts" news switch (Google News for new Kerala PSC, forensic and cyber openings), PSC score calculator, and flowcharts, which still open any web address you give them.
 - Not compiled; not tried on a phone.
+
+## v1.48.0 — captcha through Photos + Google Lens (as in your screen recording)
+- New flowchart block "+ Captcha via Photos" (by voice while building a flowchart: "read captcha"). It does what you did by hand: takes a screenshot, opens Google Photos, opens the newest photo (the first square thumbnail that is not a video), taps the 3 dots at the top right, taps Google Lens, waits up to 40 s for the answer and reads the letters from the AI Overview ("The access code shown is NQQ55F ..."), then brings the original app (Chrome) back.
+- Then add a marked spot on the captcha box and "+ Type captcha" (by voice: "type captcha"). The letters are kept between steps, so building by voice works too. The screenshot stays in your gallery; delete it yourself.
+- Needs accessibility on, Android 9 or newer for the screenshot, Google Photos and Google Lens. Unlike the Circle to Search block, nothing depends on the bottom-bar long press. If Photos shows a different newest picture first (for example it has not found the screenshot yet) the wrong picture is read and Jerry says it couldn't read the captcha.
+- Not compiled; not tried on a phone.

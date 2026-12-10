@@ -231,6 +231,16 @@ Jerry asks for each step, one at a time, then asks for a name.
 
 **Needs:** Accessibility on.
 
+### Captcha through Photos and Google Lens
+Reads a captcha the way you did in your recording.
+
+- In the flowchart maker add "+ Captcha via Photos", then a marked spot on the captcha box, then "+ Type captcha". By voice say "read captcha" then tap the box then "type captcha".
+
+**Best way:**
+- Takes a screenshot, opens Google Photos, the newest picture, 3 dots, Google Lens, reads the letters, returns to the page.
+
+**Needs:** Accessibility on.; Google Photos and Google Lens installed.
+
 ### Mark with the moving dot, captcha with Lens
 Place a dot exactly on a box, and let Google Lens read a captcha.
 

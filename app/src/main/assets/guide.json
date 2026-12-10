@@ -283,6 +283,21 @@
  },
  {
   "group": "Learning",
+  "title": "Captcha through Photos and Google Lens",
+  "what": "Reads a captcha the way you did in your recording.",
+  "how": [
+   "In the flowchart maker add \"+ Captcha via Photos\", then a marked spot on the captcha box, then \"+ Type captcha\". By voice say \"read captcha\" then tap the box then \"type captcha\"."
+  ],
+  "tips": [
+   "Takes a screenshot, opens Google Photos, the newest picture, 3 dots, Google Lens, reads the letters, returns to the page."
+  ],
+  "check": [
+   "Accessibility on.",
+   "Google Photos and Google Lens installed."
+  ]
+ },
+ {
+  "group": "Learning",
   "title": "Mark with the moving dot, captcha with Lens",
   "what": "Place a dot exactly on a box, and let Google Lens read a captcha.",
   "how": [

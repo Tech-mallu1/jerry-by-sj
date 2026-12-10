@@ -369,3 +369,12 @@ def test_flowchart_numbers_and_delete():
     assert flowchart.parse("delete flowchart 1")["say"] == "Deleted flowchart alpha x."
     assert flowchart.names() == ["beta y"] and flowchart.parse("run flowchart 1")["say"] == "Running beta y."
     flowchart.delete("beta y")
+
+
+def test_captcha_photo_route():
+    import json, flowchart
+    assert flowchart.captcha_from(json.dumps(["AI Overview", "The access code shown is NQQ55F (case-sensitive)."])) == "NQQ55F"
+    steps, miss = flowchart.compile_blocks([{"t": "captcha_photo"}, {"t": "type", "text": "{captcha}"}])
+    assert not miss and steps[0] == {"k": "captcha_photo", "l": "captcha"} and steps[1]["text"] == "{captcha}"
+    assert flowchart.parse_step("read captcha")["blocks"] == [{"t": "captcha_photo"}]
+    assert flowchart.parse_step("type captcha")["blocks"] == [{"t": "type", "text": "{captcha}"}]

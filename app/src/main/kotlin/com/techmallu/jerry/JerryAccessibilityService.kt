@@ -700,6 +700,7 @@ class JerryAccessibilityService : AccessibilityService() {
     }
 
     private fun tap(x: Float, y: Float) = stroke(x, y, x, y, 30)
+    fun tapAt(x: Float, y: Float): Boolean = tap(x, y)
 
     /** Press and hold one spot (long press), e.g. the bottom bar handle that starts Circle to Search. */
     fun holdAt(x: Float, y: Float, ms: Long): Boolean = stroke(x, y, x, y, ms)

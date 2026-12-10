@@ -119,6 +119,9 @@ S("Learning", "Build a flowchart by talking", "Jerry asks for each step, one at 
    "Then \"search kerala example login\", \"zoom towards user id\", \"tap login id\", \"wait 5 seconds\"...",
    "Say \"undo\" to remove the last step, \"cancel\" to throw it away, \"done\" to save. Jerry asks for a name."],
   ["\"zoom towards user id\" also works by itself: it finds the text and double-taps it."], ["Accessibility on."])
+S("Learning", "Captcha through Photos and Google Lens", "Reads a captcha the way you did in your recording.",
+  ["In the flowchart maker add \"+ Captcha via Photos\", then a marked spot on the captcha box, then \"+ Type captcha\". By voice say \"read captcha\" then tap the box then \"type captcha\"."],
+  ["Takes a screenshot, opens Google Photos, the newest picture, 3 dots, Google Lens, reads the letters, returns to the page."], ["Accessibility on.", "Google Photos and Google Lens installed."])
 S("Learning", "Mark with the moving dot, captcha with Lens", "Place a dot exactly on a box, and let Google Lens read a captcha.",
   ["Say \"mark mode\". Drag anywhere to move the dot, tap to jump it, use the arrows to nudge it, press MARK HERE, then say the name.",
    "In the flowchart maker add \"+ Captcha (Google Lens)\" with the spot on the captcha picture, then a marked spot for the box, then \"+ Type captcha\"."],

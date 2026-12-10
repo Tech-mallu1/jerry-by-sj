@@ -22,6 +22,7 @@ Analyze blocks (a chart that uses {keyword} becomes an analyze chart: "analyze i
   gallery {n}                swipe through the product pictures n times (reads their labels)
   url {url}                  open a web address in Chrome
   zoom {text}                find that text on the screen and double-tap it (Chrome zooms towards it)
+  captcha_photo              screenshot -> Google Photos -> newest photo -> 3 dots -> Google Lens -> read the letters -> back
   captcha {name}             read the letters of the marked captcha picture with Google Lens (Circle to Search); a Type block
                              holding {captcha} then types them
   report                     say what was found (price, rating, colours, storage, key specs); added at the end when missing
@@ -79,6 +80,8 @@ def blocks_text(b):
         return "Open " + b.get("url", "")
     if t == "zoom":
         return "Zoom towards “%s”" % b.get("text", "")
+    if t == "captcha_photo":
+        return "Read captcha (screenshot, Photos, Google Lens)"
     if t == "captcha":
         return "Read captcha " + b.get("name", "") + " with Google Lens"
     return {"search": "Press search", "back": "Press back", "home": "Press home"}.get(t, str(t))
@@ -144,6 +147,8 @@ def compile_blocks(blocks, depth=0):
             txt = str(b.get("text", "")).strip()
             if txt:
                 steps.append({"k": "zoom", "text": txt, "l": txt})
+        elif t == "captcha_photo":
+            steps.append({"k": "captcha_photo", "l": "captcha"})
         elif t == "captcha":
             lst = teach._D["items"].get(teach.norm_label(b.get("name", ""))) or []
             if lst:
@@ -510,6 +515,10 @@ def parse_step(raw):
         if _last_open_is_other_app():                     # inside an app: type it into the search box and press search
             return {"blocks": [{"t": "type", "text": q}, {"t": "search"}]}
         return {"blocks": [{"t": "google", "query": q}]}
+    if re.fullmatch(r"(?:read|get|solve|find)(?: the)? captcha(?: (?:with|using|through|by) (?:google )?(?:lens|photos))?", low):
+        return {"blocks": [{"t": "captcha_photo"}]}
+    if re.fullmatch(r"(?:type|enter|paste|write|put)(?: in)?(?: the)? captcha(?: code| letters)?", low):
+        return {"blocks": [{"t": "type", "text": "{captcha}"}]}
     m = re.match(r"(?i)^(?:type|write|input|enter)\s+(.+)$", s)
     if m:
         return {"blocks": [{"t": "type", "text": m.group(1).strip()}]}
