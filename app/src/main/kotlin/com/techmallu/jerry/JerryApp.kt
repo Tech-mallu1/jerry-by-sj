@@ -18,5 +18,7 @@ class JerryApp : Application() {
         JobHuntScheduler.apply(this)
         CardBackupScheduler.apply(this)
         CallRelay.registerUnlock(this)
+        // the removed Thulasi feature kept an encrypted login: wipe it
+        try { Prefs.setStr(this, "psc_user_enc", ""); Prefs.setStr(this, "psc_pass_enc", "") } catch (_: Throwable) {}
     }
 }

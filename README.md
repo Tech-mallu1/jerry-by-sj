@@ -576,3 +576,8 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 - Delete: in the flowchart screen the saved list shows "1. name", "2. name"; tap one to load it, then "Delete" (confirm), or long-press the chip. By voice: "delete flowchart 2" / "delete flowchart psc login".
 - "Create a flowchart" now does each step for real as you say it: "open chrome" opens Chrome, and only then Jerry asks "Step 2?". The same for search, zoom, tap, type, wait, scroll, back. If a step fails Jerry says so and you can say "undo" (removes it from the chart; it does not undo the action on the phone) or say the step again.
 - Not compiled; not tried on a phone.
+
+## v1.47.1 — KPSC Thulasi removed
+- Removed the whole Thulasi feature: the "KPSC Thulasi" settings card (saved login, Chrome switch, check/forget buttons), the login and notification checker, Jerry's own Thulasi browser window, the encrypted login store, the voice commands ("check psc notifications", "apply psc 175", spoken access code) and their tests. The saved encrypted login is wiped from the phone the first time this version starts.
+- Kept: the "Job and vacancy alerts" news switch (Google News for new Kerala PSC, forensic and cyber openings), PSC score calculator, and flowcharts, which still open any web address you give them.
+- Not compiled; not tried on a phone.

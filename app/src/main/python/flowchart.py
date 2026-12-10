@@ -38,7 +38,7 @@ def _charts():
 
 
 def clean_term(text):
-    """A web address is matched without https://, www. and the path: thulasi.psc.kerala.gov.in/thulasi/ -> thulasi.psc.kerala.gov.in"""
+    """A web address is matched without https://, www. and the path: example.com/home/ -> example.com"""
     t = str(text or "").strip()
     if re.match(r"(?i)^(?:https?://)?(?:www\.)?[a-z0-9\-]+(?:\.[a-z0-9\-]+)+(?:[/?#].*)?$", t):
         t = re.sub(r"(?i)^https?://", "", t)
@@ -432,15 +432,15 @@ def report(lines_json, keyword=""):
 
 
 # ------------------------------------------------------------------ step-by-step creation by voice
-# "create a flowchart" -> Jerry asks "Step 1?", you say one step at a time ("open chrome", "search kerala psc thulasi login",
-# "zoom towards user id", "tap psc user id", "wait 5 seconds"), "done" -> "What should I call it?" -> saved.
+# "create a flowchart" -> Jerry asks "Step 1?", you say one step at a time ("open chrome", "search kerala example login",
+# "zoom towards user id", "tap login id", "wait 5 seconds"), "done" -> "What should I call it?" -> saved.
 _G = {"blocks": [], "stage": ""}
 _NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
          "fifteen": 15, "twenty": 20, "thirty": 30, "sixty": 60}
 
 
 def web_address(text):
-    """'thulasi dot psc dot kerala dot gov dot in' / 'thulasi.psc.kerala.gov.in/x' -> https://... ; '' when it is not an address."""
+    """'example dot com' / 'example.com/x' -> https://... ; '' when it is not an address."""
     t = re.sub(r"(?i)\s+dot\s+", ".", str(text or "").strip())
     t = re.sub(r"(?i)\s+slash\s+", "/", t).replace(" ", "")
     if re.fullmatch(r"(?i)(?:https?://)?(?:[a-z0-9\-]+\.)+[a-z]{2,}(?:[/?#]\S*)?", t):

@@ -94,7 +94,7 @@ class MainActivity : AppCompatActivity() {
         switch(cmo, "1. Google AI mode (open questions use only Google AI results)", Prefs.AI_ON, true) { upd() }
         switch(cmo, "2. Basic navigation (voice + maps, Claude and GitHub, TV, alarms, voice lock, library, mark mode, Truecaller bot)", Prefs.MODE_NAV, true) { upd() }
         switch(cmo, "3. Air hand mode (also works in YouTube and other players)", Prefs.MEDIA_AIR, true) { upd() }
-        switch(cmo, "4. Job hunt mode (PSC, Gmail address scan, Naukri, LinkedIn, Indeed and Apna, resume editor)", Prefs.MODE_JOB, true) { upd() }
+        switch(cmo, "4. Job hunt mode (Gmail address scan, Naukri, LinkedIn, Indeed and Apna, resume editor)", Prefs.MODE_JOB, true) { upd() }
         switch(cmo, "5. My learning mode (saves what Jerry doesn't know, numbered)", Prefs.MODE_LEARN, true) { upd() }
         switch(cmo, "6. Automation mode (movie download with the Telegram bot)", Prefs.MODE_AUTO, true) { upd() }
         cmo.addView(button("Show My learning") { JerryService.runText(this, "show my learning") }, matchWrap().apply { topMargin = dp(6) })
@@ -368,26 +368,6 @@ class MainActivity : AppCompatActivity() {
         }
         pickBtn.setOnClickListener { zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
         cgh.addView(pickBtn, matchWrap().apply { topMargin = dp(6) })
-
-        val cps = card(col, "KPSC Thulasi (notifications and eligibility)")
-        cps.addView(text("Save your Thulasi user ID and password once. They are encrypted with a key kept in the phone's secure Keystore. " +
-            "Then say \"check PSC notifications\": Jerry opens the site, logs in (reads the captcha, or asks you to say it), checks eligibility on every post and tells you which ones you can apply for. " +
-            "Say \"apply PSC 175\" to open a post's application page; Jerry never submits it for you.", 12f, color = C_SECONDARY)
-            .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
-        val pUser = field("Thulasi user ID", "")
-        val pPass = field("Thulasi password", "").apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
-        val pState = text("", 12f, color = C_PRIMARY)
-        fun paintPsc() { pState.text = if (CredStore.has(this)) "A login is saved (encrypted)." else "No login saved." }
-        paintPsc()
-        cps.addView(pUser, matchWrap()); cps.addView(pPass, matchWrap()); cps.addView(pState, matchWrap())
-        cps.addView(button("Save login") {
-            val u = pUser.text.toString().trim(); val p = pPass.text.toString()
-            if (u.isEmpty() || p.isEmpty()) Toast.makeText(this, "Enter both the user ID and the password.", Toast.LENGTH_SHORT).show()
-            else { Toast.makeText(this, if (CredStore.save(this, u, p)) "Saved." else "I couldn't save it.", Toast.LENGTH_SHORT).show(); pUser.setText(""); pPass.setText(""); paintPsc() }
-        }, matchWrap().apply { topMargin = dp(6) })
-        switch(cps, "Use Chrome for Thulasi (recommended; Jerry's own window can't open the site)", Prefs.PSC_CHROME, true)
-        cps.addView(button("Check notifications now") { JerryService.runText(this, "check psc notifications") }, matchWrap().apply { topMargin = dp(6) })
-        cps.addView(button("Forget my login", false) { CredStore.clear(this); paintPsc() }, matchWrap().apply { topMargin = dp(6) })
 
         val ctv = card(col, "TV (play on tv)")
         ctv.addView(text("Say \"play khali bali on tv\". Jerry searches it in YouTube and casts it to this TV. Type the TV's name exactly as it shows in YouTube's cast list (default: Living Room TV).",

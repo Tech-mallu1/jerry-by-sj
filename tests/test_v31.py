@@ -130,16 +130,16 @@ def test_dork_video():
 def test_flowchart_google_and_click_text():
     import json, flowchart, teach
     brain.reset_all()
-    blocks = [{"t": "google", "query": "kerala psc thulasi"},
-              {"t": "click_text", "text": "https://thulasi.psc.kerala.gov.in/thulasi/"},
+    blocks = [{"t": "google", "query": "kerala example"},
+              {"t": "click_text", "text": "https://example.kerala.gov.in/home/"},
               {"t": "click_text", "text": "Notifications"}]
-    assert "Saved" in flowchart.save("psc path", json.dumps(blocks))
-    st = teach._D["flows"]["psc path"]["steps"]
+    assert "Saved" in flowchart.save("site path", json.dumps(blocks))
+    st = teach._D["flows"]["site path"]["steps"]
     assert [x["k"] for x in st] == ["url", "click_text", "click_text"]
-    assert st[0]["url"] == "https://www.google.com/search?q=kerala+psc+thulasi"
-    assert st[1]["text"] == "thulasi.psc.kerala.gov.in"
+    assert st[0]["url"] == "https://www.google.com/search?q=kerala+example"
+    assert st[1]["text"] == "example.kerala.gov.in"
     assert flowchart.clean_term("Kerala Public Service Commission") == "Kerala Public Service Commission"
-    assert flowchart.clean_term("www.psc.kerala.gov.in/") == "psc.kerala.gov.in"
+    assert flowchart.clean_term("www.example.kerala.gov.in/") == "example.kerala.gov.in"
 
 
 def test_guide():
@@ -318,11 +318,11 @@ def test_captcha_from_lens_text():
 
 def test_captcha_block_compiles():
     import flowchart, teach
-    teach._D["items"]["psc captcha picture"] = [{"pkg": "com.android.chrome", "x": 855, "y": 610, "sw": 1080, "sh": 2400, "mark": True}]
-    steps, miss = flowchart.compile_blocks([{"t": "captcha", "name": "psc captcha picture"}, {"t": "type", "text": "{captcha}"}])
+    teach._D["items"]["site captcha picture"] = [{"pkg": "com.android.chrome", "x": 855, "y": 610, "sw": 1080, "sh": 2400, "mark": True}]
+    steps, miss = flowchart.compile_blocks([{"t": "captcha", "name": "site captcha picture"}, {"t": "type", "text": "{captcha}"}])
     assert not miss and steps[0]["k"] == "captcha" and steps[0]["s"]["x"] == 855 and steps[1]["text"] == "{captcha}"
     assert flowchart.compile_blocks([{"t": "captcha", "name": "nothing here"}])[1] == ["nothing here"]
-    del teach._D["items"]["psc captcha picture"]
+    del teach._D["items"]["site captcha picture"]
 
 
 def test_guided_flowchart_and_zoom_text():
@@ -333,9 +333,9 @@ def test_guided_flowchart_and_zoom_text():
     brain.reset_all()
     brain.set_context("[]", json.dumps([{"label": "Chrome", "pkg": "com.android.chrome"}]))
     assert "Step 1" in json.loads(brain.handle("create a flowchart"))["say"]
-    r = json.loads(brain.handle("search kerala psc thulasi login"))
+    r = json.loads(brain.handle("search kerala example login"))
     assert r["type"] == "execute" and r["action"]["kind"] == "flow_step" and r["action"]["ok_say"] == "Step 2?"
-    assert r["action"]["steps"][0]["k"] == "url" and flowchart.guided_blocks()[-1] == {"t": "google", "query": "kerala psc thulasi login"}
+    assert r["action"]["steps"][0]["k"] == "url" and flowchart.guided_blocks()[-1] == {"t": "google", "query": "kerala example login"}
     r = json.loads(brain.handle("zoom towards user id"))
     assert r["action"]["ok_say"] == "Step 3?" and r["action"]["steps"] == [{"k": "zoom", "text": "user id", "l": "user id"}] and flowchart.guided_blocks()[-1] == {"t": "zoom", "text": "user id"}
     ro = json.loads(brain.handle("open chrome"))
@@ -346,12 +346,12 @@ def test_guided_flowchart_and_zoom_text():
     brain.handle("undo")
     assert len(flowchart.guided_blocks()) == 2
     assert "call it" in json.loads(brain.handle("done"))["say"].lower()
-    r = json.loads(brain.handle("psc login"))
-    assert r["say"].startswith("Saved the flowchart psc login")
-    steps, miss = flowchart.compile_blocks(flowchart._charts()["psc login"]["blocks"])
+    r = json.loads(brain.handle("site login"))
+    assert r["say"].startswith("Saved the flowchart site login")
+    steps, miss = flowchart.compile_blocks(flowchart._charts()["site login"]["blocks"])
     assert not miss and steps[1] == {"k": "zoom", "text": "user id", "l": "user id"}
-    assert flowchart.web_address("thulasi dot psc dot kerala dot gov dot in") == "https://thulasi.psc.kerala.gov.in"
-    flowchart._charts().pop("psc login", None); teach._D["flows"].pop("psc login", None)
+    assert flowchart.web_address("example dot kerala dot gov dot in") == "https://example.kerala.gov.in"
+    flowchart._charts().pop("site login", None); teach._D["flows"].pop("site login", None)
 
 
 def test_flowchart_numbers_and_delete():

@@ -30,9 +30,6 @@ object Prefs {
     const val TV_NAME = "tv_name"                // the TV's name in YouTube's cast list
     const val TG_TRUE_USER = "tg_true_user"      // @username of the Truecaller bot
     const val TG_MOVIE_USER = "tg_movie_user"    // @username of the movie bot
-    const val PSC_CHROME = "psc_chrome"          // drive Thulasi in Chrome (default) instead of Jerry's own window
-    const val PSC_USER = "psc_user_enc"
-    const val PSC_PASS = "psc_pass_enc"
     const val STRICT_MEDIA = "strict_media"      // mic fully off in video / music players while they play
     const val BUBBLE_SEE = "bubble_see"          // show the mic bubble faintly (default: fully transparent)
     const val WAKE_WORD = "wake_word"           // say "Jerry" or "eda Jerry" to wake Jerry

@@ -2,7 +2,7 @@
 1 google_ai   open questions answered only from Google AI Mode
 2 navigation  basic: voice + map navigation, Claude/GitHub, TV, alarms, voice lock, library, mark mode, Truecaller bot
 3 air_hand    hand control, also while YouTube or another player is running
-4 job_hunt    PSC, Gmail address scan, Naukri/LinkedIn/Indeed/Apna job hunt, resume editor
+4 job_hunt    Gmail address scan, Naukri/LinkedIn/Indeed/Apna job hunt, resume editor
 5 learning    what Jerry could not answer or do is saved with a number; used for training later
 6 automation  movie download through the Telegram bot
 """
@@ -18,7 +18,7 @@ _PATH = [None]
 KIND = {}
 for _k in ("ai_mode", "chat_show", "chat_close", "chat_history"): KIND[_k] = "google_ai"
 for _k in ("airhand",): KIND[_k] = "air_hand"
-for _k in ("psc_run", "psc_code", "psc_forget", "gmail_job", "job_hunt", "resume", "news", "job_log"): KIND[_k] = "job_hunt"
+for _k in ("gmail_job", "job_hunt", "resume", "news", "job_log"): KIND[_k] = "job_hunt"
 for _k in ("learn", "teach", "phrase", "flow_record", "flow_step", "zoom_text"): KIND[_k] = "learning"
 for _k in ("tg_movie", "tg_choice"): KIND[_k] = "automation"
 

@@ -44,7 +44,6 @@ import calc
 import jyotish
 import jobhunt
 import modes
-import psc
 import tgbot
 import gmailscan
 import ops
@@ -94,7 +93,6 @@ def configure(cfg_json):
         memory.init(_cfg["store"])
     if _cfg.get("store"):
         try:
-            psc.init(_cfg["store"] + ".psc.json")
             tgbot.init(_cfg["store"] + ".nums.json")
             jyotish.init(_cfg["store"] + ".jyotish.json")
             modes.init(_cfg["store"] + ".learning.json")
@@ -1345,17 +1343,6 @@ def _handle(text):
             return _simple_action({"kind": "tg_choice", "idx": idx}, " ", lang, ok=_txt(lang, "Okay.", "ശരി."))
         return _out("say", _txt(lang, "Which one? Say the quality, like 720 or 1080, or smallest or biggest.", "ഏതാണ്? 720 അല്ലെങ്കിൽ 1080 എന്ന് പറയൂ."), lang)
 
-    # --- Thulasi login is waiting for the spoken access code
-    if psc.waiting_code():
-        if re.search(r"\b(?:cancel|never ?mind|forget it|stop)\b", t):
-            psc.need_code(False)
-            return _out("say", _txt(lang, "Okay, cancelled.", "ശരി, ക്യാൻസൽ ചെയ്തു."), lang)
-        code = psc.parse_code(raw)
-        if code:
-            psc.need_code(False)
-            return _simple_action({"kind": "psc_code", "code": code}, " ", lang, ok="")
-        return _out("say", "Say the letters one by one, like capital Y, three, capital M, three, nine, five.", "en")
-
     # --- building a flowchart step by step by voice
     if wait == "flow_name":
         nm = re.sub(r"(?i)^(?:call it|name it|its name is|it is|it's|save it as|save as|name)\s+", "", raw.strip()).strip(" .")
@@ -1772,18 +1759,6 @@ def _route(raw, t, lang):
         return _simple_action({"kind": "tg_lookup", "number": tg["number"], "source": tg["source"]},
                               _txt(lang, "Asking the Truecaller chat.", "ട്രൂകോളർ ചാറ്റിൽ ചോദിക്കുന്നു."), lang,
                               fail=_txt(lang, "I couldn't start that in Telegram.", "ടെലിഗ്രാമിൽ തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
-
-    # --- KPSC Thulasi: log in, read the notifications, check eligibility
-    pc = psc.parse(raw)
-    if pc:
-        if pc["mode"] == "last":
-            return _out("say", psc.last_summary(), "en")
-        if pc["mode"] == "forget":
-            return _simple_action({"kind": "psc_forget"}, " ", lang, ok=_txt(lang, "I forgot your Thulasi login.", "തുളസി ലോഗിൻ മറന്നു."))
-        say = {"check": "Checking the Thulasi notifications. This takes a few minutes.", "login": "Logging in to Thulasi.",
-               "apply": "Opening that post in Thulasi."}[pc["mode"]]
-        return _simple_action({"kind": "psc_run", "mode": pc["mode"], "arg": pc["arg"]}, say, lang,
-                              fail=_txt(lang, "I couldn't start the Thulasi check.", "തുളസി ചെക്ക് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
 
     # --- camera by your own marks: open the camera, then press the marked shutter / video / mode spots
     mc = _mark_cam(t, lang)
@@ -2987,18 +2962,6 @@ def lib_download(key):
     return library.download(key)
 
 
-def psc_scan(nodes_json):
-    return psc.scan(nodes_json)
-
-
-def psc_finish(results_json, lang="en"):
-    return psc.finish(results_json, lang)
-
-
-def psc_need_code(on):
-    return psc.need_code(bool(on))
-
-
 def tg_find_number(nodes_json):
     return tgbot.find_number(nodes_json)
 
@@ -3030,10 +2993,6 @@ def tg_known_say(number):
 def tg_clear_choice():
     tgbot.clear_choice()
     return "ok"
-
-
-def psc_find(no):
-    return json.dumps(psc.find_result(no) or {})
 
 
 def lib_status():

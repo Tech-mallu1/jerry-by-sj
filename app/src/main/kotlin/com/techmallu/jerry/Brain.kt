@@ -71,9 +71,6 @@ object Brain {
 
     // ---- library (dictionaries, books) and the Gmail address scan: slow, run on a thread
     fun libDownload(key: String): String = try { module("brain").callAttr("lib_download", key).toString() } catch (e: Throwable) { "That download failed: " + (e.message ?: "") }
-    fun pscScan(nodesJson: String): String = try { module("brain").callAttr("psc_scan", nodesJson).toString() } catch (_: Throwable) { "{\"kind\":\"unknown\"}" }
-    fun pscFinish(resultsJson: String): String = try { module("brain").callAttr("psc_finish", resultsJson, "en").toString() } catch (_: Throwable) { "I finished, but I couldn't make the summary." }
-    fun pscNeedCode(on: Boolean) { try { module("brain").callAttr("psc_need_code", on) } catch (_: Throwable) {} }
     fun tgFindNumber(nodesJson: String): String = try { module("brain").callAttr("tg_find_number", nodesJson).toString() } catch (_: Throwable) { "" }
     fun tgReply(nodesJson: String, marker: String): String = try { module("brain").callAttr("tg_reply", nodesJson, marker).toString() } catch (_: Throwable) { "{}" }
     fun tgFinishLookup(number: String, reply: String): String = try { module("brain").callAttr("tg_finish_lookup", number, reply).toString() } catch (_: Throwable) { "I got a reply but couldn't read it." }
@@ -82,7 +79,6 @@ object Brain {
     fun tgDefault(optsJson: String): Int = try { module("brain").callAttr("tg_default", optsJson).toInt() } catch (_: Throwable) { 0 }
     fun tgClearChoice() { try { module("brain").callAttr("tg_clear_choice") } catch (_: Throwable) {} }
     fun tgKnown(number: String): String = try { module("brain").callAttr("tg_known_say", number).toString() } catch (_: Throwable) { "" }
-    fun pscFind(no: String): String = try { module("brain").callAttr("psc_find", no).toString() } catch (_: Throwable) { "{}" }
     fun libStatus(): String = try { module("brain").callAttr("lib_status").toString() } catch (_: Throwable) { "{}" }
     fun libAddFile(name: String, path: String): String = try { module("brain").callAttr("lib_add_file", name, path).toString() } catch (e: Throwable) { "I couldn't add that file." }
     fun gmailScan(user: String, pass: String): String = try { module("brain").callAttr("gmail_scan", user, pass, 0).toString() } catch (e: Throwable) { "The Gmail scan failed: " + (e.message ?: "") }

@@ -25,7 +25,7 @@ Every command goes through six filters. Switch any of them off in the Modes card
 - 1 Google AI mode: open questions go to Google AI Mode. Off = Jerry never uses Google for answers.
 - 2 Basic navigation: calls, apps, clicks, Claude/GitHub, TV, alarms, mark mode, Truecaller bot.
 - 3 Air hand mode: hand gestures through the front camera.
-- 4 Job hunt: Naukri / LinkedIn / Indeed / Apna, PSC, Gmail jobs, resume.
+- 4 Job hunt: Naukri / LinkedIn / Indeed / Apna, Gmail jobs, resume.
 - 5 My learning: whatever Jerry can't do is saved with a number to learn from later.
 - 6 Automation: Telegram movie bot and similar.
 
@@ -142,7 +142,7 @@ Join marked spots, taught workflows and app steps into one workflow.
 - Add blocks: marked spot, workflow, open app, close app, Google search, find & tap text/site, type, press search, wait, back, home, scroll.
 - Tap a block to change it; ↑ ↓ reorder; ✕ removes. Name it and Save (or Save & run).
 - Run: "run flowchart <name>" or "run workflow <name>".
-- Example: Google "kerala psc thulasi" → Find & tap thulasi.psc.kerala.gov.in → Find & tap Notifications.
+- Example: Google "kerala tourism" → Find & tap keralatourism.org → Find & tap Packages.
 
 **Best way:**
 - For a website, type the address (https:// and the path are ignored).
@@ -223,7 +223,7 @@ Look for words on the current screen, scrolling as needed, and read out the text
 Jerry asks for each step, one at a time, then asks for a name.
 
 - Say "create a flowchart". Jerry asks "Step 1?". Say a step, for example "open chrome".
-- Then "search kerala psc thulasi login", "zoom towards user id", "tap psc user id", "wait 5 seconds"...
+- Then "search kerala example login", "zoom towards user id", "tap login id", "wait 5 seconds"...
 - Say "undo" to remove the last step, "cancel" to throw it away, "done" to save. Jerry asks for a name.
 
 **Best way:**
@@ -316,11 +316,10 @@ Edit your stored resume by voice and export a PDF.
 **Best way:**
 - Update the resume here first, then run job hunt.
 
-### Vacancy alerts (PSC) and Gmail jobs
-Kerala PSC Thulasi notifications, eligibility and job mails.
+### Vacancy alerts and Gmail jobs
+News about new Kerala PSC, forensic and cyber openings, and job mails.
 
-- Set it up in the KPSC Thulasi and Job and vacancy alerts cards.
-- Use a flowchart to open the Thulasi site and tap a section.
+- Set it up in the Job and vacancy alerts card and the Gmail jobs card.
 
 ## Life and fun
 
