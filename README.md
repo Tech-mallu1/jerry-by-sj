@@ -528,3 +528,6 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 
 ## v1.39.1 — build check fix
 - The workflow's "upload is complete" check still required BusWatch.kt (removed with Chalo); it now checks Notice.kt. Replace .github/workflows/build.yml in the repo with the one in this zip.
+
+## v1.39.2 — build fix
+- MainActivity: unescaped quotes in the Job hunt card text (said "apply on Indeed") broke Kotlin compilation; escaped.

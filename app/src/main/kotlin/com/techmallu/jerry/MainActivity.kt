@@ -579,7 +579,7 @@ class MainActivity : AppCompatActivity() {
 
         val cjh = card(col, "Job hunt (Naukri, LinkedIn, Indeed, Apna)")
         cjh.addView(button("Choose the resume to upload", false) { startActivity(Intent(this, ResumePickActivity::class.java)) }, matchWrap())
-        cjh.addView(text("Say \"apply for jobs\". Jerry refreshes your resume on Naukri, then applies to beginner cyber security and digital forensic roles in the Naukri, LinkedIn, Indeed and Apna apps (say "apply on Indeed" or "apply on Apna" for one). Keep the phone unlocked.",
+        cjh.addView(text("Say \"apply for jobs\". Jerry refreshes your resume on Naukri, then applies to beginner cyber security and digital forensic roles in the Naukri, LinkedIn, Indeed and Apna apps (say \"apply on Indeed\" or \"apply on Apna\" for one). Keep the phone unlocked.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
         cjh.addView(text(Prefs.str(this, "jobhunt_last", "No run yet."), 12f, color = C_SECONDARY), matchWrap())
         cjh.addView(box("Applications per site per run (default 8)", "jobhunt_max", false), matchWrap())
