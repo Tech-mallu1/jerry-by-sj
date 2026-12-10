@@ -870,7 +870,7 @@ class MainActivity : AppCompatActivity() {
         val pkg = Brain.teachRemark(label)
         if (pkg.isEmpty()) { toast("That has no marked spot."); return }
         if (pkg != "-") packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        toast("Tap the new spot for \"$label\".")
+        toast("Move the dot onto the new spot for \"$label\", then press MARK HERE.")
         android.os.Handler(mainLooper).postDelayed({ JerryAccessibilityService.instance?.let { MarkOverlay.start(it) } }, 1800)
     }
 

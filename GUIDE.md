@@ -219,6 +219,17 @@ Look for words on the current screen, scrolling as needed, and read out the text
 ## Learning
 
 
+### Mark with the moving dot, captcha with Lens
+Place a dot exactly on a box, and let Google Lens read a captcha.
+
+- Say "mark mode". Drag anywhere to move the dot, tap to jump it, use the arrows to nudge it, press MARK HERE, then say the name.
+- In the flowchart maker add "+ Captcha (Google Lens)" with the spot on the captcha picture, then a marked spot for the box, then "+ Type captcha".
+
+**Best way:**
+- Needs Circle to Search (long-press the navigation handle).
+
+**Needs:** Accessibility on.
+
 ### Record a flowchart from what you do
 Do the steps by hand once; Jerry writes them down as a flowchart.
 

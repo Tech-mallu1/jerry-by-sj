@@ -267,6 +267,21 @@
  },
  {
   "group": "Learning",
+  "title": "Mark with the moving dot, captcha with Lens",
+  "what": "Place a dot exactly on a box, and let Google Lens read a captcha.",
+  "how": [
+   "Say \"mark mode\". Drag anywhere to move the dot, tap to jump it, use the arrows to nudge it, press MARK HERE, then say the name.",
+   "In the flowchart maker add \"+ Captcha (Google Lens)\" with the spot on the captcha picture, then a marked spot for the box, then \"+ Type captcha\"."
+  ],
+  "tips": [
+   "Needs Circle to Search (long-press the navigation handle)."
+  ],
+  "check": [
+   "Accessibility on."
+  ]
+ },
+ {
+  "group": "Learning",
   "title": "Record a flowchart from what you do",
   "what": "Do the steps by hand once; Jerry writes them down as a flowchart.",
   "how": [

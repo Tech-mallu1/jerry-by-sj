@@ -100,7 +100,8 @@ object Teach {
         // analyze charts: {keyword} is filled in, and the lines read off the screen are collected for the spoken summary
         val vars = flow.optJSONObject("vars")
         val keyword = vars?.optString("keyword") ?: ""
-        fun sub(s: String, enc: Boolean = false): String = s.replace("{keyword}", if (enc) Uri.encode(keyword) else keyword)
+        var captcha = ""      // letters read off the captcha by Google Lens; typed by a Type block holding {captcha}
+        fun sub(s: String, enc: Boolean = false): String = s.replace("{captcha}", captcha).replace("{keyword}", if (enc) Uri.encode(keyword) else keyword)
         val collected = ArrayList<String>()
         var counter = 0
         fun words(s: String): List<String> = Regex("[a-z0-9]+").findAll(s.lowercase()).map { it.value }.toList()
@@ -195,6 +196,46 @@ object Teach {
                             else { svc.swipe(st.optString("dir", "down")); main.postDelayed(step, 1200) }
                         }
                     }.start()
+                    return@Runnable
+                }
+                "captcha" -> {
+                    // Circle to Search on the captcha picture (long-press the bottom bar, circle it), read the letters off
+                    // the answer, then press back until the original app is in front again.
+                    val sample = st.optJSONObject("s")
+                    val dm = ctx.resources.displayMetrics
+                    if (sample == null || !sample.has("x")) { end(false, "Mark the captcha picture first."); return@Runnable }
+                    val origPkg = try { svc.foregroundPkg() } catch (_: Throwable) { "" }
+                    val sw = sample.optInt("sw", dm.widthPixels).coerceAtLeast(1); val sh = sample.optInt("sh", dm.heightPixels).coerceAtLeast(1)
+                    val cx = sample.optInt("x") * dm.widthPixels.toFloat() / sw
+                    val cy = sample.optInt("y") * dm.heightPixels.toFloat() / sh
+                    svc.holdAt(dm.widthPixels / 2f, dm.heightPixels - 24f, 900)
+                    main.postDelayed({ svc.circleAround(cx, cy, dm.widthPixels * 0.19f, dm.heightPixels * 0.024f) }, 2600)
+                    var polls = 0
+                    fun goBack(n: Int) {
+                        val now = try { svc.foregroundPkg() } catch (_: Throwable) { "" }
+                        if (now == origPkg || n >= 5) {
+                            if (captcha.isNotEmpty()) { i++; tries = 0; main.postDelayed(step, 800) }
+                            else end(false, "I couldn't read the captcha.")
+                        } else { svc.back(); main.postDelayed({ goBack(n + 1) }, 1000) }
+                    }
+                    lateinit var poll: Runnable
+                    poll = Runnable {
+                        Thread {
+                            val sn = try { svc.snapshot() } catch (_: Throwable) { null }
+                            var code = ""
+                            if (sn != null && sn.pkg != origPkg) try {
+                                val arr = JSONArray(sn.json); val lines = JSONArray()
+                                for (k in 0 until arr.length()) { val o = arr.getJSONObject(k); lines.put(o.optString("t")); lines.put(o.optString("d")) }
+                                code = Brain.captchaFrom(lines.toString())
+                            } catch (_: Throwable) {}
+                            main.post {
+                                if (code.isNotEmpty()) { captcha = code; goBack(0) }
+                                else if (++polls > 26) goBack(0)
+                                else main.postDelayed(poll, 1000)
+                            }
+                        }.start()
+                    }
+                    main.postDelayed(poll, 4500)
                     return@Runnable
                 }
                 "search" -> { Actions.pressSearch(); i++; tries = 0; main.postDelayed(step, 1200); return@Runnable }

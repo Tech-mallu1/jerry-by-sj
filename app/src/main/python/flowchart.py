@@ -20,6 +20,8 @@ Analyze blocks (a chart that uses {keyword} becomes an analyze chart: "analyze i
   pick {text}                tap the on-screen result that best matches the words (default {keyword}); notes the other matches
   read {scrolls}             read the text on screen, scrolling down that many times (description, specifications, ratings)
   gallery {n}                swipe through the product pictures n times (reads their labels)
+  captcha {name}             read the letters of the marked captcha picture with Google Lens (Circle to Search); a Type block
+                             holding {captcha} then types them
   report                     say what was found (price, rating, colours, storage, key specs); added at the end when missing
 """
 import json
@@ -71,6 +73,8 @@ def blocks_text(b):
         return "Swipe through %d pictures" % int(b.get("n", 3))
     if t == "report":
         return "Say what was found"
+    if t == "captcha":
+        return "Read captcha " + b.get("name", "") + " with Google Lens"
     return {"search": "Press search", "back": "Press back", "home": "Press home"}.get(t, str(t))
 
 
@@ -126,11 +130,42 @@ def compile_blocks(blocks, depth=0):
             steps.append({"k": "read", "scrolls": max(0, min(int(b.get("scrolls", 0)), 12))})
         elif t == "gallery":
             steps.append({"k": "gallery", "n": max(1, min(int(b.get("n", 3)), 10))})
+        elif t == "captcha":
+            lst = teach._D["items"].get(teach.norm_label(b.get("name", ""))) or []
+            if lst:
+                steps.append({"k": "captcha", "l": b.get("name", ""), "s": lst[-1]})
+            else:
+                missing.append(b.get("name", ""))
         elif t == "report":
             steps.append({"k": "report"})
         elif t in ("search", "back", "home"):
             steps.append({"k": t})
     return steps, missing
+
+
+_SPACED = re.compile(r"(?<![A-Za-z0-9])((?:[A-Za-z0-9] ){3,9}[A-Za-z0-9])(?![A-Za-z0-9])")
+_AFTER = re.compile(r"(?i:\b(?:code|characters?|text|reads?|shows?|says?|is)\b)[\s:\"“'(]*([A-Za-z0-9]{4,8})(?![A-Za-z0-9])")
+
+
+def captcha_from(lines_json):
+    """The captcha letters in the text Google Lens / Circle to Search shows ("... shown in the box (D G X Q V Q in your
+    screenshot)"). Spaced single characters first, then a 4-8 character word after code / characters / text. Case is kept.
+    Empty when nothing looks like a captcha."""
+    try:
+        lines = [str(x) for x in json.loads(lines_json)]
+    except Exception:
+        return ""
+    for ln in lines:
+        m = _SPACED.search(ln)
+        if m:
+            return m.group(1).replace(" ", "")
+    for ln in lines:
+        for m in _AFTER.finditer(ln):
+            c = m.group(1)
+            if re.fullmatch(r"[A-Za-z][a-z]+", c) or c.islower():       # an ordinary word, not captcha letters
+                continue
+            return c
+    return ""
 
 
 def lists():

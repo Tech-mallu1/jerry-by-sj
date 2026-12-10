@@ -701,6 +701,25 @@ class JerryAccessibilityService : AccessibilityService() {
 
     private fun tap(x: Float, y: Float) = stroke(x, y, x, y, 30)
 
+    /** Press and hold one spot (long press), e.g. the bottom bar handle that starts Circle to Search. */
+    fun holdAt(x: Float, y: Float, ms: Long): Boolean = stroke(x, y, x, y, ms)
+
+    /** Draw a loop (ellipse) around a point with one finger, like circling something for Circle to Search. */
+    fun circleAround(cx: Float, cy: Float, rx: Float, ry: Float, ms: Long = 700): Boolean {
+        Teach.markSelf()
+        selfUntil = SystemClock.uptimeMillis() + ms + 350
+        val p = Path()
+        val n = 28
+        for (i in 0..n + 2) {
+            val a = -Math.PI / 2 + 2 * Math.PI * i / n
+            val x = (cx + rx * Math.cos(a)).toFloat().coerceAtLeast(1f)
+            val y = (cy + ry * Math.sin(a)).toFloat().coerceAtLeast(1f)
+            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, ms.coerceAtLeast(1))).build()
+        return dispatchGesture(g, null, null)
+    }
+
     /** Double-tap at a point: Chrome zooms into that part of the page. */
     fun doubleTapAt(x: Int, y: Int): Boolean {
         val first = tap(x.toFloat(), y.toFloat())

@@ -114,6 +114,10 @@ S("Everyday", "Find and read on screen", "Look for words on the current screen, 
   ["Say \"find refund policy on this screen\", \"where is battery on this page\" or \"find warranty and read it\".",
    "Jerry scrolls down, then back up, until the words appear, and reads the lines around them. \"scroll down and click all details\" does the same and taps it."],
   ["It reads what accessibility can see; text drawn inside pictures may be missed."], ["Accessibility on."])
+S("Learning", "Mark with the moving dot, captcha with Lens", "Place a dot exactly on a box, and let Google Lens read a captcha.",
+  ["Say \"mark mode\". Drag anywhere to move the dot, tap to jump it, use the arrows to nudge it, press MARK HERE, then say the name.",
+   "In the flowchart maker add \"+ Captcha (Google Lens)\" with the spot on the captcha picture, then a marked spot for the box, then \"+ Type captcha\"."],
+  ["Needs Circle to Search (long-press the navigation handle)."], ["Accessibility on."])
 S("Learning", "Record a flowchart from what you do", "Do the steps by hand once; Jerry writes them down as a flowchart.",
   ["Say \"create a flowchart from opening flipkart\". Jerry opens the app and starts watching.",
    "Do the steps yourself: tap, type, scroll. Say \"save the flowchart\" when done. It is saved under the app's name and appears in the Learned card, where you can edit it.",

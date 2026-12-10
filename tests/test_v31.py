@@ -305,3 +305,21 @@ def test_find_record_joblog_callnotes_callopts():
     assert phototools.call_opts("call amma")[:2] == (False, False)
     c = json.loads(brain.handle("call amma on speaker"))
     assert c["action"]["kind"] == "call" and c["action"]["speaker"] is True and c["action"]["record"] is False
+
+
+def test_captcha_from_lens_text():
+    import json
+    import flowchart
+    lines = json.dumps(["AI Overview", "Type the exact characters shown in the box (D G X Q V Q in your screenshot). Note that"])
+    assert flowchart.captcha_from(lines) == "DGXQVQ"
+    assert flowchart.captcha_from(json.dumps(["The code is aB3kQ9 ok"])) == "aB3kQ9"
+    assert flowchart.captcha_from(json.dumps(["1. User ID", "Access Code"])) == ""
+
+
+def test_captcha_block_compiles():
+    import flowchart, teach
+    teach._D["items"]["psc captcha picture"] = [{"pkg": "com.android.chrome", "x": 855, "y": 610, "sw": 1080, "sh": 2400, "mark": True}]
+    steps, miss = flowchart.compile_blocks([{"t": "captcha", "name": "psc captcha picture"}, {"t": "type", "text": "{captcha}"}])
+    assert not miss and steps[0]["k"] == "captcha" and steps[0]["s"]["x"] == 855 and steps[1]["text"] == "{captcha}"
+    assert flowchart.compile_blocks([{"t": "captcha", "name": "nothing here"}])[1] == ["nothing here"]
+    del teach._D["items"]["psc captcha picture"]
