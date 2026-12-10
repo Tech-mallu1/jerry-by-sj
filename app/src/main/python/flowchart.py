@@ -178,6 +178,16 @@ def captcha_from(lines_json):
         m = _SPACED.search(ln)
         if m:
             return m.group(1).replace(" ", "")
+    # Google Lens: "The access code in the selected box is:" and then the letters alone in their own box
+    prev = ""
+    for ln in lines:
+        cur = ln.strip()
+        if not cur:
+            continue
+        if (re.fullmatch(r"[A-Za-z0-9]{4,8}", cur) and re.search(r"(?i)\b(?:code|captcha|characters?|text|letters)\b|is:?$", prev)
+                and not re.fullmatch(r"[A-Za-z][a-z]+", cur) and not cur.islower()):
+            return cur
+        prev = cur
     for ln in lines:
         for m in _AFTER.finditer(ln):
             c = m.group(1)

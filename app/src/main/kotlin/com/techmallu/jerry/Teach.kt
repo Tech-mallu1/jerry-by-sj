@@ -254,7 +254,7 @@ object Teach {
                         if (api < 28 || !svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)) { fail("I couldn't take the screenshot."); return@Thread }
                         sleep(3000)
                         if (!Actions.openApp(ctx, "com.google.android.apps.photos")) { fail("Google Photos isn't installed."); return@Thread }
-                        sleep(3500)
+                        sleep(6500)       // Photos needs time to load (3 s more than before)
                         // the newest picture: the first square thumbnail at the top of the grid (not a video)
                         var thumb: IntArray? = null
                         for (attempt in 0 until 6) {
@@ -277,6 +277,7 @@ object Teach {
                         if (!clickAny(listOf("google lens", "lens"), 6000)) { fail("I couldn't find Google Lens in the photo menu."); return@Thread }
                         // read the answer
                         var code = ""
+                        var found: List<JSONObject> = emptyList()
                         for (n in 0 until 40) {
                             sleep(1000)
                             val (pkg, list) = nodes()
@@ -284,7 +285,22 @@ object Teach {
                             val lines = JSONArray()
                             for (o in list) { lines.put(o.optString("t")); lines.put(o.optString("d")) }
                             code = Brain.captchaFrom(lines.toString())
-                            if (code.isNotEmpty()) break
+                            if (code.isNotEmpty()) { found = list; break }
+                        }
+                        if (code.isNotEmpty()) {
+                            // select the letters (long press) and press Copy, like by hand; if that fails put them on the clipboard directly
+                            var copied = false
+                            val letters = found.firstOrNull { o -> o.optString("t").trim() == code || o.optString("d").trim() == code }
+                            val lb = letters?.let { box(it) }
+                            if (lb != null) {
+                                svc.holdAt((lb[0] + lb[2]) / 2f, (lb[1] + lb[3]) / 2f, 800)
+                                sleep(1100)
+                                copied = clickAny(listOf("copy"), 2500)
+                            }
+                            if (!copied) try {
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("captcha", code))
+                            } catch (_: Throwable) {}
                         }
                         // back to the page
                         if (origPkg.isNotEmpty()) Actions.openApp(ctx, origPkg) else svc.home()

@@ -587,3 +587,9 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 - Then add a marked spot on the captcha box and "+ Type captcha" (by voice: "type captcha"). The letters are kept between steps, so building by voice works too. The screenshot stays in your gallery; delete it yourself.
 - Needs accessibility on, Android 9 or newer for the screenshot, Google Photos and Google Lens. Unlike the Circle to Search block, nothing depends on the bottom-bar long press. If Photos shows a different newest picture first (for example it has not found the screenshot yet) the wrong picture is read and Jerry says it couldn't read the captcha.
 - Not compiled; not tried on a phone.
+
+## v1.48.1 — captcha via Photos: reads the letters when Lens shows them on their own line, copies them
+- Fix: Lens sometimes answers "The access code in the selected box is:" and puts the letters alone in a box below. Jerry now reads that form too (before it only understood the letters inside a sentence, so it said "I couldn't read the captcha").
+- Jerry now selects the letters (long press) and presses Copy like you do; if the Copy button is not found it puts the letters on the clipboard directly. "Type captcha" then types them.
+- 3 more seconds of waiting after Google Photos opens (6.5 s in all).
+- Not compiled; not tried on a phone.

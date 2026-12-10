@@ -378,3 +378,10 @@ def test_captcha_photo_route():
     assert not miss and steps[0] == {"k": "captcha_photo", "l": "captcha"} and steps[1]["text"] == "{captcha}"
     assert flowchart.parse_step("read captcha")["blocks"] == [{"t": "captcha_photo"}]
     assert flowchart.parse_step("type captcha")["blocks"] == [{"t": "type", "text": "{captcha}"}]
+
+
+def test_captcha_lens_letters_on_own_line():
+    import json, flowchart
+    lines = ["AI Mode", "All", "AI Overview", "", "The access code in the selected box is:", "6R2K9H"]
+    assert flowchart.captcha_from(json.dumps(lines)) == "6R2K9H"
+    assert flowchart.captcha_from(json.dumps(["The text is:", "Visual", "2026"])) == ""
