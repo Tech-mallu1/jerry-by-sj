@@ -97,6 +97,7 @@ class FlowActivity : Activity() {
         val bar = LinearLayout(this).apply { gravity = Gravity.CENTER }
         bar.addView(chip("Save") { save() })
         bar.addView(chip("Save & run") { save(true) })
+        bar.addView(chip("Delete") { confirmDelete(nameBox.text.toString().trim()) })
         bar.addView(chip("Clear") { blocks = JSONArray(); redraw() })
         bar.addView(chip("Close") { finish() })
         root.addView(bar)
@@ -110,9 +111,12 @@ class FlowActivity : Activity() {
             runOnUiThread {
                 info = j; saved.removeAllViews()
                 val ch = j.optJSONObject("charts") ?: JSONObject()
-                for (k in ch.keys()) saved.addView(chip(k) {
+                val order = j.optJSONArray("order")
+                val names = ArrayList<String>()
+                if (order != null) for (x in 0 until order.length()) names.add(order.getString(x)) else for (k in ch.keys()) names.add(k)
+                for ((n, k) in names.withIndex()) saved.addView(chip("${n + 1}. $k") {
                     nameBox.setText(k); blocks = ch.optJSONArray(k) ?: JSONArray(); redraw()
-                })
+                }.also { it.setOnLongClickListener { confirmDelete(k); true } })
                 val want = intent.getStringExtra("edit")
                 if (want != null) {
                     intent.removeExtra("edit"); nameBox.setText(want)
@@ -122,6 +126,18 @@ class FlowActivity : Activity() {
                 if (ch.length() == 0) saved.addView(TextView(this).apply { text = "No saved flowcharts yet"; setTextColor(Color.GRAY); textSize = 12f })
             }
         }.start()
+    }
+
+    /** Delete a saved flowchart (tap Delete with its name in the box, or long-press its number chip). */
+    private fun confirmDelete(name: String) {
+        if (name.isEmpty()) { Toast.makeText(this, "Pick a flowchart first (tap its number), then Delete.", Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setTitle("Delete flowchart “$name”?").setMessage("The numbers of the flowcharts after it move up by one.")
+            .setPositiveButton("Delete") { _, _ ->
+                Thread {
+                    val msg = Brain.chartDelete(name)
+                    runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show(); nameBox.setText(""); blocks = JSONArray(); redraw(); reload() }
+                }.start()
+            }.setNegativeButton("Cancel", null).show()
     }
 
     private fun add(o: JSONObject) { blocks.put(o); redraw() }

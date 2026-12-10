@@ -1296,7 +1296,14 @@ def _flow_build(raw, lang):
                 return _say("no_app", lang, x=b["label"])
     n = flowchart.guided_add(blocks)
     _S["wait"] = "flow_build"; _S["lang"] = lang
-    return _out("say", _txt(lang, "%s. Step %d?" % (flowchart.blocks_text(blocks[0]), n + 1), "%s. സ്റ്റെപ്പ് %d?" % (flowchart.blocks_text(blocks[0]), n + 1)), lang)
+    steps, _miss = flowchart.compile_blocks(blocks)
+    nxt = _txt(lang, "Step %d?" % (n + 1), "സ്റ്റെപ്പ് %d?" % (n + 1))
+    if not steps:
+        return _out("say", _txt(lang, "%s. %s" % (flowchart.blocks_text(blocks[0]), nxt), "%s. %s" % (flowchart.blocks_text(blocks[0]), nxt)), lang)
+    # the step is done for real first; the next step is asked only after it has run
+    act = {"kind": "flow_step", "steps": steps, "next_say": nxt}
+    return _simple_action(act, flowchart.blocks_text(blocks[0]) + ".", lang, ok=nxt,
+                          fail=_txt(lang, "That step didn't work. Say undo to remove it, or say the step again.", "ആ സ്റ്റെപ്പ് നടന്നില്ല. ഒഴിവാക്കാൻ അൺഡു എന്ന് പറയൂ, അല്ലെങ്കിൽ വീണ്ടും പറയൂ."))
 
 
 # ---------------------------------------------------------------- main entry

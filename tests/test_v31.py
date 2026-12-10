@@ -334,10 +334,12 @@ def test_guided_flowchart_and_zoom_text():
     brain.set_context("[]", json.dumps([{"label": "Chrome", "pkg": "com.android.chrome"}]))
     assert "Step 1" in json.loads(brain.handle("create a flowchart"))["say"]
     r = json.loads(brain.handle("search kerala psc thulasi login"))
-    assert "Step 2" in r["say"] and flowchart.guided_blocks()[-1] == {"t": "google", "query": "kerala psc thulasi login"}
+    assert r["type"] == "execute" and r["action"]["kind"] == "flow_step" and r["action"]["ok_say"] == "Step 2?"
+    assert r["action"]["steps"][0]["k"] == "url" and flowchart.guided_blocks()[-1] == {"t": "google", "query": "kerala psc thulasi login"}
     r = json.loads(brain.handle("zoom towards user id"))
-    assert "Step 3" in r["say"] and flowchart.guided_blocks()[-1] == {"t": "zoom", "text": "user id"}
-    assert "Step 2" in json.loads(brain.handle("open chrome"))["say"] or True
+    assert r["action"]["ok_say"] == "Step 3?" and r["action"]["steps"] == [{"k": "zoom", "text": "user id", "l": "user id"}] and flowchart.guided_blocks()[-1] == {"t": "zoom", "text": "user id"}
+    ro = json.loads(brain.handle("open chrome"))
+    assert ro["action"]["steps"][0] == {"k": "open", "pkg": "com.android.chrome", "l": "Chrome"} and ro["action"]["ok_say"] == "Step 4?"
     flowchart._G["blocks"] = flowchart._G["blocks"][:2]
     brain.handle("wait 5 seconds")
     assert flowchart.guided_blocks()[-1] == {"t": "wait", "ms": 5000}
@@ -350,3 +352,20 @@ def test_guided_flowchart_and_zoom_text():
     assert not miss and steps[1] == {"k": "zoom", "text": "user id", "l": "user id"}
     assert flowchart.web_address("thulasi dot psc dot kerala dot gov dot in") == "https://thulasi.psc.kerala.gov.in"
     flowchart._charts().pop("psc login", None); teach._D["flows"].pop("psc login", None)
+
+
+def test_flowchart_numbers_and_delete():
+    import json, flowchart, brain, teach
+    for k in list(flowchart._charts()): flowchart.delete(k)
+    flowchart.save("alpha x", json.dumps([{"t": "wait", "ms": 1000}]))
+    flowchart.save("beta y", json.dumps([{"t": "wait", "ms": 2000}]))
+    assert flowchart.names() == ["alpha x", "beta y"]
+    for s, want in (("run flowchart 2", "beta y"), ("run flowchart number 1", "alpha x"), ("flowchart two", "beta y"), ("run flowchart beta y", "beta y")):
+        r = flowchart.parse(s)
+        assert r["say"] == "Running %s." % want, s
+    assert "I don't have a flowchart 5" in flowchart.parse("run flowchart 5")["say"]
+    assert flowchart.parse("list flowcharts")["say"] == "Flowcharts: 1 alpha x, 2 beta y."
+    assert json.loads(flowchart.lists())["order"] == ["alpha x", "beta y"]
+    assert flowchart.parse("delete flowchart 1")["say"] == "Deleted flowchart alpha x."
+    assert flowchart.names() == ["beta y"] and flowchart.parse("run flowchart 1")["say"] == "Running beta y."
+    flowchart.delete("beta y")

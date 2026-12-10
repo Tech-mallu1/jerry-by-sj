@@ -182,9 +182,26 @@ def captcha_from(lines_json):
     return ""
 
 
+def names():
+    """Saved flowcharts in the order they were first saved: that order gives each one its number."""
+    return list(_charts().keys())
+
+
+def resolve(token):
+    """'2', 'number 2', 'two' -> the 2nd flowchart's name; a name -> that name; None when there is no such flowchart."""
+    tok = re.sub(r"(?i)^(?:number|no\.?|#)\s*", "", str(token or "").strip())
+    key = teach.norm_label(tok)
+    if key.isdigit():
+        i = int(key) - 1
+        n = names()
+        return n[i] if 0 <= i < len(n) else None
+    return key if key in _charts() else None
+
+
 def lists():
     """Everything the editor can offer, as JSON."""
     return json.dumps({
+        "order": names(),
         "items": sorted(teach._D["items"].keys()),
         "flows": sorted(k for k in teach._D["flows"].keys() if k not in _charts()),
         "charts": {k: v.get("blocks", []) for k, v in _charts().items()},
@@ -208,7 +225,7 @@ def save(name, blocks_json):
     _charts()[key] = {"name": key, "blocks": blocks}
     teach._D["flows"][key] = {"name": key, "pkg": "", "steps": steps}
     teach._save()
-    return "Saved the flowchart %s with %d blocks. Say run flowchart %s." % (key, len(blocks), key)
+    return "Saved the flowchart %s with %d blocks. It is number %d. Say run flowchart %d." % (key, len(blocks), names().index(key) + 1, names().index(key) + 1)
 
 
 def delete(name):
@@ -222,6 +239,8 @@ def delete(name):
 
 _EDIT = re.compile(r"(?i)^\s*(?:(?:jerry|hey jerry)[, ]+)?(?:(?:open|edit|make|create|build|new|show|start)\s+)?(?:a\s+|the\s+|my\s+|new\s+)?flow[\s-]?charts?(?:\s+maker|\s+editor)?\s*$")
 _RUN = re.compile(r"(?i)^\s*(?:run|start|do|play)\s+(?:the\s+|my\s+)?flow[\s-]?chart\s+(?P<n>.+?)\s*$")
+_RUN2 = re.compile(r"(?i)^\s*(?:(?:jerry|hey jerry)[, ]+)?flow[\s-]?chart\s+(?:number\s+|no\.?\s*|#)?(?P<n>\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*$")
+_DEL = re.compile(r"(?i)^\s*(?:(?:jerry|hey jerry)[, ]+)?(?:delete|remove|forget)\s+(?:the\s+|my\s+)?flow[\s-]?chart\s+(?P<n>.+?)\s*$")
 _LIST = re.compile(r"(?i)^\s*(?:list|what are)\s+(?:my\s+|the\s+)?flow\s?charts?\s*$")
 
 
@@ -229,18 +248,25 @@ def parse(raw):
     """-> {"say":..., "action":...} or None."""
     if _EDIT.match(raw):
         return {"say": "Opening the flowchart maker.", "action": {"kind": "flow_editor", "fail_say": "I couldn't open it."}}
-    m = _RUN.match(raw)
+    m = _RUN.match(raw) or _RUN2.match(raw)
     if m:
-        key = teach.norm_label(m.group("n"))
-        f = teach._D["flows"].get(key)
-        if not f or key not in _charts():
-            have = ", ".join(sorted(_charts().keys())[:6])
-            return {"say": "I don't have a flowchart called %s.%s" % (key, (" I have " + have + ".") if have else "")}
+        key = resolve(m.group("n"))
+        if not key or key not in _charts() or not teach._D["flows"].get(key):
+            have = ", ".join("%d %s" % (i + 1, k) for i, k in enumerate(names()[:8]))
+            return {"say": "I don't have a flowchart %s.%s" % (m.group("n"), (" I have " + have + ".") if have else "")}
+        f = teach._D["flows"][key]
         return {"say": "Running %s." % key,
                 "action": {"kind": "teach", "op": "run", "flow": f, "fail_say": "I got stuck while running %s." % key}}
+    m = _DEL.match(raw)
+    if m:
+        key = resolve(m.group("n"))
+        if not key:
+            return {"say": "I don't have a flowchart %s." % m.group("n")}
+        delete(key)
+        return {"say": "Deleted flowchart %s." % key}
     if _LIST.match(raw):
-        names = sorted(_charts().keys())
-        return {"say": ("Flowcharts: " + ", ".join(names) + ".") if names else "No flowcharts yet. Say open flowchart."}
+        nm = names()
+        return {"say": ("Flowcharts: " + ", ".join("%d %s" % (i + 1, k) for i, k in enumerate(nm)) + ".") if nm else "No flowcharts yet. Say open flowchart."}
     return None
 
 

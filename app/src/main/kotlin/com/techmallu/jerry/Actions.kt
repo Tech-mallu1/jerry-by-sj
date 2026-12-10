@@ -83,6 +83,11 @@ object Actions {
                         JSONObject().put("k", "click_text").put("text", a.optString("text")).put("dir", a.optString("dir", "down")).put("max", 14)))
                     Teach.run(ctx, flow) { ok, msg -> note = if (ok) "Tapped ${a.optString("text")}." else msg; noteLang = "en"; done(ok) }
                 }
+                "flow_step" -> {
+                    // one step of "create a flowchart": do it now, then Jerry asks for the next one
+                    val flow = JSONObject().put("pkg", "").put("steps", a.optJSONArray("steps") ?: org.json.JSONArray())
+                    Teach.run(ctx, flow) { ok, msg -> note = if (ok) a.optString("next_say") else msg + " Say undo to remove it, or say the step again."; noteLang = "en"; done(ok) }
+                }
                 "zoom_text" -> {
                     val flow = JSONObject().put("pkg", "").put("steps", org.json.JSONArray().put(
                         JSONObject().put("k", "zoom").put("text", a.optString("text"))))

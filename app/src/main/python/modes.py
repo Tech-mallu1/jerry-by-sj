@@ -19,7 +19,7 @@ KIND = {}
 for _k in ("ai_mode", "chat_show", "chat_close", "chat_history"): KIND[_k] = "google_ai"
 for _k in ("airhand",): KIND[_k] = "air_hand"
 for _k in ("psc_run", "psc_code", "psc_forget", "gmail_job", "job_hunt", "resume", "news", "job_log"): KIND[_k] = "job_hunt"
-for _k in ("learn", "teach", "phrase", "flow_record"): KIND[_k] = "learning"
+for _k in ("learn", "teach", "phrase", "flow_record", "flow_step", "zoom_text"): KIND[_k] = "learning"
 for _k in ("tg_movie", "tg_choice"): KIND[_k] = "automation"
 
 
