@@ -45,6 +45,7 @@ class JerryAccessibilityService : AccessibilityService() {
     override fun onDestroy() { instance = null; super.onDestroy() }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (FlowRecorder.active) FlowRecorder.onEvent(this, event)
         if (autoScrolling && SystemClock.uptimeMillis() > selfUntil &&
             (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START || event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
              event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED)) {
@@ -642,6 +643,16 @@ class JerryAccessibilityService : AccessibilityService() {
         } finally {
             recycle(root)
         }
+        // like a hardware keyboard: a real Enter key press when root is available
+        try { if (Priv.hasRoot()) { Thread { Priv.su("input keyevent 66") }.start(); return true } } catch (_: Throwable) {}
+        // last resort: tap the key in the bottom-right corner of the on-screen keyboard (Gboard, Samsung and Xiaomi keyboards put Enter / Search / Go there)
+        try {
+            val kb = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            if (kb != null) {
+                val r = Rect(); kb.getBoundsInScreen(r)
+                if (r.width() > 200 && r.height() > 200) return stroke(r.right - r.width() * 0.07f, r.bottom - r.height() * 0.12f, r.right - r.width() * 0.07f, r.bottom - r.height() * 0.12f, 40)
+            }
+        } catch (_: Exception) {}
         return false
     }
 
@@ -675,6 +686,8 @@ class JerryAccessibilityService : AccessibilityService() {
     // ------------------------------------------------------------ gestures
     /** Until this uptime, touch events are our own gesture, not the person's finger. */
     @Volatile private var selfUntil = 0L
+    /** True while Jerry's own gesture is running (so the flowchart recorder does not record Jerry's taps). */
+    fun isSelfGesture() = SystemClock.uptimeMillis() <= selfUntil
 
     private fun stroke(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long): Boolean {
         Teach.markSelf()

@@ -202,8 +202,60 @@ In Chrome or any search box.
 - "Do a search" or "press the search button" presses the keyboard search key or the Search/Go button.
 - For picking a result, build a flowchart: Google search → Find & tap <term or site>.
 
+## Everyday
+
+
+### Find and read on screen
+Look for words on the current screen, scrolling as needed, and read out the text around them.
+
+- Say "find refund policy on this screen", "where is battery on this page" or "find warranty and read it".
+- Jerry scrolls down, then back up, until the words appear, and reads the lines around them. "scroll down and click all details" does the same and taps it.
+
+**Best way:**
+- It reads what accessibility can see; text drawn inside pictures may be missed.
+
+**Needs:** Accessibility on.
+
+## Learning
+
+
+### Record a flowchart from what you do
+Do the steps by hand once; Jerry writes them down as a flowchart.
+
+- Say "create a flowchart from opening flipkart". Jerry opens the app and starts watching.
+- Do the steps yourself: tap, type, scroll. Say "save the flowchart" when done. It is saved under the app's name and appears in the Learned card, where you can edit it.
+- Taps are saved by the words on the button; passwords are never recorded.
+
+**Best way:**
+- Replace a typed word with {keyword} in the editor to turn it into an analyze chart.
+
+**Needs:** Accessibility on.
+
+## Everyday
+
+
+### Calls with speaker, recording and notes
+Place a call with the speaker on, with the dialer's recording on, and write down what is said.
+
+- "call amma on speaker", "call amma with recording", "call amma on speaker and record".
+- "take notes from call" writes what Jerry hears into Documents/Jerry call notes until you say "stop notes".
+
+**Best way:**
+- Android does not let apps record the other person, so recording presses the Record button of your dialer, if it has one.
+- Call notes only work if the phone lets Jerry's microphone hear the call, normally with the speaker on.
+
+**Needs:** Accessibility on and phone permission.
+
 ## Work and career
 
+
+### What have you applied for
+Ask Jerry which jobs it applied to.
+
+- Say "have you applied for anything" or "jobs applied till now". Jerry says the total, per site, how many today and the latest five.
+
+**Best way:**
+- The list starts from the first job applied after this update.
 
 ### Analyze mode maker
 Teach Jerry to look a product up in a shopping app and tell you what it found.

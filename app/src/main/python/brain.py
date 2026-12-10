@@ -61,10 +61,11 @@ _S = {}
 def reset():
     """End the current flow (typing mode survives; use reset_all for a new session)."""
     typing = _S.get("typing", False)
+    typed = _S.get("typed", False) and typing
     auto = _S.get("autoscroll")
     _S.clear()
     _S.update(wait=None, intent=None, slots={}, pending=None, lang="en",
-              misses=0, last_say="", cands=[], typing=typing, autoscroll=auto)
+              misses=0, last_say="", cands=[], typing=typing, autoscroll=auto, typed=typed)
     return "ok"
 
 
@@ -266,7 +267,8 @@ TYPING_ON = ["start typing", "typing mode", "dictation mode", "start dictation",
              "ടൈപ്പിംഗ് തുടങ്ങ"]
 TYPING_OFF = ["stop typing", "done typing", "end typing", "stop dictation", "typing off", "typing mode off",
               "ടൈപ്പിംഗ് നിർത്ത"]
-ENTER_W = ["press enter", "hit enter", "press search", "press go", "enter key", "submit it",
+ENTER_W = ["press enter", "hit enter", "press search", "press go", "enter key", "submit it", "hit the enter", "press the enter",
+           "hit return", "press return", "tap enter", "hit search", "search it", "hit go",
            "എന്റർ അമർത്ത"]
 CLEAR_W = ["clear text", "clear the text", "delete all text", "erase text", "clear field",
            "ടെക്സ്റ്റ് മായ്ക്ക"]
@@ -1045,7 +1047,8 @@ def _finish_call(lang):
                "fail_say": _txt(lang, "I couldn't start the WhatsApp call.", "വാട്സ്ആപ്പ് കോൾ തുടങ്ങാൻ കഴിഞ്ഞില്ല.")}
         return _confirm(act, "Start a WhatsApp %s with %s?" % (kind_en, name),
                         "%s നെ വാട്സ്ആപ്പ് %s ചെയ്യട്ടെ?" % (name, kind_ml), lang)
-    act = {"kind": "call", "name": name, "phone": s["phone"],
+    _co = _S.get("call_opts") or {}
+    act = {"kind": "call", "name": name, "phone": s["phone"], "speaker": bool(_co.get("speaker")), "record": bool(_co.get("record")),
            "ok_say": "Calling %s." % name if lang == "en" else "%s നെ വിളിക്കുന്നു." % name,
            "fail_say": "I couldn't start the call." if lang == "en" else "വിളിക്കാൻ കഴിഞ്ഞില്ല."}
     return _confirm(act, "Call %s?" % name, "%s നെ വിളിക്കട്ടെ?" % name, lang)
@@ -1328,7 +1331,15 @@ def _handle(text):
             return _simple_action({"kind": "ime_enter"}, "", lang)
         if has_any(t, CLEAR_W):
             return _simple_action({"kind": "clear_text"}, "", lang)
+        _S["typed"] = True
         return _simple_action({"kind": "type", "text": raw.strip()}, "", lang, fail=tr("no_textbox", lang))
+
+    # --- after typing went quiet: "Can I hit enter?"
+    if wait == "enter_ok":
+        reset()
+        if _is_yes(t) or has_any(t, ENTER_W) or t in ("enter", "search", "go", "hit it", "do it"):
+            return _simple_action({"kind": "ime_enter"}, "", lang)
+        return _out("say", _txt(lang, "Okay, I won't.", "ശരി, അമർത്തുന്നില്ല."), lang)
 
     # --- skills pack drill in progress
     if wait == "drill":
@@ -1629,6 +1640,22 @@ def _route(raw, t, lang):
     _cb = phototools.parse_backup(raw)
     if _cb:
         return _simple_action(_cb, _txt(lang, "Saving your cards.", "കാർഡുകൾ സേവ് ചെയ്യുന്നു."), lang, ok=_cb["ok_say"], fail=_cb["fail_say"])
+    for _fn, _say_ in ((phototools.parse_job_log, ""), (phototools.parse_find_read, ""), (phototools.parse_call_notes, "")):
+        _x = _fn(raw)
+        if _x:
+            return _simple_action(_x, " ", lang, ok="", fail=_txt(lang, "I couldn't do that.", "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+    _rc = phototools.parse_record(raw)
+    if _rc:
+        if _rc.get("op") == "start":
+            best = rank(_rc["label"], _ctx["apps"], key=lambda a: a.get("label", "")) if _ctx.get("apps") else None
+            if best and best[0][0] >= 0.68:
+                _rc["package"] = best[0][1]["pkg"]; _rc["label"] = best[0][1]["label"]; _rc["name"] = best[0][1]["label"]
+            else:
+                _rc["package"] = ""
+        return _simple_action(_rc, " ", lang, ok="", fail=_txt(lang, "I couldn't start recording.", "റെക്കോർഡ് തുടങ്ങാൻ കഴിഞ്ഞില്ല."))
+    _en = phototools.parse_enter(raw)
+    if _en:
+        return _simple_action(_en, "", lang, ok="", fail=_txt(lang, "I couldn't press enter. Tap the text box first.", "എന്റർ അമർത്താൻ കഴിഞ്ഞില്ല. ടെക്സ്റ്റ് ബോക്സ് തൊടുക."))
     _os = phototools.parse_open_self(raw)
     if _os:
         return _simple_action(_os, _txt(lang, "Opening Jerry.", "ജെറി തുറക്കുന്നു."), lang, ok="", fail=_txt(lang, "I couldn't open Jerry.", "ജെറി തുറക്കാൻ കഴിഞ്ഞില്ല."))
@@ -2576,6 +2603,11 @@ def _parse_msg(app, raw, t, lang):
 
 
 def _parse_call(raw, t, lang):
+    sp, rc, _ = phototools.call_opts(raw)
+    if sp or rc:
+        _S["call_opts"] = {"speaker": sp, "record": rc}
+        raw = phototools.call_opts(raw)[2]
+        t = phototools.call_opts(t)[2]
     digits = _spoken_digits(raw)
     if digits:
         _S["intent"], _S["slots"], _S["lang"] = "call", {"name": digits, "phone": digits}, lang
@@ -2980,6 +3012,21 @@ def screen_blocker(snap_json, pkg, expected_pkg="", labels_json="[]"):
     except Exception:
         labels = []
     return screenhash.blocker(snap_json, pkg, expected_pkg, labels)
+
+
+def typing_active():
+    """True when typing mode is on and something has already been typed in it (Jerry may ask about Enter after a quiet moment)."""
+    return bool(_S.get("typing") and _S.get("typed"))
+
+
+def typing_idle():
+    """Two seconds of quiet in typing mode: leave typing mode and ask whether to hit Enter."""
+    if not typing_active():
+        return json.dumps({"type": "none", "say": "", "lang": "en"})
+    lang = _S.get("lang") or "en"
+    _S["typing"] = False; _S["typed"] = False
+    _S["wait"] = "enter_ok"
+    return _out("say", _txt(lang, "Can I hit enter?", "എന്റർ അമർത്തട്ടെ?"), lang)
 
 
 def analyze_report(lines_json, keyword=""):

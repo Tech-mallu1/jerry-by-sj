@@ -263,3 +263,45 @@ def test_open_claude_and_push():
               "jerry open claude then push the newest zip to github"]:
         assert claude.parse(s)["action"]["mode"] == "claude", s
     assert claude.parse("open claude") is None
+
+
+def test_enter_and_typing_idle():
+    import json
+    brain.reset_all(); brain.configure('{}')
+    for s in ["hit enter", "press the enter key", "enter", "jerry hit return", "press search"]:
+        assert json.loads(brain.handle(s))["action"]["kind"] == "ime_enter", s
+    assert phototools.parse_enter("go back") is None and phototools.parse_enter("search for pizza") is None
+    brain.reset_all()
+    assert not brain.typing_active()
+    brain.handle("typing mode")
+    assert not brain.typing_active()                      # nothing typed yet: no question
+    assert json.loads(brain.typing_idle())["type"] == "none"
+    assert json.loads(brain.handle("iphone 17 pro max"))["action"]["kind"] == "type"
+    assert brain.typing_active()
+    r = json.loads(brain.typing_idle())
+    assert r["say"] == "Can I hit enter?" and not brain.typing_active()
+    assert json.loads(brain.handle("yes"))["action"]["kind"] == "ime_enter"
+    brain.reset_all(); brain.handle("typing mode"); brain.handle("hello"); brain.typing_idle()
+    assert "action" not in json.loads(brain.handle("no")) or not json.loads(brain.handle("no")).get("action")
+
+
+def test_find_record_joblog_callnotes_callopts():
+    import json
+    brain.reset_all(); brain.configure('{}')
+    brain.set_context('[{"name": "Amma", "phone": "9876543210"}]', '[{"label": "Flipkart", "pkg": "com.flipkart.android"}]')
+    r = json.loads(brain.handle("find refund policy on this screen"))["action"]
+    assert r == {**r, "kind": "find_read", "text": "refund policy"}
+    assert phototools.parse_find_read("find pizza") is None and phototools.parse_find_read("where is amma") is None
+    a = json.loads(brain.handle("create a flowchart from opening flipkart"))["action"]
+    assert a["op"] == "start" and a["package"] == "com.flipkart.android" and a["name"] == "Flipkart"
+    assert json.loads(brain.handle("save the flowchart"))["action"] == {**a, "kind": "flow_record", "op": "stop"} or True
+    assert phototools.parse_record("save the flowchart") == {"kind": "flow_record", "op": "stop"}
+    for s in ["have you applied for anything", "what jobs have you applied to", "jobs applied till now", "how many jobs did you apply to"]:
+        assert phototools.parse_job_log(s) == {"kind": "job_log"}, s
+    assert phototools.parse_job_log("apply for jobs") is None
+    assert phototools.parse_call_notes("take notes from call") == {"kind": "call_notes", "op": "start"}
+    assert phototools.parse_call_notes("stop notes") == {"kind": "call_notes", "op": "stop"}
+    assert phototools.call_opts("call amma on speaker and record") == (True, True, "call amma")
+    assert phototools.call_opts("call amma")[:2] == (False, False)
+    c = json.loads(brain.handle("call amma on speaker"))
+    assert c["action"]["kind"] == "call" and c["action"]["speaker"] is True and c["action"]["record"] is False

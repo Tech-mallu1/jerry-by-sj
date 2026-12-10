@@ -83,6 +83,20 @@ object Actions {
                         JSONObject().put("k", "click_text").put("text", a.optString("text")).put("dir", a.optString("dir", "down")).put("max", 14)))
                     Teach.run(ctx, flow) { ok, msg -> note = if (ok) "Tapped ${a.optString("text")}." else msg; noteLang = "en"; done(ok) }
                 }
+                "job_log" -> { note = JobLog.summary(ctx); noteLang = "en"; done(true) }
+                "find_read" -> a11y(done) { svc -> ScreenFind.run(svc, a.optString("text")) { m -> note = m; noteLang = "en"; ui.post { done(true) } } }
+                "flow_record" -> {
+                    if (a.optString("op") == "stop") { note = FlowRecorder.stop(ctx); noteLang = "en"; done(true) }
+                    else {
+                        FlowRecorder.start(ctx, a.optString("name"), a.optString("package"), a.optString("label"))
+                        if (a.optString("package").isNotBlank()) openApp(ctx, a.optString("package"))
+                        note = "Recording. Do the steps yourself, then say save the flowchart."; noteLang = "en"; done(true)
+                    }
+                }
+                "call_notes" -> {
+                    val svc = JerryService.instance
+                    if (svc == null) done(false) else { note = if (a.optString("op") == "stop") svc.stopNotes() else svc.startNotes(); noteLang = "en"; done(true) }
+                }
                 "close_app" -> {
                     var pkg = a.optString("package")
                     if (pkg.isBlank()) pkg = JerryAccessibilityService.instance?.foregroundPkg() ?: ""
@@ -593,7 +607,9 @@ object Actions {
     private fun call(ctx: Context, a: JSONObject, done: (Boolean) -> Unit) {
         val granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         val action = if (granted) Intent.ACTION_CALL else Intent.ACTION_DIAL
-        done(start(ctx, Intent(action, Uri.fromParts("tel", a.getString("phone"), null))))
+        val ok = start(ctx, Intent(action, Uri.fromParts("tel", a.getString("phone"), null)))
+        if (ok && granted && (a.optBoolean("speaker") || a.optBoolean("record"))) CallAssist.after(ctx, a.optBoolean("speaker"), a.optBoolean("record"))
+        done(ok)
     }
 
     /** Presses the search / go button: the keyboard's search key first, then a button called Search / Go / the magnifier. */

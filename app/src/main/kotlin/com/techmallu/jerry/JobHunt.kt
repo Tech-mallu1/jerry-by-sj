@@ -126,7 +126,7 @@ object JobHunt {
                 nap(2500)
                 repeat(4) {
                     val c = cur()
-                    if (find(c, "Applied|Application sent|applied successfully|Successfully applied", false) != null) { applied++; return@repeat }
+                    if (find(c, "Applied|Application sent|applied successfully|Successfully applied", false) != null) { applied++; JobLog.add(ctx, "Naukri", card.text); return@repeat }
                     clickRx("Submit|Continue|Next|Apply", true)
                     nap(1800)
                 }
@@ -152,7 +152,7 @@ object JobHunt {
                 var done = false; var guard = 0
                 while (!done && guard++ < 9) {
                     val c = cur()
-                    if (find(c, "Application sent|Your application was sent", false) != null) { applied++; done = true; break }
+                    if (find(c, "Application sent|Your application was sent", false) != null) { applied++; JobLog.add(ctx, "LinkedIn", card.text); done = true; break }
                     if (find(c, "Please enter|Enter a valid|required|Make a selection", false) != null) {          // a question Jerry cannot answer
                         svc()?.back(); nap(800); clickRx("Discard", true, 2000); break
                     }
@@ -199,7 +199,7 @@ object JobHunt {
                 var guard = 0
                 while (guard++ < 9) {
                     val c = cur()
-                    if (find(c, "Application submitted|application has been submitted|Applied successfully|Successfully applied|Application sent|You have applied", false) != null) { applied++; break }
+                    if (find(c, "Application submitted|application has been submitted|Applied successfully|Successfully applied|Application sent|You have applied", false) != null) { applied++; JobLog.add(ctx, name, card.text); break }
                     if (find(c, "Please enter|Enter a valid|required|Make a selection|Answer|Select an option", false) != null) {   // a question Jerry cannot answer
                         svc()?.back(); nap(800); clickRx("Discard|Leave|Exit", true, 1500); break
                     }

@@ -251,6 +251,65 @@
   "check": []
  },
  {
+  "group": "Everyday",
+  "title": "Find and read on screen",
+  "what": "Look for words on the current screen, scrolling as needed, and read out the text around them.",
+  "how": [
+   "Say \"find refund policy on this screen\", \"where is battery on this page\" or \"find warranty and read it\".",
+   "Jerry scrolls down, then back up, until the words appear, and reads the lines around them. \"scroll down and click all details\" does the same and taps it."
+  ],
+  "tips": [
+   "It reads what accessibility can see; text drawn inside pictures may be missed."
+  ],
+  "check": [
+   "Accessibility on."
+  ]
+ },
+ {
+  "group": "Learning",
+  "title": "Record a flowchart from what you do",
+  "what": "Do the steps by hand once; Jerry writes them down as a flowchart.",
+  "how": [
+   "Say \"create a flowchart from opening flipkart\". Jerry opens the app and starts watching.",
+   "Do the steps yourself: tap, type, scroll. Say \"save the flowchart\" when done. It is saved under the app's name and appears in the Learned card, where you can edit it.",
+   "Taps are saved by the words on the button; passwords are never recorded."
+  ],
+  "tips": [
+   "Replace a typed word with {keyword} in the editor to turn it into an analyze chart."
+  ],
+  "check": [
+   "Accessibility on."
+  ]
+ },
+ {
+  "group": "Everyday",
+  "title": "Calls with speaker, recording and notes",
+  "what": "Place a call with the speaker on, with the dialer's recording on, and write down what is said.",
+  "how": [
+   "\"call amma on speaker\", \"call amma with recording\", \"call amma on speaker and record\".",
+   "\"take notes from call\" writes what Jerry hears into Documents/Jerry call notes until you say \"stop notes\"."
+  ],
+  "tips": [
+   "Android does not let apps record the other person, so recording presses the Record button of your dialer, if it has one.",
+   "Call notes only work if the phone lets Jerry's microphone hear the call, normally with the speaker on."
+  ],
+  "check": [
+   "Accessibility on and phone permission."
+  ]
+ },
+ {
+  "group": "Work and career",
+  "title": "What have you applied for",
+  "what": "Ask Jerry which jobs it applied to.",
+  "how": [
+   "Say \"have you applied for anything\" or \"jobs applied till now\". Jerry says the total, per site, how many today and the latest five."
+  ],
+  "tips": [
+   "The list starts from the first job applied after this update."
+  ],
+  "check": []
+ },
+ {
   "group": "Work and career",
   "title": "Analyze mode maker",
   "what": "Teach Jerry to look a product up in a shopping app and tell you what it found.",

@@ -188,3 +188,77 @@ def parse_scroll_click(raw):
     if not text:
         return None
     return {"kind": "scroll_click", "text": text, "dir": m.group(1) or "down"}
+
+
+def parse_enter(raw):
+    """'hit enter', 'press the enter key', 'enter', 'hit return', 'press search' -> ime_enter (like a keyboard's Enter key)."""
+    t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
+    t = re.sub(r"^(?:jerry|hey jerry)\s+", "", t)
+    t = re.sub(r"^please\s+", "", t)
+    if re.fullmatch(r"(?:enter|return)(?:\s+key)?(?:\s+now)?", t) or \
+       re.fullmatch(r"(?:hit|press|tap|click|push|do)\s+(?:the\s+)?(?:enter|return|search|go)(?:\s+(?:key|button))?(?:\s+(?:now|it))?", t):
+        return {"kind": "ime_enter"}
+    return None
+
+
+def _t(raw):
+    return " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
+
+
+def parse_find_read(raw):
+    """'find refund policy on this screen', 'where is battery on this page', 'find warranty and read it' -> find_read."""
+    t = re.sub(r"^(?:jerry|hey jerry)\s+", "", _t(raw))
+    m = re.match(r"^(?:find|where is|where's|look for|search for|locate|search)\s+(?:the\s+|word\s+|keyword\s+)?(.+?)\s+(?:on|in|at)\s+(?:this|the|my|current)\s+(?:screen|page|app|website|site)(?:\s+and\s+read(?:\s+it)?(?:\s+out)?)?$", t) \
+        or re.match(r"^(?:find|locate)\s+(?:the\s+)?(.+?)\s+and\s+read(?:\s+it)?(?:\s+out)?$", t) \
+        or re.match(r"^(?:find|where is|where's)\s+(?:the\s+)?keyword\s+(.+)$", t) \
+        or re.match(r"^read(?:\s+out)?\s+(?:the\s+)?(.+?)\s+(?:from|on|in)\s+(?:this|the)\s+(?:screen|page)$", t)
+    if not m or len(m.group(1).strip()) < 2:
+        return None
+    return {"kind": "find_read", "text": m.group(1).strip()}
+
+
+def parse_record(raw):
+    """'create a flowchart from opening flipkart' / 'record a flowchart named x' -> flow_record start; 'save the flowchart' -> stop."""
+    t = re.sub(r"^(?:jerry|hey jerry)\s+", "", _t(raw))
+    if re.fullmatch(r"(?:please\s+)?(?:save|finish|stop|end|done with)\s+(?:the\s+|this\s+|my\s+)?(?:flow ?chart|recording the flow ?chart|flow ?chart recording)(?:\s+recording)?", t) or \
+       re.fullmatch(r"(?:stop|end|finish)\s+recording\s+(?:the\s+)?flow ?chart", t):
+        return {"kind": "flow_record", "op": "stop"}
+    m = re.match(r"^(?:create|make|record|start|build)\s+(?:a\s+|the\s+|new\s+)?flow ?chart\s+(?:from|by|of|for|on|in|with)\s+(?:opening\s+|using\s+|open\s+)?(.+)$", t) \
+        or re.match(r"^(?:record|learn)\s+(?:what\s+i\s+do\s+in|my\s+steps\s+in)\s+(.+)$", t)
+    if not m:
+        return None
+    app = re.sub(r"\b(?:app|application|the)\b", " ", m.group(1))
+    app = " ".join(app.split())
+    return {"kind": "flow_record", "op": "start", "name": app, "label": app, "package": ""} if app else None
+
+
+def parse_job_log(raw):
+    t = re.sub(r"^(?:jerry|hey jerry)\s+", "", _t(raw))
+    if re.search(r"\b(?:have you|did you|did jerry)\s+applied?\s+(?:for\s+)?(?:to\s+)?(?:any|anything|something|a job|jobs)\b", t) or \
+       re.search(r"\b(?:jobs?|applications?)\s+(?:you\s+)?(?:have\s+)?applied(?:\s+(?:to|for))?\s*(?:till now|so far|until now|yet|today)?$", t) or \
+       re.search(r"\b(?:what|which)\s+jobs?\s+(?:have|did)\s+you\s+appl", t) or \
+       re.search(r"\bhow many\s+jobs?\s+(?:have|did)\s+you\s+appl", t) or t in ("applied jobs", "show applied jobs", "job log", "list applied jobs"):
+        return {"kind": "job_log"}
+    return None
+
+
+def parse_call_notes(raw):
+    t = re.sub(r"^(?:jerry|hey jerry)\s+", "", _t(raw))
+    if re.fullmatch(r"(?:take|start|make|write)\s+(?:the\s+)?(?:call\s+)?notes?(?:\s+(?:from|of|during|on)\s+(?:the\s+|this\s+)?(?:call|phone call))?|write\s+(?:down\s+)?(?:the\s+things\s+)?(?:you\s+)?hear(?:d)?\s+(?:from|in|on)\s+(?:the\s+)?call|note\\s+down\\s+(?:the\\s+)?call|start\s+call\s+notes?", t):
+        return {"kind": "call_notes", "op": "start"}
+    if re.fullmatch(r"(?:stop|end|finish)\s+(?:taking\s+)?(?:call\s+)?notes?", t):
+        return {"kind": "call_notes", "op": "stop"}
+    return None
+
+
+_SPK = re.compile(r"\b(?:(?:on|with|in|using|and|plus)\s+(?:the\s+)?(?:loud\s*)?speaker(?:\s*phone)?(?:\s+(?:on|mode))?|(?:loud\s*)?speaker(?:\s*phone)?\s+(?:on|mode))\b")
+_REC = re.compile(r"\b(?:(?:with|and|plus|also|on)\s+(?:call\s+)?record(?:ing)?(?:\s+on)?|record(?:ing)?\s+(?:it|the\s+call|on))\b")
+
+
+def call_opts(raw):
+    """'call amma on speaker and record' -> (speaker, record, cleaned text)"""
+    low = raw.lower()
+    sp = bool(_SPK.search(low))
+    rc = bool(_REC.search(low))
+    clean = _REC.sub(" ", _SPK.sub(" ", low))
+    return sp, rc, " ".join(clean.split())

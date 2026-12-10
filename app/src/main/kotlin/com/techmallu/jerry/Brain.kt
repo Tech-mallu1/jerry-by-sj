@@ -60,6 +60,8 @@ object Brain {
     fun screenBlocker(snap: String, pkg: String, expected: String, labels: String): String =
         try { module("brain").callAttr("screen_blocker", snap, pkg, expected, labels).toString() } catch (_: Throwable) { "" }
     fun analyzeReport(lines: String, keyword: String): String = try { module("brain").callAttr("analyze_report", lines, keyword).toString() } catch (_: Throwable) { "I read the page but could not summarise it." }
+    fun typingActive(): Boolean = try { module("brain").callAttr("typing_active").toBoolean() } catch (_: Throwable) { false }
+    fun typingIdle(): String = try { module("brain").callAttr("typing_idle").toString() } catch (_: Throwable) { "" }
     fun chartLists(): String = try { module("brain").callAttr("chart_lists").toString() } catch (_: Throwable) { "{}" }
     fun chartSave(name: String, blocks: String): String = try { module("brain").callAttr("chart_save", name, blocks).toString() } catch (e: Throwable) { "I couldn't save that." }
     fun chartDelete(name: String): String = try { module("brain").callAttr("chart_delete", name).toString() } catch (e: Throwable) { "I couldn't delete that." }

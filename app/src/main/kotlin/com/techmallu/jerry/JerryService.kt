@@ -284,9 +284,57 @@ class JerryService : Service(), JerryListener.Callback {
         if (active) listen()
     }
 
+    // ---- call notes: everything heard is written to a text file instead of being run as commands
+    @Volatile private var notesOn = false
+    private val notesBuf = StringBuilder()
+    fun startNotes(): String {
+        notesOn = true; notesBuf.setLength(0)
+        notesBuf.append("Call notes, ").append(java.text.SimpleDateFormat("d MMM yyyy HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())).append("\n\n")
+        return "Taking notes. Put the call on speaker so I can hear it. Say stop notes when you are done."
+    }
+    fun stopNotes(): String {
+        if (!notesOn) return "I'm not taking notes."
+        notesOn = false
+        val lines = notesBuf.lines().count { it.startsWith("[") }
+        if (lines == 0) return "I didn't hear anything, so no notes were saved."
+        val name = "call-notes-" + java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ENGLISH).format(java.util.Date()) + ".txt"
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val v = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name); put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOCUMENTS + "/Jerry call notes")
+                }
+                val u = contentResolver.insert(android.provider.MediaStore.Files.getContentUri("external"), v)!!
+                contentResolver.openOutputStream(u)!!.use { it.write(notesBuf.toString().toByteArray()) }
+            } else java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOCUMENTS), "Jerry call notes").apply { mkdirs() }.let { java.io.File(it, name).writeText(notesBuf.toString()) }
+            "Saved $lines lines in Documents, Jerry call notes."
+        } catch (_: Throwable) { "I couldn't save the notes file." }
+    }
+    private fun noteHeard(text: String) {
+        lastActivity = SystemClock.uptimeMillis()
+        if (Regex("(?i)^\\s*(?:jerry[, ]+)?(?:stop|end|finish)\\s+(?:taking\\s+)?(?:call\\s+)?notes?\\s*$").matches(text)) {
+            val m = stopNotes()
+            speakThen(m, "en") { listen() }
+            return
+        }
+        notesBuf.append("[").append(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ENGLISH).format(java.util.Date())).append("] ").append(text.trim()).append("\n")
+        listen()
+    }
+
+    // Typing mode: after something was typed, two seconds with no speech -> leave typing mode and ask "Can I hit enter?"
+    private val typingIdle = Runnable {
+        if (!active || !Brain.typingActive()) return@Runnable
+        brainExec.execute {
+            val out = Brain.typingIdle()
+            if (out.isNotBlank()) main.post { try { val j = JSONObject(out); if (j.optString("type") == "say") dispatch(j) } catch (_: Exception) {} }
+        }
+    }
+    private fun armTypingIdle() { main.removeCallbacks(typingIdle); if (Brain.typingActive()) main.postDelayed(typingIdle, 2000L) }
+
     private fun listen() {
         if (!active) return
         busy = false
+        armTypingIdle()
         lastActivity = SystemClock.uptimeMillis()
         val media = mediaHold()
         if (manualMute || media || ListenRules.muted(this)) {
@@ -362,7 +410,7 @@ class JerryService : Service(), JerryListener.Callback {
 
     // ------------------------------------------------------------ listener callbacks
     override fun onReady() {}
-    override fun onPartial(text: String) = JerryBus.heard(text)
+    override fun onPartial(text: String) { main.removeCallbacks(typingIdle); JerryBus.heard(text) }
     override fun onLevel(level: Float) { JerryBus.level = level }
 
     @Volatile private var awakeUntil = 0L
@@ -370,6 +418,8 @@ class JerryService : Service(), JerryListener.Callback {
     /** While a video or song plays, Jerry ignores everything until it hears "Jerry". */
     override fun onFinal(text: String) {
         if (!active) return
+        main.removeCallbacks(typingIdle)
+        if (notesOn) { noteHeard(text); return }
         // what was heard may be partly Jerry's own voice: take Jerry's words out, then carry on with what is left
         brainExec.execute {
             val left = Brain.echoStrip(text).trim()
