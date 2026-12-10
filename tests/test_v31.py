@@ -224,7 +224,7 @@ def test_report_summary():
              "Apple iPhone 17 Pro (Silver, 256 GB)", "₹1,34,900", "₹1,49,900", "4.6", "12,345 Ratings & 1,200 Reviews",
              "Colour", "Silver", "Blue", "Storage", "256 GB", "512 GB", "Processor", "A19 Pro", "Battery capacity: 4000 mAh"]
     t = flowchart.report(json.dumps(lines), "iphone 17 pro")
-    for want in ["Apple iPhone 17 Pro", "₹1,34,900", "Rating 4.6", "12,345", "silver", "256 GB", "512 GB", "Processor A19 Pro", "other matching result"]:
+    for want in ["Apple iPhone 17 Pro", "1 lakh 34 thousand 9 hundred rupees", "Rating 4.6", "12,345", "silver", "256 GB", "512 GB", "Processor A19 Pro", "other matching result"]:
         assert want in t, (want, t)
     assert "couldn't read" in flowchart.report("[]", "x")
 
@@ -236,3 +236,22 @@ def test_wake_term_parse():
     assert phototools.parse_wake_term("add a wake word") is None
     brain.reset_all(); brain.configure('{}')
     assert json.loads(brain.handle("add wake word computer"))["action"]["kind"] == "wake_term"
+
+
+def test_open_self_scroll_click_price_words():
+    import json, flowchart
+    assert phototools.parse_open_self("open jerry") == {"kind": "open_self"}
+    assert phototools.parse_open_self("open jerry app") == {"kind": "open_self"}
+    assert phototools.parse_open_self("open jerry settings") == {"kind": "open_self"}
+    assert phototools.parse_open_self("open youtube") is None
+    assert phototools.parse_scroll_click("scroll down and click all details") == {"kind": "scroll_click", "text": "all details", "dir": "down"}
+    assert phototools.parse_scroll_click("scroll to reviews and tap it")["text"] == "reviews"
+    assert phototools.parse_scroll_click("find buy now and click it")["text"] == "buy now"
+    assert phototools.parse_scroll_click("scroll down") is None
+    brain.reset_all(); brain.configure('{}')
+    brain.set_context("[]", '[{"label": "YouTube", "pkg": "a"}]')
+    assert json.loads(brain.handle("scroll down and click all details"))["action"]["kind"] == "scroll_click"
+    assert json.loads(brain.handle("open jerry"))["action"]["kind"] == "open_self"
+    assert json.loads(brain.handle("close jerry"))["action"]["package"] == "self"
+    assert flowchart._inr(174501) == "1 lakh 74 thousand 5 hundred and 1 rupees"
+    assert flowchart._inr(1250000) == "12 lakh 50 thousand rupees"

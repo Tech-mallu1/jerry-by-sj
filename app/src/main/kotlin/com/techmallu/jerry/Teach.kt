@@ -191,8 +191,8 @@ object Teach {
                         val ok = try { svc.clickByLabel(want) || ClickText.run(ctx, want) } catch (_: Throwable) { false }
                         main.post {
                             if (ok) { i++; tries = 0; main.postDelayed(step, 3000) }
-                            else if (++tries > 8) end(false, "I couldn't find $want on the screen.")
-                            else { svc.swipe("down"); main.postDelayed(step, 1200) }
+                            else if (++tries > st.optInt("max", 8)) end(false, "I couldn't find $want on the screen.")
+                            else { svc.swipe(st.optString("dir", "down")); main.postDelayed(step, 1200) }
                         }
                     }.start()
                     return@Runnable

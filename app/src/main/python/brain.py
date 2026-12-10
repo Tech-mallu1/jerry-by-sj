@@ -1250,7 +1250,9 @@ def _close_app(ca, lang):
     """close <app>: find the installed app by its name (the same matching as open) and close it."""
     label = ca.get("label", "")
     act = dict(ca)
-    if label:
+    if label and re.fullmatch(r"jerry(?: (?:app|assistant))?", label):
+        act["package"] = "self"; act["label"] = "Jerry"
+    elif label:
         best = rank(label, _ctx["apps"], key=lambda a: a.get("label", ""))
         if not best or best[0][0] < 0.68:
             return _say("no_app", lang, x=label)
@@ -1627,6 +1629,12 @@ def _route(raw, t, lang):
     _cb = phototools.parse_backup(raw)
     if _cb:
         return _simple_action(_cb, _txt(lang, "Saving your cards.", "കാർഡുകൾ സേവ് ചെയ്യുന്നു."), lang, ok=_cb["ok_say"], fail=_cb["fail_say"])
+    _os = phototools.parse_open_self(raw)
+    if _os:
+        return _simple_action(_os, _txt(lang, "Opening Jerry.", "ജെറി തുറക്കുന്നു."), lang, ok="", fail=_txt(lang, "I couldn't open Jerry.", "ജെറി തുറക്കാൻ കഴിഞ്ഞില്ല."))
+    _sc = phototools.parse_scroll_click(raw)
+    if _sc:
+        return _simple_action(_sc, " ", lang, ok="", fail=_txt(lang, "I couldn't find %s on the screen." % _sc["text"], "%s സ്ക്രീനിൽ കണ്ടില്ല." % _sc["text"]))
     _ca = phototools.parse_close_app(raw)
     if _ca:
         return _close_app(_ca, lang)

@@ -77,6 +77,12 @@ object Actions {
                 "telegram" -> telegram(ctx, a, done)
                 "call" -> call(ctx, a, done)
                 "open_app" -> done(openApp(ctx, a.getString("package")))
+                "open_self" -> done(start(ctx, Intent(ctx, MainActivity::class.java)))
+                "scroll_click" -> {
+                    val flow = JSONObject().put("pkg", "").put("steps", org.json.JSONArray().put(
+                        JSONObject().put("k", "click_text").put("text", a.optString("text")).put("dir", a.optString("dir", "down")).put("max", 14)))
+                    Teach.run(ctx, flow) { ok, msg -> note = if (ok) "Tapped ${a.optString("text")}." else msg; noteLang = "en"; done(ok) }
+                }
                 "close_app" -> {
                     var pkg = a.optString("package")
                     if (pkg.isBlank()) pkg = JerryAccessibilityService.instance?.foregroundPkg() ?: ""
@@ -601,27 +607,25 @@ object Actions {
      * it is force-stopped. Apps that restart themselves may come back.
      */
     /**
-     * Close an app for real: open its App info page and press Force stop, then OK (accessibility does the taps, no root needed).
-     * Falls back to the older home + kill-background method when accessibility is off or the page can't be opened.
+     * Close an app the way you would by hand: open the recents screen, swipe that app's card away, then open its App info
+     * page and press Force stop and OK (all through accessibility, no root). "self" closes Jerry itself.
+     * Falls back to the older home + kill-background method when accessibility is off.
      */
-    fun closeApp(ctx: Context, pkg: String): Boolean {
-        if (pkg.isBlank() || pkg == ctx.packageName) return false
+    fun closeApp(ctx: Context, pkg0: String): Boolean {
+        val pkg = if (pkg0 == "self") ctx.packageName else pkg0
+        if (pkg.isBlank()) return false
         val svc = JerryAccessibilityService.instance
         if (svc != null) {
             try {
-                ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
                 val h = Handler(Looper.getMainLooper())
-                val force = listOf("Force stop", "Force Stop", "FORCE STOP", "Force close")
-                var pressed = false
-                fun press(labels: List<String>) = labels.any { l -> try { svc.clickByLabel(l) } catch (_: Exception) { false } }
-                h.postDelayed({ pressed = press(force) }, 1100)
-                h.postDelayed({ if (pressed) press(listOf("OK", "Ok", "Force stop", "Yes")) else press(force) }, 1900)
-                h.postDelayed({ if (!pressed) press(listOf("OK", "Ok", "Force stop")); svc.home() }, 2900)
-                try { h.postDelayed({ (ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).killBackgroundProcesses(pkg) }, 3300) } catch (_: Exception) {}
+                val label = try { Apps.label(ctx, pkg) } catch (_: Exception) { "" }
+                svc.globalOp("recents")
+                h.postDelayed({ swipeAwayInRecents(svc, label) }, 1400)
+                h.postDelayed({ forceStopViaSettings(ctx, svc, pkg) }, 2600)
                 return true
             } catch (_: Exception) { /* fall through to the older way */ }
         }
+        if (pkg == ctx.packageName) return false
         try { JerryAccessibilityService.instance?.home() } catch (_: Exception) {}
         var ok = false
         try {
@@ -631,6 +635,39 @@ object Actions {
         } catch (_: Exception) {}
         try { Thread { Priv.su("am force-stop $pkg") }.start() } catch (_: Throwable) {}
         return ok
+    }
+
+    /** On the recents screen: find the app's card by its name and swipe it up and off the screen. */
+    private fun swipeAwayInRecents(svc: JerryAccessibilityService, label: String) {
+        if (label.isBlank()) return
+        try {
+            val sn = svc.snapshot() ?: return
+            val arr = org.json.JSONArray(sn.json)
+            for (k in 0 until arr.length()) {
+                val o = arr.getJSONObject(k)
+                val txt = (o.optString("t") + " " + o.optString("d")).lowercase()
+                val b = o.optJSONArray("b") ?: continue
+                if (txt.contains(label.lowercase())) {
+                    val cx = (b.getInt(0) + b.getInt(2)) / 2f; val cy = (b.getInt(1) + b.getInt(3)) / 2f
+                    svc.swipeUpAt(cx, cy.coerceAtLeast(svc.resources.displayMetrics.heightPixels * 0.5f))
+                    return
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun forceStopViaSettings(ctx: Context, svc: JerryAccessibilityService, pkg: String) {
+        try {
+            ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            val h = Handler(Looper.getMainLooper())
+            val force = listOf("Force stop", "Force Stop", "FORCE STOP", "Force close")
+            var pressed = false
+            fun press(labels: List<String>) = labels.any { l -> try { svc.clickByLabel(l) } catch (_: Exception) { false } }
+            h.postDelayed({ pressed = press(force) }, 1100)
+            h.postDelayed({ if (pressed) press(listOf("OK", "Ok", "Force stop", "Yes")) else press(force) }, 1900)
+            h.postDelayed({ if (!pressed) press(listOf("OK", "Ok", "Force stop")); svc.home() }, 2900)
+        } catch (_: Exception) {}
     }
 
     fun openApp(ctx: Context, pkg: String): Boolean {

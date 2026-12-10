@@ -166,3 +166,25 @@ def parse_wake_term(raw):
     if not m:
         return None
     return {"kind": "wake_term", "op": "remove" if m.group(1) != "add" else "add", "term": m.group(2).strip()}
+
+
+def parse_open_self(raw):
+    t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
+    if re.match(r"^(?:jerry\s+)?(?:open|launch|start|show)\s+(?:the\s+|my\s+)?jerry(?:\s+(?:app|assistant|settings|screen|home))?$", t):
+        return {"kind": "open_self"}
+    return None
+
+
+def parse_scroll_click(raw):
+    """'scroll down and click all details', 'scroll to reviews and tap it', 'find buy now and click it' -> scroll_click (text, dir)."""
+    t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
+    t = re.sub(r"^(?:jerry|hey jerry)\s+", "", t)
+    m = re.match(r"^scroll\s+(down|up)?\s*(?:and|then)\s+(?:click|tap|press|select|open)\s+(?:on\s+)?(?:the\s+)?(.+)$", t) \
+        or re.match(r"^scroll\s+(down|up)?\s*(?:to|until|till)\s+(?:you\s+see\s+)?(?:the\s+)?(.+?)\s+(?:and\s+)?(?:then\s+)?(?:click|tap|press|select|open)(?:\s+(?:on\s+)?it)?$", t) \
+        or re.match(r"^()(?:find|look for)\s+(?:the\s+)?(.+?)\s+and\s+(?:click|tap|press|select|open)(?:\s+(?:on\s+)?it)?$", t)
+    if not m:
+        return None
+    text = re.sub(r"\s+(?:button|option|link|tab)$", "", m.group(2).strip())
+    if not text:
+        return None
+    return {"kind": "scroll_click", "text": text, "dir": m.group(1) or "down"}

@@ -254,17 +254,23 @@ def _tokens(s):
 
 
 def _inr(v):
-    """Indian digit grouping: 134900 -> 1,34,900"""
-    s = str(int(v))
-    if len(s) <= 3:
-        return "₹" + s
-    head, tail = s[:-3], s[-3:]
+    """Spoken Indian amount: 174501 -> '1 lakh 74 thousand 5 hundred and 1 rupees'."""
+    n = int(v)
+    if n == 0:
+        return "0 rupees"
     parts = []
-    while len(head) > 2:
-        parts.insert(0, head[-2:]); head = head[:-2]
-    if head:
-        parts.insert(0, head)
-    return "₹" + ",".join(parts) + "," + tail
+    for size, word in ((10 ** 7, "crore"), (10 ** 5, "lakh"), (1000, "thousand"), (100, "hundred")):
+        q = n // size
+        if size == 10 ** 7 or size == 100:
+            q = q % 10 if size == 100 else q
+        else:
+            q = q % 100
+        if q:
+            parts.append("%d %s" % (q, word))
+    rest = n % 100
+    if rest:
+        parts.append(("and %d" % rest) if parts else str(rest))
+    return " ".join(parts) + " rupees"
 
 
 def report(lines_json, keyword=""):

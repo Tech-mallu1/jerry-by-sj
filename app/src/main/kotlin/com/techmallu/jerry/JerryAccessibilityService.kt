@@ -744,6 +744,9 @@ class JerryAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Fling upward starting at a point (swipes a recents card away). */
+    fun swipeUpAt(x: Float, y: Float): Boolean = stroke(x, y, x, (y - resources.displayMetrics.heightPixels * 0.5f).coerceAtLeast(10f), 220)
+
     /** A sideways swipe along a row at [yFrac] of the screen height (for picture carousels). */
     fun swipeRow(yFrac: Float, toLeft: Boolean): Boolean {
         val dm = resources.displayMetrics
