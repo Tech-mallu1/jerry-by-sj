@@ -255,3 +255,11 @@ def test_open_self_scroll_click_price_words():
     assert json.loads(brain.handle("close jerry"))["action"]["package"] == "self"
     assert flowchart._inr(174501) == "1 lakh 74 thousand 5 hundred and 1 rupees"
     assert flowchart._inr(1250000) == "12 lakh 50 thousand rupees"
+
+
+def test_open_claude_and_push():
+    import claude
+    for s in ["open claude and upload the latest jerry zip to github", "open claude and upload the last zip to github",
+              "jerry open claude then push the newest zip to github"]:
+        assert claude.parse(s)["action"]["mode"] == "claude", s
+    assert claude.parse("open claude") is None

@@ -353,6 +353,7 @@ class MainActivity : AppCompatActivity() {
             "Make a token at github.com/settings/tokens (repo: Contents write, Actions read). It stays only on this phone. Reading Downloads needs root; without root use the picker below.", 12f, color = C_SECONDARY)
             .apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
         cgh.addView(box("GitHub token", Prefs.GH_TOKEN, true), matchWrap())
+        cgh.addView(box("Claude chat that holds the Jerry zips (blank = Jerry android assistant)", "claude_chat", false), matchWrap())
         cgh.addView(box("Repository (blank = Tech-mallu1/jerry-by-sj)", Prefs.GH_REPO, false), matchWrap())
         cgh.addView(box("Branch (blank = main)", Prefs.GH_BRANCH, false), matchWrap())
         val pushBtn = text("Push newest zip in Downloads now", 13f, color = C_PRIMARY).apply {

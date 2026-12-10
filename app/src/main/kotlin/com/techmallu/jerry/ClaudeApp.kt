@@ -50,6 +50,66 @@ object ClaudeApp {
         }, 2500)
     }
 
+    private class Row(val text: String, val b: IntArray)
+    private fun rows(svc: JerryAccessibilityService): List<Row> {
+        val out = ArrayList<Row>()
+        try {
+            val arr = org.json.JSONArray(svc.snapshot()?.json ?: return out)
+            for (k in 0 until arr.length()) {
+                val o = arr.getJSONObject(k); val b = o.optJSONArray("b") ?: continue
+                val t = (o.optString("t") + " " + o.optString("d")).trim()
+                if (t.isNotEmpty()) out.add(Row(t, intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))))
+            }
+        } catch (_: Throwable) {}
+        return out
+    }
+
+    /**
+     * Open Claude, open the chat called [chat], scroll to its end, find the last zip file shown there and press Download.
+     * done(null) when the Download button was pressed, else a spoken reason. Written without Claude's screens in front of me:
+     * every step tries a few names and says which step failed.
+     */
+    fun fetchZip(ctx: Context, chat: String, done: (String?) -> Unit) {
+        val svc = JerryAccessibilityService.instance ?: return done("Turn on Jerry's accessibility service first.")
+        if (!installed(ctx)) return done("The Claude app isn't installed on this phone.")
+        if (!open(ctx)) return done("I couldn't open the Claude app.")
+        val want = chat.lowercase().trim()
+        fun tap(r: Row) = svc.tapRect(r.b)
+
+        fun downloadIt() {
+            svc.waitAndClick(listOf("Download", "Save", "Save to device"), setOf(PKG), false, 6000, 1500) { ok ->
+                if (ok) ui.postDelayed({ done(null) }, 800) else done("I opened the zip but couldn't find its Download button.")
+            }
+        }
+        // 4: from the end of the chat, look for a zip card; scroll back up a little at a time
+        fun findZip(tries: Int) {
+            val z = rows(svc).filter { it.text.contains(".zip", true) }.maxByOrNull { it.b[1] }
+            if (z != null) { tap(z); ui.postDelayed({ downloadIt() }, 1500); return }
+            if (tries >= 10) return done("I couldn't find a zip file in that chat.")
+            svc.swipe("up"); ui.postDelayed({ findZip(tries + 1) }, 700)
+        }
+        // 3: go to the bottom of the chat (stop when the screen stops changing)
+        fun toEnd(n: Int, last: Int) {
+            val sig = rows(svc).joinToString("|") { it.text }.hashCode()
+            if (n >= 25 || (n > 1 && sig == last)) { findZip(0); return }
+            svc.swipe("down"); ui.postDelayed({ toEnd(n + 1, sig) }, 450)
+        }
+        // 2: pick the chat in the list
+        fun pickChat(tries: Int) {
+            val hit = rows(svc).firstOrNull { it.text.lowercase().contains(want) } ?: rows(svc).firstOrNull { it.text.lowercase().contains(want.substringBefore(' ')) && want.substringBefore(' ').length >= 4 }
+            if (hit != null) { tap(hit); ui.postDelayed({ toEnd(0, 0) }, 2500); return }
+            if (tries >= 4) return done("I couldn't find the chat $chat in Claude's list.")
+            svc.swipe("down"); ui.postDelayed({ pickChat(tries + 1) }, 800)
+        }
+        // 1: open the chat list (menu / sidebar button)
+        ui.postDelayed({
+            val opened = svc.clickByLabel("Open navigation drawer") || svc.clickByLabel("Open sidebar") || svc.clickByLabel("Menu") ||
+                svc.clickByLabel("Chats") || svc.clickByLabel("Navigation")
+            if (!opened) svc.back()
+            ui.postDelayed({ pickChat(0) }, 1500)
+        }, 3000)
+    }
+
     private fun pressSend(svc: JerryAccessibilityService, cb: (Boolean) -> Unit) {
         svc.waitAndClick(listOf("Send message", "Send"), setOf(PKG), true, 3500, 200) { ok ->
             if (ok) return@waitAndClick cb(true)

@@ -24,6 +24,11 @@ object GitHubSync {
     private fun findZip(ctx: Context, picked: Boolean): File? {
         val pk0 = pickedZip(ctx)
         if (picked && pk0.exists() && pk0.length() > 0) return pk0
+        // "All files access": read the newest zip in Download directly (no root)
+        if (android.os.Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager()) {
+            val z = File("/sdcard/Download").listFiles { f -> f.isFile && f.name.endsWith(".zip", true) }?.maxByOrNull { it.lastModified() }
+            if (z != null && z.length() > 0) return z
+        }
         if (Priv.hasRoot()) {
             val r = Priv.su("ls -t /sdcard/Download/*.zip 2>/dev/null | head -1")
             val p = r?.second?.trim().orEmpty()
@@ -47,9 +52,29 @@ object GitHubSync {
             fun f(m: String) { if (!firstSent) { firstSent = true; first(m) } else ClaudeApp.say(ctx, m) }
             try {
                 if (mode == "status") { f(status(ctx)); return@Thread }
-                if (mode == "claude") bestEffortDownload(ctx)
-                val zip = findZip(ctx, mode == "picked") ?: run { f("I couldn't find a zip. Download it from Claude, or pick one in Jerry's settings."); return@Thread }
-                val r = JSONObject(Brain.ghPush(zip.absolutePath, repo(ctx), branch(ctx), token(ctx)))
+                val t0 = System.currentTimeMillis()
+                if (mode == "claude") {
+                    if (android.os.Build.VERSION.SDK_INT >= 30 && !android.os.Environment.isExternalStorageManager() && !Priv.hasRoot()) {
+                        f("Allow All files access for Jerry in settings, so I can read the zip after Claude downloads it.")
+                        try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:" + ctx.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Throwable) {}
+                        return@Thread
+                    }
+                    var why: String? = null
+                    val latch = java.util.concurrent.CountDownLatch(1)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        ClaudeApp.fetchZip(ctx, Prefs.str(ctx, "claude_chat", "").ifBlank { "Jerry android assistant" }) { m -> why = m; latch.countDown() }
+                    }
+                    if (!latch.await(120, java.util.concurrent.TimeUnit.SECONDS)) { f("Claude took too long to show the zip."); return@Thread }
+                    if (why != null) { f(why!!); return@Thread }
+                    Thread.sleep(6000)                                   // let the download finish
+                }
+                val found = findZip(ctx, mode == "picked")
+                val fresh = if (mode == "claude" && found != null && found.lastModified() < t0 - 5000) null else found
+                val zipFile = fresh ?: run {
+                    f(if (mode == "claude") "I pressed Download but no new zip appeared in the Download folder." else "I couldn't find a zip. Download it from Claude, or pick one in Jerry's settings.")
+                    return@Thread
+                }
+                val r = JSONObject(Brain.ghPush(zipFile.absolutePath, repo(ctx), branch(ctx), token(ctx)))
                 if (!r.optBoolean("ok")) { f(r.optString("error", "The push failed.")); return@Thread }
                 if (r.optBoolean("noop")) { f("GitHub already has exactly this zip."); return@Thread }
                 val v = r.optString("version")

@@ -11,6 +11,8 @@ _PUSH = re.compile(r"(?i)^\s*(?:please\s+)?(?:push|upload|send|put|deploy)\s+(?:
                    r"(?:\s+file)?(?:\s+(?:to|on|in)\s+github)?\s*$|^\s*push\s+(?:it\s+)?to\s+github\s*$")
 _FROM_CLAUDE = re.compile(r"(?i)^\s*(?:please\s+)?(?:update|upgrade|rebuild)\s+jerry\s+(?:from|with|using)\s+claude\s*$|"
                           r"^\s*(?:get|take|download)\s+(?:the\s+)?(?:zip|file)\s+from\s+claude(?:\s+and\s+(?:push|upload|update).*)?$")
+_OPEN_PUSH = re.compile(r"(?i)^\s*(?:please\s+)?(?:open|go to|start)\s+claude\s*(?:app)?\s*(?:and|then|,)?\s*(?:upload|push|send|put|take|get)\s+(?:the\s+|my\s+)?(?:latest|last|newest|new)?\s*(?:jerry\s+)?(?:zip|zip file|file|build|update)?"
+                        r"(?:\s+(?:from\s+(?:the\s+)?(?:chat|there))?)?(?:\s*(?:to|on|in)\s+github)?\s*$")
 _STATUS = re.compile(r"(?i)^\s*(?:check|what(?:'s| is)|how(?:'s| is)|tell me)?\s*(?:the\s+)?(?:github\s+)?build\s*(?:status|progress)?\s*$|^\s*is\s+the\s+build\s+(?:done|ready|finished)\s*$")
 
 
@@ -19,7 +21,7 @@ def parse(raw, t=""):
     s = re.sub(r"(?i)^(?:(?:hey|ok|okay|eda|edi) )?jerry[ ,]+", "", (raw or "").strip())
     if _STATUS.match(s):
         return {"say": " ", "action": {"kind": "gh_sync", "mode": "status", "fail_say": "I couldn't check the build."}}
-    if _FROM_CLAUDE.match(s):
+    if _FROM_CLAUDE.match(s) or _OPEN_PUSH.match(s):
         return {"say": "Getting the zip from Claude, then pushing it to GitHub.",
                 "action": {"kind": "gh_sync", "mode": "claude", "fail_say": "I couldn't start that."}}
     if _PUSH.match(s):
