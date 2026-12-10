@@ -83,6 +83,11 @@ object Actions {
                         JSONObject().put("k", "click_text").put("text", a.optString("text")).put("dir", a.optString("dir", "down")).put("max", 14)))
                     Teach.run(ctx, flow) { ok, msg -> note = if (ok) "Tapped ${a.optString("text")}." else msg; noteLang = "en"; done(ok) }
                 }
+                "zoom_text" -> {
+                    val flow = JSONObject().put("pkg", "").put("steps", org.json.JSONArray().put(
+                        JSONObject().put("k", "zoom").put("text", a.optString("text"))))
+                    Teach.run(ctx, flow) { ok, msg -> note = if (ok) "Zoomed towards ${a.optString("text")}." else msg; noteLang = "en"; done(ok) }
+                }
                 "job_log" -> { note = JobLog.summary(ctx); noteLang = "en"; done(true) }
                 "find_read" -> a11y(done) { svc -> ScreenFind.run(svc, a.optString("text")) { m -> note = m; noteLang = "en"; ui.post { done(true) } } }
                 "flow_record" -> {

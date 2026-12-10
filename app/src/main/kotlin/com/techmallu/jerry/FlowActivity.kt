@@ -44,6 +44,8 @@ class FlowActivity : Activity() {
         "read" -> "Read the screen, scrolling " + b.optInt("scrolls", 0) + " times"
         "gallery" -> "Swipe through " + b.optInt("n", 3) + " pictures"
         "report" -> "Say what was found"
+        "url" -> "Open  " + b.optString("url")
+        "zoom" -> "Zoom towards  “" + b.optString("text") + "”"
         "captcha" -> "Read captcha  " + b.optString("name") + "  with Google Lens"
         "search" -> "Press search"
         "back" -> "Press back"
@@ -84,6 +86,7 @@ class FlowActivity : Activity() {
         add3.addView(chip("+ Open best match") { add(JSONObject().put("t", "pick").put("text", "{keyword}")) })
         add3.addView(chip("+ Read screen") { askText("How many times to scroll down while reading (0 to 12)", true, "3") { add(JSONObject().put("t", "read").put("scrolls", (it.toIntOrNull() ?: 3).coerceIn(0, 12))) } })
         add3.addView(chip("+ Pictures") { askText("How many pictures to swipe through (1 to 10)", true, "3") { add(JSONObject().put("t", "gallery").put("n", (it.toIntOrNull() ?: 3).coerceIn(1, 10))) } })
+        add3.addView(chip("+ Zoom to text") { askText("Text to zoom towards (for example User ID)") { add(JSONObject().put("t", "zoom").put("text", it)) } })
         add3.addView(chip("+ Captcha (Google Lens)") { pickName("items", "Which marked spot is the captcha picture?", "captcha") })
         add3.addView(chip("+ Type captcha") { add(JSONObject().put("t", "type").put("text", "{captcha}")) })
         add3.addView(chip("+ Say findings") { add(JSONObject().put("t", "report")) })
@@ -150,6 +153,7 @@ class FlowActivity : Activity() {
             "read" -> askText("Scroll down how many times while reading (0 to 12)", true, b.optInt("scrolls", 3).toString()) { b.put("scrolls", (it.toIntOrNull() ?: 3).coerceIn(0, 12)); redraw() }
             "gallery" -> askText("Swipe through how many pictures (1 to 10)", true, b.optInt("n", 3).toString()) { b.put("n", (it.toIntOrNull() ?: 3).coerceIn(1, 10)); redraw() }
             "scroll" -> AlertDialog.Builder(this).setItems(arrayOf("down", "up")) { _, w -> b.put("dir", if (w == 0) "down" else "up"); redraw() }.show()
+            "zoom" -> askText("Text to zoom towards", false, b.optString("text")) { b.put("text", it); redraw() }
             "captcha" -> pickName("items", "Which marked spot is the captcha picture?", "captcha", b)
             "item", "flow" -> pickName(if (b.optString("t") == "item") "items" else "flows", "Choose another", b.optString("t"), b)
             "open", "close" -> pickApp(b.optString("t"), b)

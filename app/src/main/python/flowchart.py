@@ -20,6 +20,8 @@ Analyze blocks (a chart that uses {keyword} becomes an analyze chart: "analyze i
   pick {text}                tap the on-screen result that best matches the words (default {keyword}); notes the other matches
   read {scrolls}             read the text on screen, scrolling down that many times (description, specifications, ratings)
   gallery {n}                swipe through the product pictures n times (reads their labels)
+  url {url}                  open a web address in Chrome
+  zoom {text}                find that text on the screen and double-tap it (Chrome zooms towards it)
   captcha {name}             read the letters of the marked captcha picture with Google Lens (Circle to Search); a Type block
                              holding {captcha} then types them
   report                     say what was found (price, rating, colours, storage, key specs); added at the end when missing
@@ -73,6 +75,10 @@ def blocks_text(b):
         return "Swipe through %d pictures" % int(b.get("n", 3))
     if t == "report":
         return "Say what was found"
+    if t == "url":
+        return "Open " + b.get("url", "")
+    if t == "zoom":
+        return "Zoom towards “%s”" % b.get("text", "")
     if t == "captcha":
         return "Read captcha " + b.get("name", "") + " with Google Lens"
     return {"search": "Press search", "back": "Press back", "home": "Press home"}.get(t, str(t))
@@ -130,6 +136,14 @@ def compile_blocks(blocks, depth=0):
             steps.append({"k": "read", "scrolls": max(0, min(int(b.get("scrolls", 0)), 12))})
         elif t == "gallery":
             steps.append({"k": "gallery", "n": max(1, min(int(b.get("n", 3)), 10))})
+        elif t == "url":
+            u = web_address(b.get("url", ""))
+            if u:
+                steps.append({"k": "url", "url": u, "l": u})
+        elif t == "zoom":
+            txt = str(b.get("text", "")).strip()
+            if txt:
+                steps.append({"k": "zoom", "text": txt, "l": txt})
         elif t == "captcha":
             lst = teach._D["items"].get(teach.norm_label(b.get("name", ""))) or []
             if lst:
@@ -389,3 +403,132 @@ def report(lines_json, keyword=""):
     if len(out) <= 1:
         out.append("I read the page but could not find a price, rating or specifications on it. The screen may hide its text from accessibility.")
     return " ".join(out)
+
+
+# ------------------------------------------------------------------ step-by-step creation by voice
+# "create a flowchart" -> Jerry asks "Step 1?", you say one step at a time ("open chrome", "search kerala psc thulasi login",
+# "zoom towards user id", "tap psc user id", "wait 5 seconds"), "done" -> "What should I call it?" -> saved.
+_G = {"blocks": [], "stage": ""}
+_NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+         "fifteen": 15, "twenty": 20, "thirty": 30, "sixty": 60}
+
+
+def web_address(text):
+    """'thulasi dot psc dot kerala dot gov dot in' / 'thulasi.psc.kerala.gov.in/x' -> https://... ; '' when it is not an address."""
+    t = re.sub(r"(?i)\s+dot\s+", ".", str(text or "").strip())
+    t = re.sub(r"(?i)\s+slash\s+", "/", t).replace(" ", "")
+    if re.fullmatch(r"(?i)(?:https?://)?(?:[a-z0-9\-]+\.)+[a-z]{2,}(?:[/?#]\S*)?", t):
+        return t if re.match(r"(?i)https?://", t) else "https://" + t
+    return ""
+
+
+def guided_start(raw):
+    t = " ".join(re.sub(r"[.,!?]", " ", str(raw).lower()).split())
+    t = re.sub(r"^(?:jerry|hey jerry|please|let'?s|can you|help me)\s+", "", t)
+    return bool(re.fullmatch(r"(?:create|make|build|start|begin|new)\s+(?:a\s+|the\s+|new\s+)?flow ?chart(?:\s+(?:step by step|with steps|by voice|now))?", t) or
+                re.fullmatch(r"(?:guide me|help me)\s+(?:to\s+)?(?:create|make|build)\s+(?:a\s+)?flow ?chart", t))
+
+
+def guided_begin():
+    _G["blocks"] = []; _G["stage"] = "steps"
+
+
+def guided_blocks():
+    return list(_G["blocks"])
+
+
+def _last_open_is_other_app():
+    for b in reversed(_G["blocks"]):
+        if b.get("t") == "open":
+            lab = (b.get("label") or b.get("pkg") or "").lower()
+            return "chrome" not in lab and "browser" not in lab
+        if b.get("t") in ("google", "url"):
+            return False
+    return False
+
+
+def parse_step(raw):
+    """One spoken step -> {"cmd": done|cancel|undo} or {"blocks": [..], "apps": [labels to resolve]} or None."""
+    s = " ".join(str(raw or "").strip().rstrip(".!?, ").split())
+    s = re.sub(r"(?i)^(?:jerry,?\s+|hey jerry,?\s+|step\s+\w+[:,]?\s*|then\s+|next\s+|and then\s+)+", "", s)
+    low = s.lower()
+    if not low:
+        return None
+    if re.fullmatch(r"(?:done|finish(?:ed)?|that'?s (?:all|it)|that is all|save(?: it)?|no more(?: steps)?|end|complete|all done|stop)", low):
+        return {"cmd": "done"}
+    if re.fullmatch(r"(?:cancel|discard|never ?mind|forget it|cancel (?:the )?flow ?chart)", low):
+        return {"cmd": "cancel"}
+    if re.fullmatch(r"(?:undo|remove (?:the )?last(?: step)?|delete (?:the )?last(?: step)?|go back one step|that was wrong|wrong)", low):
+        return {"cmd": "undo"}
+    m = re.match(r"(?i)^zoom\s+(?:in\s+)?(?:to|towards?|on|into|at)\s+(?:the\s+)?(.+)$", s)
+    if m:
+        return {"blocks": [{"t": "zoom", "text": m.group(1).strip()}]}
+    if re.fullmatch(r"(?:hit |press |tap |click )?(?:enter|search|go)(?: key| button)?", low):
+        return {"blocks": [{"t": "search"}]}
+    m = re.match(r"(?i)^(?:go to|visit|browse(?: to)?|open (?:the )?(?:website|site|web ?page|web address|url|link))\s+(.+)$", s)
+    if m:
+        u = web_address(m.group(1))
+        return {"blocks": [{"t": "url", "url": u}]} if u else None
+    m = re.match(r"(?i)^(?:open|launch|start)\s+(?:the\s+)?(.+?)(?:\s+app)?$", s)
+    if m:
+        u = web_address(m.group(1))
+        if u:
+            return {"blocks": [{"t": "url", "url": u}]}
+        return {"blocks": [{"t": "open", "label": m.group(1).strip(), "pkg": ""}], "apps": [m.group(1).strip()]}
+    m = re.match(r"(?i)^close\s+(?:the\s+)?(.+?)(?:\s+app)?$", s)
+    if m:
+        return {"blocks": [{"t": "close", "label": m.group(1).strip(), "pkg": ""}], "apps": [m.group(1).strip()]}
+    m = re.match(r"(?i)^(?:search(?:\s+for|\s+on google|\s+google for)?|google|look up|find on google)\s+(.+)$", s)
+    if m:
+        q = m.group(1).strip()
+        if _last_open_is_other_app():                     # inside an app: type it into the search box and press search
+            return {"blocks": [{"t": "type", "text": q}, {"t": "search"}]}
+        return {"blocks": [{"t": "google", "query": q}]}
+    m = re.match(r"(?i)^(?:type|write|input|enter)\s+(.+)$", s)
+    if m:
+        return {"blocks": [{"t": "type", "text": m.group(1).strip()}]}
+    m = re.match(r"(?i)^wait(?:\s+for)?\s+(\d+(?:\.\d+)?|\w+)\s*(?:seconds?|secs?|s)?$", low)
+    if m:
+        v = m.group(1)
+        sec = float(v) if re.fullmatch(r"\d+(?:\.\d+)?", v) else _NUMW.get(v)
+        if sec:
+            return {"blocks": [{"t": "wait", "ms": int(sec * 1000)}]}
+    m = re.fullmatch(r"scroll\s*(down|up)?", low)
+    if m:
+        return {"blocks": [{"t": "scroll", "dir": m.group(1) or "down"}]}
+    if re.fullmatch(r"(?:go |press |tap )?back", low):
+        return {"blocks": [{"t": "back"}]}
+    if re.fullmatch(r"(?:go |press |tap )?home", low):
+        return {"blocks": [{"t": "home"}]}
+    if re.fullmatch(r"read(?: the)? (?:screen|page)", low):
+        return {"blocks": [{"t": "read", "scrolls": 0}]}
+    m = re.match(r"(?i)^(?:click|tap|press|select|touch)\s+(?:on\s+)?(?:the\s+)?(.+?)(?:\s+(?:button|option|link|tab))?$", s)
+    if m:
+        what = m.group(1).strip()
+        key = teach.norm_label(what)
+        if key and key in teach._D["items"]:
+            return {"blocks": [{"t": "item", "name": key}]}
+        return {"blocks": [{"t": "click_text", "text": what}]}
+    return None
+
+
+def guided_add(blocks):
+    _G["blocks"].extend(blocks)
+    return len(_G["blocks"])
+
+
+def guided_undo():
+    if _G["blocks"]:
+        _G["blocks"].pop()
+    return len(_G["blocks"])
+
+
+def guided_cancel():
+    _G["blocks"] = []; _G["stage"] = ""
+
+
+def guided_save(name):
+    msg = save(name, json.dumps(_G["blocks"]))
+    if msg.startswith("Saved"):
+        _G["blocks"] = []; _G["stage"] = ""
+    return msg

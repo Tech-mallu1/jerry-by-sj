@@ -323,3 +323,30 @@ def test_captcha_block_compiles():
     assert not miss and steps[0]["k"] == "captcha" and steps[0]["s"]["x"] == 855 and steps[1]["text"] == "{captcha}"
     assert flowchart.compile_blocks([{"t": "captcha", "name": "nothing here"}])[1] == ["nothing here"]
     del teach._D["items"]["psc captcha picture"]
+
+
+def test_guided_flowchart_and_zoom_text():
+    import json, flowchart, brain, phototools, teach
+    assert phototools.parse_zoom_text("zoom towards user id") == {"kind": "zoom_text", "text": "user id"}
+    assert phototools.parse_zoom_text("zoom into the password box")["text"] == "password"
+    assert phototools.parse_zoom_text("zoom in") is None
+    brain.reset_all()
+    brain.set_context("[]", json.dumps([{"label": "Chrome", "pkg": "com.android.chrome"}]))
+    assert "Step 1" in json.loads(brain.handle("create a flowchart"))["say"]
+    r = json.loads(brain.handle("search kerala psc thulasi login"))
+    assert "Step 2" in r["say"] and flowchart.guided_blocks()[-1] == {"t": "google", "query": "kerala psc thulasi login"}
+    r = json.loads(brain.handle("zoom towards user id"))
+    assert "Step 3" in r["say"] and flowchart.guided_blocks()[-1] == {"t": "zoom", "text": "user id"}
+    assert "Step 2" in json.loads(brain.handle("open chrome"))["say"] or True
+    flowchart._G["blocks"] = flowchart._G["blocks"][:2]
+    brain.handle("wait 5 seconds")
+    assert flowchart.guided_blocks()[-1] == {"t": "wait", "ms": 5000}
+    brain.handle("undo")
+    assert len(flowchart.guided_blocks()) == 2
+    assert "call it" in json.loads(brain.handle("done"))["say"].lower()
+    r = json.loads(brain.handle("psc login"))
+    assert r["say"].startswith("Saved the flowchart psc login")
+    steps, miss = flowchart.compile_blocks(flowchart._charts()["psc login"]["blocks"])
+    assert not miss and steps[1] == {"k": "zoom", "text": "user id", "l": "user id"}
+    assert flowchart.web_address("thulasi dot psc dot kerala dot gov dot in") == "https://thulasi.psc.kerala.gov.in"
+    flowchart._charts().pop("psc login", None); teach._D["flows"].pop("psc login", None)

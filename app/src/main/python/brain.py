@@ -1264,6 +1264,41 @@ def _close_app(ca, lang):
                           fail=_txt(lang, "I couldn't close it.", "അടയ്ക്കാൻ കഴിഞ്ഞില്ല."))
 
 
+def _flow_build(raw, lang):
+    """One spoken step of "create a flowchart": add it and ask for the next, or finish and ask for a name."""
+    r = flowchart.parse_step(raw)
+    n = len(flowchart.guided_blocks())
+    if r is None:
+        _S["wait"] = "flow_build"; _S["lang"] = lang
+        return _out("say", _txt(lang, "I didn't get that step. Say it again, like open chrome, or say done.", "ആ സ്റ്റെപ്പ് മനസ്സിലായില്ല. വീണ്ടും പറയൂ, അല്ലെങ്കിൽ ഡൺ എന്ന് പറയൂ."), lang)
+    cmd = r.get("cmd")
+    if cmd == "cancel":
+        flowchart.guided_cancel(); reset()
+        return _out("say", _txt(lang, "Okay, I threw it away.", "ശരി, ഉപേക്ഷിച്ചു."), lang)
+    if cmd == "undo":
+        n = flowchart.guided_undo()
+        _S["wait"] = "flow_build"; _S["lang"] = lang
+        return _out("say", _txt(lang, "Removed. Step %d?" % (n + 1), "ഒഴിവാക്കി. സ്റ്റെപ്പ് %d?" % (n + 1)), lang)
+    if cmd == "done":
+        if not n:
+            flowchart.guided_cancel(); reset()
+            return _out("say", _txt(lang, "There were no steps, so nothing is saved.", "സ്റ്റെപ്പുകൾ ഇല്ലാത്തതിനാൽ സേവ് ചെയ്തില്ല."), lang)
+        _S["wait"] = "flow_name"; _S["lang"] = lang
+        return _out("say", _txt(lang, "What should I call it?", "ഇതിന് എന്ത് പേര് ഇടണം?"), lang)
+    blocks = r["blocks"]
+    for b in blocks:                                                  # app names: the same matching as "open <app>"
+        if b.get("t") in ("open", "close") and b.get("label"):
+            best = rank(b["label"], _ctx["apps"], key=lambda a: a.get("label", "")) if _ctx.get("apps") else None
+            if best and best[0][0] >= 0.68:
+                b["pkg"] = best[0][1]["pkg"]; b["label"] = best[0][1]["label"]
+            elif b["t"] == "open":
+                _S["wait"] = "flow_build"; _S["lang"] = lang
+                return _say("no_app", lang, x=b["label"])
+    n = flowchart.guided_add(blocks)
+    _S["wait"] = "flow_build"; _S["lang"] = lang
+    return _out("say", _txt(lang, "%s. Step %d?" % (flowchart.blocks_text(blocks[0]), n + 1), "%s. സ്റ്റെപ്പ് %d?" % (flowchart.blocks_text(blocks[0]), n + 1)), lang)
+
+
 # ---------------------------------------------------------------- main entry
 def handle(text):
     return modes.gate(_handle(text))
@@ -1313,6 +1348,19 @@ def _handle(text):
             psc.need_code(False)
             return _simple_action({"kind": "psc_code", "code": code}, " ", lang, ok="")
         return _out("say", "Say the letters one by one, like capital Y, three, capital M, three, nine, five.", "en")
+
+    # --- building a flowchart step by step by voice
+    if wait == "flow_name":
+        nm = re.sub(r"(?i)^(?:call it|name it|its name is|it is|it's|save it as|save as|name)\s+", "", raw.strip()).strip(" .")
+        if re.fullmatch(r"(?i)cancel|never ?mind|discard", nm):
+            flowchart.guided_cancel(); reset()
+            return _out("say", _txt(lang, "Okay, I threw it away.", "ശരി, ഉപേക്ഷിച്ചു."), lang)
+        msg = flowchart.guided_save(nm)
+        if msg.startswith("Saved"):
+            reset()
+        return _out("say", msg if msg.startswith("Saved") else msg + " " + _txt(lang, "Say the name again.", "പേര് വീണ്ടും പറയൂ."), lang)
+    if wait == "flow_build":
+        return _flow_build(raw, lang)
 
     # --- global: end the listening session
     if _is_end(t) and not (_S.get("autoscroll") and t in {norm(x) for x in STOP_W}):
@@ -1644,6 +1692,13 @@ def _route(raw, t, lang):
         _x = _fn(raw)
         if _x:
             return _simple_action(_x, " ", lang, ok="", fail=_txt(lang, "I couldn't do that.", "അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+    if flowchart.guided_start(raw):
+        flowchart.guided_begin()
+        _S["wait"] = "flow_build"; _S["lang"] = lang
+        return _out("say", _txt(lang, "Okay. Step 1?", "ശരി. സ്റ്റെപ്പ് 1?"), lang)
+    _zm = phototools.parse_zoom_text(raw)
+    if _zm:
+        return _simple_action(_zm, " ", lang, ok="", fail=_txt(lang, "I couldn't find %s on the screen." % _zm["text"], "%s സ്ക്രീനിൽ കണ്ടില്ല." % _zm["text"]))
     _rc = phototools.parse_record(raw)
     if _rc:
         if _rc.get("op") == "start":

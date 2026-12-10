@@ -198,6 +198,31 @@ object Teach {
                     }.start()
                     return@Runnable
                 }
+                "zoom" -> {
+                    // find the text on screen and double-tap it: Chrome zooms into that part of the page
+                    val want = sub(st.optString("text")).lowercase().trim()
+                    Thread {
+                        var best: IntArray? = null; var bestLen = Int.MAX_VALUE
+                        val sn = try { svc.snapshot() } catch (_: Throwable) { null }
+                        if (sn != null && want.isNotEmpty()) try {
+                            val arr = JSONArray(sn.json)
+                            for (k in 0 until arr.length()) {
+                                val o = arr.getJSONObject(k); val b = o.optJSONArray("b") ?: continue
+                                for (t in listOf(o.optString("t"), o.optString("d"))) {
+                                    val x = t.lowercase().trim()
+                                    if (x.isNotEmpty() && x.contains(want) && x.length < bestLen) { bestLen = x.length; best = intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3)) }
+                                }
+                            }
+                        } catch (_: Throwable) {}
+                        main.post {
+                            val hit = best
+                            if (hit != null) { svc.doubleTapAt((hit[0] + hit[2]) / 2, (hit[1] + hit[3]) / 2); i++; tries = 0; main.postDelayed(step, 1500) }
+                            else if (++tries > 4) end(false, "I couldn't find ${st.optString("text")} on the screen.")
+                            else main.postDelayed(step, 900)
+                        }
+                    }.start()
+                    return@Runnable
+                }
                 "captcha" -> {
                     // Circle to Search on the captcha picture (long-press the bottom bar, circle it), read the letters off
                     // the answer, then press back until the original app is in front again.

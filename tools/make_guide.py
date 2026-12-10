@@ -114,6 +114,11 @@ S("Everyday", "Find and read on screen", "Look for words on the current screen, 
   ["Say \"find refund policy on this screen\", \"where is battery on this page\" or \"find warranty and read it\".",
    "Jerry scrolls down, then back up, until the words appear, and reads the lines around them. \"scroll down and click all details\" does the same and taps it."],
   ["It reads what accessibility can see; text drawn inside pictures may be missed."], ["Accessibility on."])
+S("Learning", "Build a flowchart by talking", "Jerry asks for each step, one at a time, then asks for a name.",
+  ["Say \"create a flowchart\". Jerry asks \"Step 1?\". Say a step, for example \"open chrome\".",
+   "Then \"search kerala psc thulasi login\", \"zoom towards user id\", \"tap psc user id\", \"wait 5 seconds\"...",
+   "Say \"undo\" to remove the last step, \"cancel\" to throw it away, \"done\" to save. Jerry asks for a name."],
+  ["\"zoom towards user id\" also works by itself: it finds the text and double-taps it."], ["Accessibility on."])
 S("Learning", "Mark with the moving dot, captcha with Lens", "Place a dot exactly on a box, and let Google Lens read a captcha.",
   ["Say \"mark mode\". Drag anywhere to move the dot, tap to jump it, use the arrows to nudge it, press MARK HERE, then say the name.",
    "In the flowchart maker add \"+ Captcha (Google Lens)\" with the spot on the captcha picture, then a marked spot for the box, then \"+ Type captcha\"."],

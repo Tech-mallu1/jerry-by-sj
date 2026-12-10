@@ -219,6 +219,18 @@ Look for words on the current screen, scrolling as needed, and read out the text
 ## Learning
 
 
+### Build a flowchart by talking
+Jerry asks for each step, one at a time, then asks for a name.
+
+- Say "create a flowchart". Jerry asks "Step 1?". Say a step, for example "open chrome".
+- Then "search kerala psc thulasi login", "zoom towards user id", "tap psc user id", "wait 5 seconds"...
+- Say "undo" to remove the last step, "cancel" to throw it away, "done" to save. Jerry asks for a name.
+
+**Best way:**
+- "zoom towards user id" also works by itself: it finds the text and double-taps it.
+
+**Needs:** Accessibility on.
+
 ### Mark with the moving dot, captcha with Lens
 Place a dot exactly on a box, and let Google Lens read a captcha.
 

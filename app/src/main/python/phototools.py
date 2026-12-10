@@ -190,6 +190,16 @@ def parse_scroll_click(raw):
     return {"kind": "scroll_click", "text": text, "dir": m.group(1) or "down"}
 
 
+def parse_zoom_text(raw):
+    """'zoom towards user id', 'zoom in on the password box', 'zoom into captcha' -> zoom_text (find that text, double-tap it)."""
+    t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
+    t = re.sub(r"^(?:jerry|hey jerry|please)\s+", "", t)
+    m = re.match(r"^zoom\s+(?:in\s+)?(?:to|towards?|on|into|at)\s+(?:the\s+)?(.+?)(?:\s+(?:box|field|button|text))?$", t)
+    if not m or not m.group(1).strip():
+        return None
+    return {"kind": "zoom_text", "text": m.group(1).strip()}
+
+
 def parse_enter(raw):
     """'hit enter', 'press the enter key', 'enter', 'hit return', 'press search' -> ime_enter (like a keyboard's Enter key)."""
     t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
