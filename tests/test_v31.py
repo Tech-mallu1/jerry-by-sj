@@ -398,3 +398,24 @@ def test_otp_from_lowest_message():
     assert flowchart.otp_from(json.dumps([{"t": "Yesterday 1:12 pm", "b": [0, 0, 5, 5]}])) == ""
     assert flowchart.parse_step("read otp")["blocks"] == [{"t": "otp_screen"}]
     assert flowchart.compile_blocks([{"t": "otp_screen"}])[0] == [{"k": "otp_screen", "l": "otp"}]
+
+
+def test_flowchart_by_bare_name_and_conditions():
+    import json, flowchart, teach
+    flowchart.save("psc login", json.dumps([{"t": "wait", "ms": 1000}]))
+    for say in ("psc login", "can you please log in to psc", "log in to psc please", "Jerry, login to PSC", "run psc login", "sign in to psc"):
+        r = flowchart.parse_name(say)
+        assert r and r["say"] == "Running psc login.", say
+    for say in ("open psc", "psc", "log in to gmail", "psc login result", "what is psc"):
+        assert flowchart.parse_name(say) is None, say
+    steps, miss = flowchart.compile_blocks([
+        {"t": "each", "text": "Check Eligibility", "max": 30},
+        {"t": "wait", "ms": 3000},
+        {"t": "if_text", "text": "ineligible", "do": "back_next"},
+        {"t": "click_text", "text": "Apply"},
+        {"t": "end_each"}])
+    assert not miss
+    assert [x["k"] for x in steps] == ["loop", "wait", "if_text", "click_text", "endloop"]
+    assert steps[0]["max"] == 30 and steps[2]["do"] == "back_next" and steps[2]["wait"] == 6
+    assert "ineligible" in flowchart.blocks_text({"t": "if_text", "text": "ineligible", "do": "stop"}) and "stop" in flowchart.blocks_text({"t": "if_text", "text": "x", "do": "stop"})
+    flowchart.delete("psc login")

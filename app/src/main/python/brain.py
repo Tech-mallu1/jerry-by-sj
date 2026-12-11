@@ -1780,6 +1780,8 @@ def _route(raw, t, lang):
     fc = flowchart.parse_analyze(raw)
     if fc is None:
         fc = flowchart.parse(raw)
+    if fc is None:
+        fc = flowchart.parse_name(raw)           # "psc login" / "log in to psc please": just the name of a saved flowchart
     if fc:
         if fc.get("action"):
             a = fc["action"]

@@ -283,6 +283,21 @@
  },
  {
   "group": "Learning",
+  "title": "Say a flowchart's name, repeats and conditions",
+  "what": "Run a flowchart by name, and make it skip items that do not fit.",
+  "how": [
+   "Name it for what it does, for example \"psc login\". Then say \"psc login\", \"log in to psc please\" or \"can you please log in to psc\". No need to say run flowchart.",
+   "Repeat and decide: \"+ For each…\" (button text such as Check Eligibility), blocks to do for each one, \"+ If screen shows…\" (such as Ineligible, then Tap Back, next one), and \"+ End of each\"."
+  ],
+  "tips": [
+   "Eligible posts carry on with the blocks after the If; ineligible ones go back and Jerry takes the next."
+  ],
+  "check": [
+   "Accessibility on."
+  ]
+ },
+ {
+  "group": "Learning",
   "title": "Captcha through Photos and Google Lens",
   "what": "Reads a captcha the way you did in your recording.",
   "how": [

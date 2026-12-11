@@ -105,6 +105,8 @@ object Teach {
         fun sub(s: String, enc: Boolean = false): String = s.replace("{captcha}", captcha).replace("{keyword}", if (enc) Uri.encode(keyword) else keyword)
         val collected = ArrayList<String>()
         var counter = 0
+        var loopAt = -1; var loopN = 0; var skipped = 0; var loopSummary = ""
+        fun endOfLoop(from: Int): Int { for (k in from until steps.length()) if (steps.getJSONObject(k).optString("k") == "endloop") return k; return -1 }
         fun words(s: String): List<String> = Regex("[a-z0-9]+").findAll(s.lowercase()).map { it.value }.toList()
         fun readLines() {
             val sn = try { svc.snapshot() } catch (_: Throwable) { null } ?: return
@@ -126,7 +128,7 @@ object Teach {
         }
         lateinit var step: Runnable
         step = Runnable {
-            if (i >= steps.length()) { end(true, "Done."); return@Runnable }
+            if (i >= steps.length()) { end(true, if (loopSummary.isNotEmpty()) loopSummary else "Done."); return@Runnable }
             val st = steps.getJSONObject(i)
             when (st.optString("k")) {
                 "scroll" -> { svc.swipe(st.optString("dir", "down")); i++; tries = 0; main.postDelayed(step, 1000); return@Runnable }
@@ -173,6 +175,78 @@ object Teach {
                                 svc.tapRect(hit); i++; tries = 0; main.postDelayed(step, 3500)
                             } else if (++tries > 6) end(false, "I couldn't find a result matching ${kt.joinToString(" ")}.")
                             else { svc.swipe("down"); main.postDelayed(step, 1200) }
+                        }
+                    }.start()
+                    return@Runnable
+                }
+                "loop" -> {
+                    // For each match of a button/text on screen (top to bottom): tap the n-th one, then run the steps up to "endloop"
+                    val want = sub(st.optString("text")).lowercase().trim()
+                    val maxN = st.optInt("max", 40)
+                    val endAt = endOfLoop(i + 1)
+                    loopAt = i
+                    Thread {
+                        var hit: IntArray? = null
+                        for (attempt in 0..2) {
+                            val kept = ArrayList<IntArray>()
+                            val sn = try { svc.snapshot() } catch (_: Throwable) { null }
+                            if (sn != null && want.isNotEmpty()) try {
+                                val arr = JSONArray(sn.json)
+                                for (k in 0 until arr.length()) {
+                                    val o = arr.getJSONObject(k); val b = o.optJSONArray("b") ?: continue
+                                    if (b.length() != 4) continue
+                                    val txt = (o.optString("t") + " " + o.optString("d")).lowercase()
+                                    if (!txt.contains(want)) continue
+                                    val box = intArrayOf(b.getInt(0), b.getInt(1), b.getInt(2), b.getInt(3))
+                                    val cx = (box[0] + box[2]) / 2; val cy = (box[1] + box[3]) / 2
+                                    if (kept.none { Math.abs((it[0] + it[2]) / 2 - cx) < 24 && Math.abs((it[1] + it[3]) / 2 - cy) < 24 }) kept.add(box)
+                                }
+                            } catch (_: Throwable) {}
+                            kept.sortWith(compareBy({ it[1] / 12 }, { it[0] }))
+                            if (loopN < kept.size) { hit = kept[loopN]; break }
+                            svc.swipe("down"); try { Thread.sleep(900) } catch (_: Throwable) {}
+                        }
+                        main.post {
+                            val h = hit
+                            if (h == null || loopN >= maxN) {
+                                loopSummary = "Went through $loopN. $skipped skipped, ${loopN - skipped} carried on."
+                                loopAt = -1; i = if (endAt >= 0) endAt + 1 else steps.length(); tries = 0; main.postDelayed(step, 300)
+                            } else { svc.tapRect(h); i++; tries = 0; main.postDelayed(step, 1500) }
+                        }
+                    }.start()
+                    return@Runnable
+                }
+                "endloop" -> { loopN++; if (loopAt >= 0) i = loopAt else i++; tries = 0; main.postDelayed(step, 900); return@Runnable }
+                "if_text" -> {
+                    // If the screen shows the text: tap Back and go to the next item / go to the next item / stop. Otherwise carry on.
+                    val want = sub(st.optString("text")).lowercase().trim()
+                    val act = st.optString("do", "back_next")
+                    val rx = Regex("(^|[^a-z0-9])" + Regex.escape(want) + "($|[^a-z0-9])")
+                    val waitMs = st.optLong("wait", 6) * 1000
+                    Thread {
+                        val until = SystemClock.uptimeMillis() + waitMs
+                        var found = false
+                        do {
+                            val sn = try { svc.snapshot() } catch (_: Throwable) { null }
+                            if (sn != null && want.isNotEmpty()) try {
+                                val arr = JSONArray(sn.json)
+                                for (k in 0 until arr.length()) {
+                                    val o = arr.getJSONObject(k)
+                                    if (rx.containsMatchIn(o.optString("t").lowercase()) || rx.containsMatchIn(o.optString("d").lowercase())) { found = true; break }
+                                }
+                            } catch (_: Throwable) {}
+                            if (found) break
+                            try { Thread.sleep(800) } catch (_: Throwable) {}
+                        } while (SystemClock.uptimeMillis() < until)
+                        if (found && act == "back_next") { try { if (!svc.clickByLabel("back")) svc.back() } catch (_: Throwable) {} }
+                        main.post {
+                            if (!found) { i++; tries = 0; main.postDelayed(step, 300) }
+                            else if (act == "stop") end(true, "Stopped. The screen shows ${st.optString("text")}.")
+                            else {
+                                skipped++
+                                val e = endOfLoop(i + 1)
+                                if (e < 0) end(true, "That one is ${st.optString("text")}.") else { i = e; tries = 0; main.postDelayed(step, 1500) }
+                            }
                         }
                     }.start()
                     return@Runnable

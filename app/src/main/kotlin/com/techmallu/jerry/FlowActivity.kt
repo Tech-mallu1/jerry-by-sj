@@ -49,6 +49,9 @@ class FlowActivity : Activity() {
         "captcha_photo" -> "Read captcha (screenshot, Photos, Google Lens)"
         "paste_captcha" -> "Put the captcha / OTP in the box (keyboard chip or typing)"
         "otp_screen" -> "Read the newest OTP on the screen (lowest message)"
+        "each" -> "For each  “" + b.optString("text") + "”:  tap it, then do the blocks below"
+        "end_each" -> "End of each  (go to the next one)"
+        "if_text" -> "If the screen shows  “" + b.optString("text") + "”  →  " + when (b.optString("do", "back_next")) { "skip" -> "next one"; "stop" -> "stop"; else -> "tap Back, next one" }
         "captcha" -> "Read captcha  " + b.optString("name") + "  with Google Lens"
         "search" -> "Press search"
         "back" -> "Press back"
@@ -90,6 +93,9 @@ class FlowActivity : Activity() {
         add3.addView(chip("+ Read screen") { askText("How many times to scroll down while reading (0 to 12)", true, "3") { add(JSONObject().put("t", "read").put("scrolls", (it.toIntOrNull() ?: 3).coerceIn(0, 12))) } })
         add3.addView(chip("+ Pictures") { askText("How many pictures to swipe through (1 to 10)", true, "3") { add(JSONObject().put("t", "gallery").put("n", (it.toIntOrNull() ?: 3).coerceIn(1, 10))) } })
         add3.addView(chip("+ Zoom to text") { askText("Text to zoom towards (for example User ID)") { add(JSONObject().put("t", "zoom").put("text", it)) } })
+        add3.addView(chip("+ For each…") { askText("Button or words to tap for each item on the screen (for example Check Eligibility)") { add(JSONObject().put("t", "each").put("text", it).put("max", 40)) } })
+        add3.addView(chip("+ End of each") { add(JSONObject().put("t", "end_each")) })
+        add3.addView(chip("+ If screen shows…") { askText("If the screen shows these words (for example Ineligible)") { w -> chooseDo { d -> add(JSONObject().put("t", "if_text").put("text", w).put("do", d).put("wait", 6)) } } })
         add3.addView(chip("+ Read OTP from screen") { add(JSONObject().put("t", "otp_screen")) })
         add3.addView(chip("+ Captcha via Photos") { add(JSONObject().put("t", "captcha_photo")) })
         add3.addView(chip("+ Captcha (Google Lens)") { pickName("items", "Which marked spot is the captcha picture?", "captcha") })
@@ -175,6 +181,8 @@ class FlowActivity : Activity() {
             "gallery" -> askText("Swipe through how many pictures (1 to 10)", true, b.optInt("n", 3).toString()) { b.put("n", (it.toIntOrNull() ?: 3).coerceIn(1, 10)); redraw() }
             "scroll" -> AlertDialog.Builder(this).setItems(arrayOf("down", "up")) { _, w -> b.put("dir", if (w == 0) "down" else "up"); redraw() }.show()
             "zoom" -> askText("Text to zoom towards", false, b.optString("text")) { b.put("text", it); redraw() }
+            "each" -> askText("Button or words to tap for each item", false, b.optString("text")) { b.put("text", it); redraw() }
+            "if_text" -> askText("If the screen shows these words", false, b.optString("text")) { b.put("text", it); chooseDo { d -> b.put("do", d); redraw() } }
             "captcha" -> pickName("items", "Which marked spot is the captcha picture?", "captcha", b)
             "item", "flow" -> pickName(if (b.optString("t") == "item") "items" else "flows", "Choose another", b.optString("t"), b)
             "open", "close" -> pickApp(b.optString("t"), b)
@@ -208,6 +216,13 @@ class FlowActivity : Activity() {
         if (apps.isEmpty()) return
         AlertDialog.Builder(this).setTitle(if (type == "open") "Open which app?" else "Close which app?")
             .setItems(apps.map { it.first }.toTypedArray()) { _, w -> if (replace != null) { replace.put("pkg", apps[w].second).put("label", apps[w].first); redraw() } else add(JSONObject().put("t", type).put("pkg", apps[w].second).put("label", apps[w].first)) }.show()
+    }
+
+    /** What to do when the words are on the screen. */
+    private fun chooseDo(got: (String) -> Unit) {
+        val opts = arrayOf("Tap Back, then go to the next one", "Go to the next one (no Back)", "Stop the flowchart")
+        val keys = arrayOf("back_next", "skip", "stop")
+        AlertDialog.Builder(this).setTitle("Then what?").setItems(opts) { _, w -> got(keys[w]) }.show()
     }
 
     private fun askText(title: String, number: Boolean = false, start: String = "", got: (String) -> Unit) {

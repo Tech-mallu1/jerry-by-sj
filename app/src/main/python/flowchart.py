@@ -22,6 +22,9 @@ Analyze blocks (a chart that uses {keyword} becomes an analyze chart: "analyze i
   gallery {n}                swipe through the product pictures n times (reads their labels)
   url {url}                  open a web address in Chrome
   zoom {text}                find that text on the screen and double-tap it (Chrome zooms towards it)
+  each {text,max}            for each match of text on screen (top to bottom): tap it, then run the blocks up to end_each
+  end_each                   end of the repeated part: go on to the next match
+  if_text {text,do,wait}     if the screen shows text: do = back_next (tap Back, next item) | skip (next item) | stop; else carry on
   otp_screen                 read the newest (lowest on screen) one-time password message and keep its digits for Type captcha
   paste_captcha              tap the keyboard's clipboard chip with the captcha letters, or type them in
   captcha_photo              screenshot -> Google Photos -> newest photo -> 3 dots -> Google Lens -> read the letters -> back
@@ -82,6 +85,12 @@ def blocks_text(b):
         return "Open " + b.get("url", "")
     if t == "zoom":
         return "Zoom towards “%s”" % b.get("text", "")
+    if t == "each":
+        return "For each “%s”: tap it, then do the blocks below" % b.get("text", "")
+    if t == "end_each":
+        return "End of each (go to the next one)"
+    if t == "if_text":
+        return "If the screen shows “%s” → %s" % (b.get("text", ""), {"back_next": "tap Back, next one", "skip": "next one", "stop": "stop"}.get(b.get("do", "back_next"), "tap Back, next one"))
     if t == "otp_screen":
         return "Read the newest OTP on the screen (lowest message)"
     if t == "paste_captcha":
@@ -153,6 +162,18 @@ def compile_blocks(blocks, depth=0):
             txt = str(b.get("text", "")).strip()
             if txt:
                 steps.append({"k": "zoom", "text": txt, "l": txt})
+        elif t == "each":
+            txt = str(b.get("text", "")).strip()
+            if txt:
+                steps.append({"k": "loop", "text": txt, "max": int(b.get("max", 40) or 40), "l": txt})
+        elif t == "end_each":
+            steps.append({"k": "endloop"})
+        elif t == "if_text":
+            txt = str(b.get("text", "")).strip()
+            if txt:
+                do = b.get("do", "back_next")
+                steps.append({"k": "if_text", "text": txt, "do": do if do in ("back_next", "skip", "stop") else "back_next",
+                              "wait": int(b.get("wait", 6) or 6), "l": txt})
         elif t == "otp_screen":
             steps.append({"k": "otp_screen", "l": "otp"})
         elif t == "paste_captcha":
@@ -617,3 +638,27 @@ def guided_save(name):
     if msg.startswith("Saved"):
         _G["blocks"] = []; _G["stage"] = ""
     return msg
+
+
+# ------------------------------------------------------------------ run a saved flowchart by just saying what it is called
+_NAME_STOP = set("""can could would will you please pls plz jerry hey hi ok okay kindly just now run start do play execute begin launch
+the a an my for me to i want need lets let s go ahead flowchart flow chart workflow and then it do""".split())
+
+
+def _name_tokens(text):
+    t = re.sub(r"[^a-z0-9 ]", " ", str(text).lower())
+    t = re.sub(r"\b(?:log|sign)\s*(?:in|on)\b", "login", t)
+    return frozenset(w for w in t.split() if w not in _NAME_STOP)
+
+
+def parse_name(raw):
+    """'psc login', 'log in to psc please', 'can you please log in to psc' -> run the saved flowchart whose name has the same
+    words (politeness, 'run', 'log in' / 'login' ignored). None when no saved flowchart matches exactly."""
+    want = _name_tokens(raw)
+    if not want:
+        return None
+    for key in names():
+        if _name_tokens(key) == want and teach._D["flows"].get(key):
+            return {"say": "Running %s." % key,
+                    "action": {"kind": "teach", "op": "run", "flow": teach._D["flows"][key], "fail_say": "I got stuck while running %s." % key}}
+    return None

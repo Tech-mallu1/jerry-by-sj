@@ -231,6 +231,17 @@ Jerry asks for each step, one at a time, then asks for a name.
 
 **Needs:** Accessibility on.
 
+### Say a flowchart's name, repeats and conditions
+Run a flowchart by name, and make it skip items that do not fit.
+
+- Name it for what it does, for example "psc login". Then say "psc login", "log in to psc please" or "can you please log in to psc". No need to say run flowchart.
+- Repeat and decide: "+ For each…" (button text such as Check Eligibility), blocks to do for each one, "+ If screen shows…" (such as Ineligible, then Tap Back, next one), and "+ End of each".
+
+**Best way:**
+- Eligible posts carry on with the blocks after the If; ineligible ones go back and Jerry takes the next.
+
+**Needs:** Accessibility on.
+
 ### Captcha through Photos and Google Lens
 Reads a captcha the way you did in your recording.
 
