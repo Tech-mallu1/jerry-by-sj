@@ -377,7 +377,8 @@ def test_captcha_photo_route():
     steps, miss = flowchart.compile_blocks([{"t": "captcha_photo"}, {"t": "type", "text": "{captcha}"}])
     assert not miss and steps[0] == {"k": "captcha_photo", "l": "captcha"} and steps[1]["text"] == "{captcha}"
     assert flowchart.parse_step("read captcha")["blocks"] == [{"t": "captcha_photo"}]
-    assert flowchart.parse_step("type captcha")["blocks"] == [{"t": "type", "text": "{captcha}"}]
+    assert flowchart.parse_step("type captcha")["blocks"] == [{"t": "paste_captcha"}]
+    assert flowchart.compile_blocks([{"t": "paste_captcha"}])[0] == [{"k": "paste_captcha", "l": "captcha"}]
 
 
 def test_captcha_lens_letters_on_own_line():

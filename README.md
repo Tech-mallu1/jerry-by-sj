@@ -593,3 +593,9 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 - Jerry now selects the letters (long press) and presses Copy like you do; if the Copy button is not found it puts the letters on the clipboard directly. "Type captcha" then types them.
 - 3 more seconds of waiting after Google Photos opens (6.5 s in all).
 - Not compiled; not tried on a phone.
+
+## v1.48.2 — tap the keyboard's clipboard chip
+- Cause of the stuck step: "Find and tap" only looked in the page window, and the keyboard is a separate window, so the chip showing the copied captcha (for example BVKT9P) was never touched; the Type block before it also had empty text.
+- New block "+ Type captcha" (by voice "type captcha"): taps the keyboard chip that holds the captcha letters, and if there is none types the letters straight into the box. Use it in place of the blank Type and "Tap paste" blocks: ... Read captcha (Photos) → Marked spot on the captcha box → Type captcha.
+- "Find and tap text" now also looks in the keyboard window, so you can tap a keyboard chip or key by its words. A Type block with no text now types the captcha when one has been read.
+- Not compiled; not tried on a phone.

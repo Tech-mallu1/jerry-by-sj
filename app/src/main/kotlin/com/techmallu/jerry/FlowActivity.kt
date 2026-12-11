@@ -47,6 +47,7 @@ class FlowActivity : Activity() {
         "url" -> "Open  " + b.optString("url")
         "zoom" -> "Zoom towards  “" + b.optString("text") + "”"
         "captcha_photo" -> "Read captcha (screenshot, Photos, Google Lens)"
+        "paste_captcha" -> "Put the captcha in the box (keyboard chip or typing)"
         "captcha" -> "Read captcha  " + b.optString("name") + "  with Google Lens"
         "search" -> "Press search"
         "back" -> "Press back"
@@ -90,7 +91,7 @@ class FlowActivity : Activity() {
         add3.addView(chip("+ Zoom to text") { askText("Text to zoom towards (for example User ID)") { add(JSONObject().put("t", "zoom").put("text", it)) } })
         add3.addView(chip("+ Captcha via Photos") { add(JSONObject().put("t", "captcha_photo")) })
         add3.addView(chip("+ Captcha (Google Lens)") { pickName("items", "Which marked spot is the captcha picture?", "captcha") })
-        add3.addView(chip("+ Type captcha") { add(JSONObject().put("t", "type").put("text", "{captcha}")) })
+        add3.addView(chip("+ Type captcha") { add(JSONObject().put("t", "paste_captcha")) })
         add3.addView(chip("+ Say findings") { add(JSONObject().put("t", "report")) })
         add2.addView(chip("+ Scroll") { add(JSONObject().put("t", "scroll").put("dir", "down")) })
         root.addView(HorizontalScrollView(this).apply { addView(add1) })

@@ -177,7 +177,24 @@ object Teach {
                     }.start()
                     return@Runnable
                 }
+                "paste_captcha" -> {
+                    // put the captcha letters into the focused box: tap the clipboard suggestion on the keyboard (it shows the copied
+                    // letters), otherwise type them straight in
+                    val code = captcha
+                    if (code.isEmpty()) { end(false, "There is no captcha to put in yet."); return@Runnable }
+                    Thread {
+                        var ok = try { svc.clickIme(listOf(code)) } catch (_: Throwable) { false }
+                        if (!ok) ok = try { svc.typeText(code, true) } catch (_: Throwable) { false }
+                        main.post {
+                            if (ok) { i++; tries = 0; main.postDelayed(step, 700) }
+                            else if (++tries > 4) end(false, "I couldn't put the captcha in the box.")
+                            else main.postDelayed(step, 800)
+                        }
+                    }.start()
+                    return@Runnable
+                }
                 "type" -> {
+                    if (sub(st.optString("text")).isBlank() && captcha.isNotEmpty()) { svc.typeText(captcha, true); i++; tries = 0; main.postDelayed(step, 600); return@Runnable }
                     if (!svc.typeText(sub(st.optString("text")), true) && ++tries <= 6) { main.postDelayed(step, 600); return@Runnable }
                     i++; tries = 0; main.postDelayed(step, 600); return@Runnable
                 }
@@ -190,7 +207,7 @@ object Teach {
                 "click_text" -> {
                     val want = sub(st.optString("text"))
                     Thread {
-                        val ok = try { svc.clickByLabel(want) || ClickText.run(ctx, want) } catch (_: Throwable) { false }
+                        val ok = try { svc.clickByLabel(want) || svc.clickIme(listOf(want)) || ClickText.run(ctx, want) } catch (_: Throwable) { false }
                         main.post {
                             if (ok) { i++; tries = 0; main.postDelayed(step, 3000) }
                             else if (++tries > st.optInt("max", 8)) end(false, "I couldn't find $want on the screen.")

@@ -22,6 +22,7 @@ Analyze blocks (a chart that uses {keyword} becomes an analyze chart: "analyze i
   gallery {n}                swipe through the product pictures n times (reads their labels)
   url {url}                  open a web address in Chrome
   zoom {text}                find that text on the screen and double-tap it (Chrome zooms towards it)
+  paste_captcha              tap the keyboard's clipboard chip with the captcha letters, or type them in
   captcha_photo              screenshot -> Google Photos -> newest photo -> 3 dots -> Google Lens -> read the letters -> back
   captcha {name}             read the letters of the marked captcha picture with Google Lens (Circle to Search); a Type block
                              holding {captcha} then types them
@@ -80,6 +81,8 @@ def blocks_text(b):
         return "Open " + b.get("url", "")
     if t == "zoom":
         return "Zoom towards “%s”" % b.get("text", "")
+    if t == "paste_captcha":
+        return "Put the captcha in the box"
     if t == "captcha_photo":
         return "Read captcha (screenshot, Photos, Google Lens)"
     if t == "captcha":
@@ -147,6 +150,8 @@ def compile_blocks(blocks, depth=0):
             txt = str(b.get("text", "")).strip()
             if txt:
                 steps.append({"k": "zoom", "text": txt, "l": txt})
+        elif t == "paste_captcha":
+            steps.append({"k": "paste_captcha", "l": "captcha"})
         elif t == "captcha_photo":
             steps.append({"k": "captcha_photo", "l": "captcha"})
         elif t == "captcha":
@@ -528,7 +533,7 @@ def parse_step(raw):
     if re.fullmatch(r"(?:read|get|solve|find)(?: the)? captcha(?: (?:with|using|through|by) (?:google )?(?:lens|photos))?", low):
         return {"blocks": [{"t": "captcha_photo"}]}
     if re.fullmatch(r"(?:type|enter|paste|write|put)(?: in)?(?: the)? captcha(?: code| letters)?", low):
-        return {"blocks": [{"t": "type", "text": "{captcha}"}]}
+        return {"blocks": [{"t": "paste_captcha"}]}
     m = re.match(r"(?i)^(?:type|write|input|enter)\s+(.+)$", s)
     if m:
         return {"blocks": [{"t": "type", "text": m.group(1).strip()}]}
