@@ -386,3 +386,15 @@ def test_captcha_lens_letters_on_own_line():
     lines = ["AI Mode", "All", "AI Overview", "", "The access code in the selected box is:", "6R2K9H"]
     assert flowchart.captcha_from(json.dumps(lines)) == "6R2K9H"
     assert flowchart.captcha_from(json.dumps(["The text is:", "Visual", "2026"])) == ""
+
+
+def test_otp_from_lowest_message():
+    import json, flowchart
+    n = [{"t": "One time password for Profile Login is 181229. Do not share it with anyone - Kerala PSC", "d": "", "b": [20, 610, 860, 850]},
+         {"t": "One time password for Profile Login is 668625. Do not share it with anyone - Kerala PSC", "d": "", "b": [20, 1275, 860, 1515]},
+         {"t": "One time password for Profile Login is 366464. Do not share it with anyone - Kerala PSC", "d": "", "b": [20, 1775, 860, 2015]},
+         {"t": "10:03 am", "d": "", "b": [470, 1190, 610, 1230]}]
+    assert flowchart.otp_from(json.dumps(n)) == "366464"
+    assert flowchart.otp_from(json.dumps([{"t": "Yesterday 1:12 pm", "b": [0, 0, 5, 5]}])) == ""
+    assert flowchart.parse_step("read otp")["blocks"] == [{"t": "otp_screen"}]
+    assert flowchart.compile_blocks([{"t": "otp_screen"}])[0] == [{"k": "otp_screen", "l": "otp"}]

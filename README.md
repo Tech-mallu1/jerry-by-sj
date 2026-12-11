@@ -599,3 +599,9 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 - New block "+ Type captcha" (by voice "type captcha"): taps the keyboard chip that holds the captcha letters, and if there is none types the letters straight into the box. Use it in place of the blank Type and "Tap paste" blocks: ... Read captcha (Photos) → Marked spot on the captcha box → Type captcha.
 - "Find and tap text" now also looks in the keyboard window, so you can tap a keyboard chip or key by its words. A Type block with no text now types the captcha when one has been read.
 - Not compiled; not tried on a phone.
+
+## v1.49.0 — read the newest OTP straight from the Messages screen
+- Why Lens picked the old code: a conversation shows several OTP messages and Lens answers with the first one it likes. For a one-time password Jerry now reads the screen text itself.
+- New flowchart block "+ Read OTP from screen" (by voice while building: "read otp"): scrolls down to the bottom of the conversation, reads the screen, takes the message that is lowest on the screen (the newest) that contains "OTP / one time password / verification / code", keeps its digits (a 6-digit number first) and puts them on the clipboard. Follow it with Open Chrome, a marked spot on the OTP box and "+ Type captcha" (it types the OTP too: it taps the keyboard chip or types the digits).
+- Use it in place of "Read captcha (screenshot, Photos, Google Lens)" for the OTP. The Lens block stays for the captcha picture.
+- Scrolling to the bottom is done with swipes; if the message list is not a normal scrolling list it may stay where it is. Not compiled; not tried on a phone.

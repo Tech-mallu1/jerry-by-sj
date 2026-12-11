@@ -3050,6 +3050,10 @@ def typing_idle():
     return _out("say", _txt(lang, "Can I hit enter?", "എന്റർ അമർത്തട്ടെ?"), lang)
 
 
+def otp_from(nodes_json):
+    return flowchart.otp_from(nodes_json)
+
+
 def captcha_from(lines_json):
     return flowchart.captcha_from(lines_json)
 

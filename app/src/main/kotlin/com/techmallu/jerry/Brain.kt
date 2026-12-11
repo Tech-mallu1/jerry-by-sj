@@ -59,6 +59,7 @@ object Brain {
     fun screenDiff(a: String, b: String): Double = try { module("brain").callAttr("screen_diff", a, b).toDouble() } catch (_: Throwable) { 100.0 }
     fun screenBlocker(snap: String, pkg: String, expected: String, labels: String): String =
         try { module("brain").callAttr("screen_blocker", snap, pkg, expected, labels).toString() } catch (_: Throwable) { "" }
+    fun otpFrom(nodes: String): String = try { module("brain").callAttr("otp_from", nodes).toString() } catch (_: Throwable) { "" }
     fun captchaFrom(lines: String): String = try { module("brain").callAttr("captcha_from", lines).toString() } catch (_: Throwable) { "" }
     fun analyzeReport(lines: String, keyword: String): String = try { module("brain").callAttr("analyze_report", lines, keyword).toString() } catch (_: Throwable) { "I read the page but could not summarise it." }
     fun typingActive(): Boolean = try { module("brain").callAttr("typing_active").toBoolean() } catch (_: Throwable) { false }

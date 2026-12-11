@@ -47,7 +47,8 @@ class FlowActivity : Activity() {
         "url" -> "Open  " + b.optString("url")
         "zoom" -> "Zoom towards  “" + b.optString("text") + "”"
         "captcha_photo" -> "Read captcha (screenshot, Photos, Google Lens)"
-        "paste_captcha" -> "Put the captcha in the box (keyboard chip or typing)"
+        "paste_captcha" -> "Put the captcha / OTP in the box (keyboard chip or typing)"
+        "otp_screen" -> "Read the newest OTP on the screen (lowest message)"
         "captcha" -> "Read captcha  " + b.optString("name") + "  with Google Lens"
         "search" -> "Press search"
         "back" -> "Press back"
@@ -89,6 +90,7 @@ class FlowActivity : Activity() {
         add3.addView(chip("+ Read screen") { askText("How many times to scroll down while reading (0 to 12)", true, "3") { add(JSONObject().put("t", "read").put("scrolls", (it.toIntOrNull() ?: 3).coerceIn(0, 12))) } })
         add3.addView(chip("+ Pictures") { askText("How many pictures to swipe through (1 to 10)", true, "3") { add(JSONObject().put("t", "gallery").put("n", (it.toIntOrNull() ?: 3).coerceIn(1, 10))) } })
         add3.addView(chip("+ Zoom to text") { askText("Text to zoom towards (for example User ID)") { add(JSONObject().put("t", "zoom").put("text", it)) } })
+        add3.addView(chip("+ Read OTP from screen") { add(JSONObject().put("t", "otp_screen")) })
         add3.addView(chip("+ Captcha via Photos") { add(JSONObject().put("t", "captcha_photo")) })
         add3.addView(chip("+ Captcha (Google Lens)") { pickName("items", "Which marked spot is the captcha picture?", "captcha") })
         add3.addView(chip("+ Type captcha") { add(JSONObject().put("t", "paste_captcha")) })

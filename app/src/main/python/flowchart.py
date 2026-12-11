@@ -22,6 +22,7 @@ Analyze blocks (a chart that uses {keyword} becomes an analyze chart: "analyze i
   gallery {n}                swipe through the product pictures n times (reads their labels)
   url {url}                  open a web address in Chrome
   zoom {text}                find that text on the screen and double-tap it (Chrome zooms towards it)
+  otp_screen                 read the newest (lowest on screen) one-time password message and keep its digits for Type captcha
   paste_captcha              tap the keyboard's clipboard chip with the captcha letters, or type them in
   captcha_photo              screenshot -> Google Photos -> newest photo -> 3 dots -> Google Lens -> read the letters -> back
   captcha {name}             read the letters of the marked captcha picture with Google Lens (Circle to Search); a Type block
@@ -81,8 +82,10 @@ def blocks_text(b):
         return "Open " + b.get("url", "")
     if t == "zoom":
         return "Zoom towards “%s”" % b.get("text", "")
+    if t == "otp_screen":
+        return "Read the newest OTP on the screen (lowest message)"
     if t == "paste_captcha":
-        return "Put the captcha in the box"
+        return "Put the captcha / OTP in the box"
     if t == "captcha_photo":
         return "Read captcha (screenshot, Photos, Google Lens)"
     if t == "captcha":
@@ -150,6 +153,8 @@ def compile_blocks(blocks, depth=0):
             txt = str(b.get("text", "")).strip()
             if txt:
                 steps.append({"k": "zoom", "text": txt, "l": txt})
+        elif t == "otp_screen":
+            steps.append({"k": "otp_screen", "l": "otp"})
         elif t == "paste_captcha":
             steps.append({"k": "paste_captcha", "l": "captcha"})
         elif t == "captcha_photo":
@@ -216,6 +221,32 @@ def resolve(token):
         n = names()
         return n[i] if 0 <= i < len(n) else None
     return key if key in _charts() else None
+
+
+_OTPW = re.compile(r"(?i)\b(?:otp|one[- ]?time|verification|passcode|password|code)\b")
+
+
+def otp_from(nodes_json):
+    """The digits of the lowest message on screen that carries a one-time password (the newest one sits at the bottom of a
+    conversation). nodes_json: the screen nodes with their boxes [left, top, right, bottom]. Empty when none."""
+    try:
+        nodes = json.loads(nodes_json)
+    except Exception:
+        return ""
+    best = None
+    for o in nodes:
+        txt = " ".join(str(o.get(k, "")) for k in ("t", "d"))
+        b = o.get("b") or [0, 0, 0, 0]
+        if not _OTPW.search(txt) or len(b) != 4:
+            continue
+        nums = [m for m in re.findall(r"(?<![\d:.])\d{4,8}(?![\d:])(?!\s?(?:am|pm)\b)", txt, flags=re.I)]
+        if not nums:
+            continue
+        code = next((n for n in nums if len(n) == 6), nums[0])
+        key = (b[3], b[1])
+        if best is None or key > best[0]:
+            best = (key, code)
+    return best[1] if best else ""
 
 
 def lists():
@@ -533,6 +564,10 @@ def parse_step(raw):
     if re.fullmatch(r"(?:read|get|solve|find)(?: the)? captcha(?: (?:with|using|through|by) (?:google )?(?:lens|photos))?", low):
         return {"blocks": [{"t": "captcha_photo"}]}
     if re.fullmatch(r"(?:type|enter|paste|write|put)(?: in)?(?: the)? captcha(?: code| letters)?", low):
+        return {"blocks": [{"t": "paste_captcha"}]}
+    if re.fullmatch(r"(?:read|get|find|copy)(?: the)?(?: latest| newest| last)? (?:otp|one time password|verification code)(?: from (?:the )?(?:screen|message|messages))?", low):
+        return {"blocks": [{"t": "otp_screen"}]}
+    if re.fullmatch(r"(?:type|enter|paste|write|put)(?: in)?(?: the)? (?:otp|one time password)", low):
         return {"blocks": [{"t": "paste_captcha"}]}
     m = re.match(r"(?i)^(?:type|write|input|enter)\s+(.+)$", s)
     if m:

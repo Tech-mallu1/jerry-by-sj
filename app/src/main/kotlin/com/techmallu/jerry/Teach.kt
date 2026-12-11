@@ -177,6 +177,29 @@ object Teach {
                     }.start()
                     return@Runnable
                 }
+                "otp_screen" -> {
+                    // the newest one-time-password message is the lowest one on screen: scroll to the bottom, read the screen, pick the lowest
+                    Thread {
+                        fun sleep(ms: Long) { try { Thread.sleep(ms) } catch (_: Throwable) {} }
+                        for (k in 0 until 3) { svc.swipe("down"); sleep(800) }
+                        var code = ""
+                        for (n in 0 until 20) {
+                            val sn = try { svc.snapshot() } catch (_: Throwable) { null }
+                            if (sn != null) code = Brain.otpFrom(sn.json)
+                            if (code.isNotEmpty()) break
+                            sleep(1000)
+                        }
+                        if (code.isNotEmpty()) try {
+                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("otp", code))
+                        } catch (_: Throwable) {}
+                        main.post {
+                            if (code.isEmpty()) end(false, "I couldn't find a one time password on the screen.")
+                            else { captcha = code; i++; tries = 0; main.postDelayed(step, 500) }
+                        }
+                    }.start()
+                    return@Runnable
+                }
                 "paste_captcha" -> {
                     // put the captcha letters into the focused box: tap the clipboard suggestion on the keyboard (it shows the copied
                     // letters), otherwise type them straight in
