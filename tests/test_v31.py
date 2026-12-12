@@ -419,3 +419,11 @@ def test_flowchart_by_bare_name_and_conditions():
     assert steps[0]["max"] == 30 and steps[2]["do"] == "back_next" and steps[2]["wait"] == 6
     assert "ineligible" in flowchart.blocks_text({"t": "if_text", "text": "ineligible", "do": "stop"}) and "stop" in flowchart.blocks_text({"t": "if_text", "text": "x", "do": "stop"})
     flowchart.delete("psc login")
+
+
+def test_access_on_command():
+    import phototools
+    for say in ("screen access on", "turn on screen access", "turn accessibility on", "please turn screen access back on", "Jerry, turn on accessibility", "I'm done paying"):
+        assert phototools.parse_access_on(say) == {"kind": "access_on"}, say
+    for say in ("turn on the light", "open accessibility settings", "access denied"):
+        assert phototools.parse_access_on(say) is None, say

@@ -78,6 +78,12 @@ object Actions {
                 "call" -> call(ctx, a, done)
                 "open_app" -> done(openApp(ctx, a.getString("package")))
                 "open_self" -> done(start(ctx, Intent(ctx, MainActivity::class.java)))
+                "access_on" -> {
+                    // switch Jerry's screen access back on (after the payment pause); without the one-time permission open Android's settings
+                    val ok = PaymentPause.enable(ctx)
+                    if (!ok) start(ctx, Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    done(ok)
+                }
                 "scroll_click" -> {
                     val flow = JSONObject().put("pkg", "").put("steps", org.json.JSONArray().put(
                         JSONObject().put("k", "click_text").put("text", a.optString("text")).put("dir", a.optString("dir", "down")).put("max", 14)))

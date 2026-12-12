@@ -1705,6 +1705,10 @@ def _route(raw, t, lang):
     _en = phototools.parse_enter(raw)
     if _en:
         return _simple_action(_en, "", lang, ok="", fail=_txt(lang, "I couldn't press enter. Tap the text box first.", "എന്റർ അമർത്താൻ കഴിഞ്ഞില്ല. ടെക്സ്റ്റ് ബോക്സ് തൊടുക."))
+    _ao = phototools.parse_access_on(raw)
+    if _ao:
+        return _simple_action(_ao, _txt(lang, "Turning screen access on.", "സ്ക്രീൻ ആക്സസ് ഓൺ ചെയ്യുന്നു."), lang, ok="",
+                              fail=_txt(lang, "I can't turn it on myself yet. I opened Android's accessibility settings: switch Jerry on there.", "എനിക്ക് സ്വയം ഓൺ ചെയ്യാൻ കഴിയില്ല. ആക്സസിബിലിറ്റി സെറ്റിംഗ്സിൽ ജെറി ഓൺ ചെയ്യൂ."))
     _os = phototools.parse_open_self(raw)
     if _os:
         return _simple_action(_os, _txt(lang, "Opening Jerry.", "ജെറി തുറക്കുന്നു."), lang, ok="", fail=_txt(lang, "I couldn't open Jerry.", "ജെറി തുറക്കാൻ കഴിഞ്ഞില്ല."))

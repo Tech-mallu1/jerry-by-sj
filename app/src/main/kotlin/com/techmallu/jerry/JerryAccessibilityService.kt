@@ -40,12 +40,13 @@ class JerryAccessibilityService : AccessibilityService() {
 
     private val main = Handler(Looper.getMainLooper())
 
-    override fun onServiceConnected() { instance = this }
+    override fun onServiceConnected() { instance = this; PaymentPause.connected(this) }
     override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (FlowRecorder.active) FlowRecorder.onEvent(this, event)
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) PaymentPause.onWindow(this, event.packageName?.toString() ?: "")
         if (autoScrolling && SystemClock.uptimeMillis() > selfUntil &&
             (event.eventType == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START || event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
              event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED)) {

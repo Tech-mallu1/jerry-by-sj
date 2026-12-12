@@ -571,6 +571,23 @@ class MainActivity : AppCompatActivity() {
         cvi.addView(text("Say \"what is playing\" with the live screen on and Jerry listens to the sound an app is playing and tells you what it says. Many apps and calls block this.",
             12f, color = C_SECONDARY).apply { setPadding(0, dp(4), 0, 0) }, matchWrap())
 
+        val cpay = card(col, "Payment pause (Google Pay, PhonePe, bank apps)")
+        cpay.addView(text("Google Pay and many bank apps refuse to open while any accessibility service is on. With this switch on, Jerry turns its own screen access off when one of these apps opens, and shows a notification button to turn it back on. You can also say \"screen access on\". Flowcharts and screen control do not work while it is off.",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        switch(cpay, "Pause screen access while a payment app is open", Prefs.PAY_PAUSE, false) {}
+        cpay.addView(box("Apps (package names, comma separated; blank = Google Pay, PhonePe, Paytm, BHIM, SBI, HDFC, ICICI, Axis, Kotak)", Prefs.PAY_APPS, false), matchWrap())
+        val payState = text(if (PaymentPause.hasSecure(this)) "One-time permission: granted. Jerry can turn itself back on." else
+            "One-time permission: not granted yet. Jerry can switch itself off, but turning it back on needs you (the notification button opens Android's accessibility settings). To let Jerry do it, connect the phone to a computer once and run:\n" + PaymentPause.ADB +
+            "\n(On Xiaomi first turn on USB debugging (Security settings) in Developer options.)", 12f, color = C_SECONDARY).apply { setPadding(0, dp(4), 0, dp(4)) }
+        cpay.addView(payState, matchWrap())
+        cpay.addView(button("Copy the adb command", false) {
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("adb", PaymentPause.ADB))
+            Toast.makeText(this, "Copied.", Toast.LENGTH_SHORT).show()
+        }, matchWrap())
+        cpay.addView(button("Turn screen access on now", false) {
+            if (!PaymentPause.enable(this)) startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }, matchWrap())
+
         val cpc = card(col, "PC sync (Jerry for Windows)")
         cpc.addView(text("Open Jerry PC and say \"sync with phone\" there to see its address and token. Phone and PC must be on the same Wi-Fi. Then say \"sync with pc\" here. Learning items and astrology profiles are merged; logins never leave a device.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())

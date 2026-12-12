@@ -213,6 +213,7 @@
         </receiver>
 
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
+        <receiver android:name=".AccessOnReceiver" android:exported="false" />
         <receiver android:name=".ScheduledCallReceiver" android:exported="false" />
 
         <service

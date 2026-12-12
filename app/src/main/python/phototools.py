@@ -190,6 +190,17 @@ def parse_scroll_click(raw):
     return {"kind": "scroll_click", "text": text, "dir": m.group(1) or "down"}
 
 
+def parse_access_on(raw):
+    """'screen access on', 'turn on screen access', 'turn accessibility on', 'switch jerry access on' -> access_on."""
+    t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
+    t = re.sub(r"^(?:jerry|hey jerry|please|can you|could you)\s+", "", t)
+    if re.fullmatch(r"(?:turn|switch|put|set)(?: on| back on)? (?:my |the |your |jerry'?s? )?(?:screen access|accessibility|screen control)(?: back)?(?: on)?(?: now)?(?: please)?", t) or \
+       re.fullmatch(r"(?:screen access|accessibility|screen control)(?: back)? on(?: now)?(?: please)?", t) or \
+       re.fullmatch(r"(?:i am|i'?m) done (?:with|paying)(?: the)?(?: payment| gpay| google pay)?(?: turn (?:it )?on)?", t):
+        return {"kind": "access_on"}
+    return None
+
+
 def parse_zoom_text(raw):
     """'zoom towards user id', 'zoom in on the password box', 'zoom into captcha' -> zoom_text (find that text, double-tap it)."""
     t = " ".join(re.sub(r"[.,!?]", " ", raw.lower()).split())
