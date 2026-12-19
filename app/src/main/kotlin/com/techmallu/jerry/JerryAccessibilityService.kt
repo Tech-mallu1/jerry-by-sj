@@ -778,6 +778,12 @@ class JerryAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Scroll a sideways row (cards) to the left or right at height [y], slowly and without a fling. */
+    fun scrollRow(y: Int, toLeft: Boolean): Boolean {
+        val w = resources.displayMetrics.widthPixels.toFloat()
+        return if (toLeft) stroke(w * 0.85f, y.toFloat(), w * 0.35f, y.toFloat(), 650) else stroke(w * 0.35f, y.toFloat(), w * 0.85f, y.toFloat(), 650)
+    }
+
     /** A short, slow scroll (about a third of the screen, no fling) so list rows are not jumped over. */
     fun scrollSlow(dir: String): Boolean = swipeBy(dir, 0.34f, 650)
 

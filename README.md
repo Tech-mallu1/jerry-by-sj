@@ -638,3 +638,11 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 - "follow all" now taps the top-most Follow button, reads the screen again, taps the next one, and so on down the screen; then it scrolls slowly (a third of a screen, no fling, so no rows are jumped over) and carries on until the list stops moving. "follow all on this screen" stops after the visible screen.
 - No pause between taps by default (about a quarter of a second for the tap to register). The default limit is now 200 per command and there is no rest between batches. You can set pauses, rests and a lower limit in settings, Instagram control. The kill switch ("Try again later") still stops the job.
 - Not compiled; not tried on a phone. Fast, large runs are what Instagram limits accounts for.
+
+## v1.52.3 — Instagram: sideways lists, no stray profile taps (from your screen recording)
+- What the recording showed: "follow all" on a Following list worked from the top, but a tap landed on a row while the list was still moving, opened a profile, and the job carried on there ("Followed 20." on someone's profile). The profile page "Discover people" row also has Follow buttons that run off the right edge.
+- Fix 1: after every scroll Jerry waits until two reads of the screen agree before tapping, so it never taps a row that is still moving.
+- Fix 2: after every tap Jerry checks the screen; if most of the text changed (a profile or another screen opened) it presses Back, does not count it, and carries on. It stops after 12 of these.
+- Fix 3: sideways lists: buttons cut off at the screen edge are not tapped; when none are left, Jerry scrolls that row slowly to the left (about half a screen, no fling) and taps the new ones, until the row stops moving. Then it scrolls down.
+- Fix 4: taps go top to bottom, left to right. A card's name (shown above its button) is read, so the result says who was followed instead of "someone".
+- Not compiled; not tried on a phone.
