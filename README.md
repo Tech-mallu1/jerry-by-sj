@@ -630,3 +630,6 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 - About 80 of the 125 listed tasks have a voice command (feed, reels, stories, messages, search, create post, profile, dashboard, bulk). See the in-app guide, "Instagram control".
 - Not built or not possible: reading the post as an image (OCR; Jerry reads the text Instagram gives to screen access), edit/unsend/react to a chosen message, sending a gallery photo, scheduling, AI stickers/lip-sync translation (it only opens the screen), real AI-written captions (caption and hashtags are simple templates, no AI), auto-answer FAQs, unsave all, archive/hide all, mute all, removing bot followers, marking all DMs read, follow all commenters / hashtag creators, skipping private accounts (Instagram lists do not show that).
 - Not compiled; not tried on a phone. Instagram button names change between versions; when one is missing Jerry says which.
+
+## v1.52.1 — Fix: build error in IgBulk.kt
+- Fix: `break` inside a lambda (line 144 of IgBulk.kt) is not allowed by this Kotlin version; now a plain `if`. The build log reported only that one error. Not compiled here; not tried on a phone.

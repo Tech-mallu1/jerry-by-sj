@@ -141,7 +141,8 @@ object IgBulk {
         while (!cancelled && count < cap && noNew < 3 && guard++ < 600) {
             val arr = nodes(svc)
             if (arr == null) { if (!sleepMs(1500)) break; continue }
-            killed(arr)?.let { stop = "Instagram showed \"$it\". I stopped to protect your account. Wait a few hours before trying again."; break }
+            val hitWord = killed(arr)
+            if (hitWord != null) { stop = "Instagram showed \"$hitWord\". I stopped to protect your account. Wait a few hours before trying again."; break }
             var fresh = 0
             if (untilLiked) for (k in 0 until arr.length()) { val o = arr.getJSONObject(k); val d = o.optString("d").trim().lowercase(); if (d == "unlike" || d == "liked") { reachedOld = true; break } }
             for (t in find(arr, m, dm.heightPixels, kw)) {
