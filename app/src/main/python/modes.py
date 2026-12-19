@@ -20,6 +20,7 @@ for _k in ("ai_mode", "chat_show", "chat_close", "chat_history"): KIND[_k] = "go
 for _k in ("airhand",): KIND[_k] = "air_hand"
 for _k in ("gmail_job", "job_hunt", "resume", "news", "job_log"): KIND[_k] = "job_hunt"
 for _k in ("learn", "teach", "phrase", "flow_record", "flow_step", "zoom_text"): KIND[_k] = "learning"
+for _k in ("insta", "ig_stop", "ig_log", "ig_clear", "ig_nonfollow"): KIND[_k] = "navigation"
 for _k in ("tg_movie", "tg_choice"): KIND[_k] = "automation"
 
 

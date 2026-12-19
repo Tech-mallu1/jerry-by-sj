@@ -119,6 +119,15 @@ S("Learning", "Build a flowchart by talking", "Jerry asks for each step, one at 
    "Then \"search kerala example login\", \"zoom towards user id\", \"tap login id\", \"wait 5 seconds\"...",
    "Say \"undo\" to remove the last step, \"cancel\" to throw it away, \"done\" to save. Jerry asks for a name."],
   ["\"zoom towards user id\" also works by itself: it finds the text and double-taps it."], ["Accessibility on."])
+S("Apps", "Instagram control", "Control Instagram by voice: tabs, likes, stories, messages, search, profile and bulk follow/like.",
+  ["Say \"instagram home\", \"instagram reels\", \"instagram messages\", \"instagram search lofi\", \"instagram profile\". After that, for 15 minutes you can say plain things like \"next\", \"like\", \"save\", \"open comments\", \"next story slide\", \"open messages\".",
+   "\"follow all\" taps every Follow button on the screen. \"follow all and keep scrolling\", \"follow 20\", \"follow back all\", \"like all\", \"like 10 posts\", \"accept all follow requests\" work on any list.",
+   "\"like my friends' new posts\" opens your Following feed and likes down to the first post you already liked.",
+   "Risky ones ask first: \"unfollow all\", \"unfollow 10\", \"unfollow non followers\" (say \"save my followers list\" and \"save my following list\" on those pages first), \"cancel all pending follow requests\", \"delete all message requests\".",
+   "\"preview follow all\" or \"dry run unfollow all\" only lists who it would touch. Add a filter: \"follow all with tech or kerala\".",
+   "\"stop instagram\" stops a running job. \"show my instagram log\" tells you what it did. Jerry remembers who it already followed, so nobody is done twice."],
+  ["Pauses a random 3 to 8 seconds between taps, rests 5 minutes after every 15, stops at 25 per command, and stops at once on \"Try again later\". Change these in settings, Instagram control.",
+   "Instagram forbids automation. Too much can get the account limited. Keep the limits low."], ["Accessibility on.", "Instagram installed. Button names can differ between Instagram versions."])
 S("Learning", "Say a flowchart's name, repeats and conditions", "Run a flowchart by name, and make it skip items that do not fit.",
   ["Name it for what it does, for example \"psc login\". Then say \"psc login\", \"log in to psc please\" or \"can you please log in to psc\". No need to say run flowchart.",
    "Repeat and decide: \"+ For each…\" (button text such as Check Eligibility), blocks to do for each one, \"+ If screen shows…\" (such as Ineligible, then Tap Back, next one), and \"+ End of each\"."],

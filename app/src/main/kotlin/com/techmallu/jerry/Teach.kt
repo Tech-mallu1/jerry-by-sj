@@ -28,6 +28,7 @@ object Teach {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
+    fun selfUntilClear() { selfUntil = 0L }
     fun markSelf(ms: Long = 1300L) { selfUntil = maxOf(selfUntil, SystemClock.uptimeMillis() + ms) }
 
     @Suppress("DEPRECATION")
@@ -464,6 +465,19 @@ object Teach {
                         }.start()
                     }
                     main.postDelayed(poll, 4500)
+                    return@Runnable
+                }
+                "click_any", "dtap", "hold", "tap_at", "swipe_h", "enter", "screen_text", "save_clip", "ig_bulk", "ig_followcheck", "pace" -> {
+                    // Instagram steps (IgSteps.kt): they run off the main thread and report back here
+                    Thread {
+                        val r = try { IgSteps.exec(ctx, svc, st) } catch (e: Throwable) { IgSteps.Res(false, "I couldn't do that in Instagram.") }
+                        main.post {
+                            if (r.ok) { if (r.msg.isNotEmpty()) loopSummary = r.msg; i++; tries = 0; main.postDelayed(step, r.waitMs) }
+                            else if (r.retry && ++tries <= st.optInt("max", 6)) main.postDelayed(step, 900)
+                            else if (st.optBoolean("optional")) { i++; tries = 0; main.postDelayed(step, 400) }
+                            else end(false, r.msg.ifBlank { "I couldn't find that in Instagram." })
+                        }
+                    }.start()
                     return@Runnable
                 }
                 "search" -> { Actions.pressSearch(); i++; tries = 0; main.postDelayed(step, 1200); return@Runnable }

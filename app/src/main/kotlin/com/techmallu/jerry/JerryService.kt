@@ -494,7 +494,7 @@ class JerryService : Service(), JerryListener.Callback {
     private fun execute(a: JSONObject, say: String, lang: String) {
         val go = { Actions.run(this, a) { ok -> main.post { afterAction(a, ok, lang) } } }
         // Safe, quick actions happen first and the confirmation is spoken afterwards (no waiting for the voice).
-        val quick = a.optString("kind") in setOf("scroll", "back", "home", "double_tap", "global", "open_app", "close_app", "autoscroll", "autoscroll_stop", "yt_pick")
+        val quick = a.optString("kind") in setOf("scroll", "back", "home", "double_tap", "global", "open_app", "close_app", "autoscroll", "autoscroll_stop", "yt_pick", "ig_stop")
         if (quick && say.isNotBlank()) {
             if (a.optString("ok_say").isBlank()) a.put("ok_say", say)
             go()
@@ -511,7 +511,7 @@ class JerryService : Service(), JerryListener.Callback {
                 (kind == "toggle" && a.optString("feature") !in setOf("torch", "dnd")))
         val note = Actions.takeNote()
         val noteLang = Actions.takeNoteLang()
-        val noteKinds = setOf("health", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "flow_step", "alarm_list", "shop_app", "ai_mode", "chat_show", "chat_close", "chat_history", "dump_screen", "gh_sync", "claude_type", "claude_limit", "lib_job", "lib_pick", "gmail_job")
+        val noteKinds = setOf("health", "priv", "update_check", "update_install", "relay_call", "relay_play", "save_note", "shop", "phone_info", "speedtest", "location", "share_loc", "gallery", "send_media", "teach", "flow_step", "alarm_list", "shop_app", "ai_mode", "chat_show", "chat_close", "chat_history", "dump_screen", "gh_sync", "claude_type", "claude_limit", "lib_job", "lib_pick", "gmail_job", "insta", "ig_stop", "ig_log", "ig_clear", "ig_nonfollow")
         val useNote = note.isNotBlank() && (ok || kind in noteKinds)
         val msgLang = if (useNote && noteLang.isNotEmpty()) noteLang else lang
         val msg = when {

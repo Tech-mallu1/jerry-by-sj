@@ -571,6 +571,17 @@ class MainActivity : AppCompatActivity() {
         cvi.addView(text("Say \"what is playing\" with the live screen on and Jerry listens to the sound an app is playing and tells you what it says. Many apps and calls block this.",
             12f, color = C_SECONDARY).apply { setPadding(0, dp(4), 0, 0) }, matchWrap())
 
+        val cig = card(col, "Instagram control")
+        cig.addView(text("Voice commands for Instagram: \"instagram reels\", \"follow all\", \"like my friends' new posts\", \"stop instagram\" and more (see the guide). Bulk actions pause for a random few seconds between taps, rest after each batch, stop at your session limit, and stop at once if Instagram shows \"Try again later\". Instagram's rules do not allow automation and too much of it can get an account limited, so keep the limits low. Leave a box empty for its default.",
+            12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
+        cig.addView(box("Session limit (actions per command, default 25)", Prefs.IG_CAP, false), matchWrap())
+        cig.addView(box("Shortest pause between taps, seconds (default 3)", Prefs.IG_MIN, false), matchWrap())
+        cig.addView(box("Longest pause between taps, seconds (default 8)", Prefs.IG_MAX, false), matchWrap())
+        cig.addView(box("Rest after this many actions (default 15)", Prefs.IG_BATCH, false), matchWrap())
+        cig.addView(box("Rest length in minutes (default 5)", Prefs.IG_REST, false), matchWrap())
+        cig.addView(button("Show what Jerry did on Instagram", false) { Toast.makeText(this, IgBulk.logText(this), Toast.LENGTH_LONG).show() }, matchWrap())
+        cig.addView(button("Forget who was already followed", false) { IgBulk.clearMemory(this); Toast.makeText(this, "Cleared.", Toast.LENGTH_SHORT).show() }, matchWrap())
+
         val cpay = card(col, "Payment pause (Google Pay, PhonePe, bank apps)")
         cpay.addView(text("Google Pay and many bank apps refuse to open while any accessibility service is on. With this switch on, Jerry turns its own screen access off when one of these apps opens, and shows a notification button to turn it back on. You can also say \"screen access on\". Flowcharts and screen control do not work while it is off.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())

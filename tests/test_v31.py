@@ -427,3 +427,127 @@ def test_access_on_command():
         assert phototools.parse_access_on(say) == {"kind": "access_on"}, say
     for say in ("turn on the light", "open accessibility settings", "access denied"):
         assert phototools.parse_access_on(say) is None, say
+
+
+# ---------------- v1.52.0 Instagram control
+def _ig(text, active=False):
+    import instagram
+    instagram.deactivate()
+    if active:
+        instagram.activate()
+    return instagram.parse(text)
+
+
+def _kinds(r):
+    return [s["k"] for s in r["action"].get("steps", [])]
+
+
+def test_ig_tabs_need_instagram_word_or_mode():
+    assert _ig("home") is None and _ig("search") is None and _ig("messages") is None
+    for say, label in [("instagram home", "Home"), ("instagram reels", "Reels"), ("instagram messages", "Messages"), ("instagram search", "Search and explore"), ("instagram profile", "Profile")]:
+        r = _ig(say)
+        assert r and r["action"]["kind"] == "insta", say
+        steps = r["action"]["steps"]
+        assert steps[0]["k"] == "open" and steps[0]["pkg"] == "com.instagram.android"
+        assert label in steps[1]["labels"] and steps[1]["region"] == "bottom", say
+    import instagram
+    assert instagram.is_active()
+    r = instagram.parse("open messages")         # Instagram mode is on now: no open step, no need to say Instagram
+    assert r and _kinds(r) == ["click_any"]
+
+
+def test_ig_follow_all_is_this_screen_only():
+    r = _ig("follow all")
+    s = r["action"]["steps"][0]
+    assert s["k"] == "ig_bulk" and s["mode"] == "follow" and s["scroll"] is False and not s["dry"]
+    r = _ig("follow all and keep scrolling")
+    assert r["action"]["steps"][0]["scroll"] is True
+    r = _ig("follow 15")
+    assert r["action"]["steps"][0]["cap"] == 15 and r["action"]["steps"][0]["scroll"] is True
+    r = _ig("preview follow all")
+    assert r["action"]["steps"][0]["dry"] is True
+    r = _ig("follow all with tech or kerala")
+    assert r["action"]["steps"][0]["kw"] == ["tech", "kerala"]
+    assert _ig("follow back all")["action"]["steps"][0]["mode"] == "followback"
+
+
+def test_ig_risky_bulk_asks_first_and_dry_run_does_not():
+    for say in ["unfollow all", "unfollow 10", "unfollow non followers", "cancel all pending follow requests", "delete all message requests"]:
+        assert _ig(say, True).get("confirm"), say
+    assert not _ig("preview unfollow all").get("confirm")
+    assert _ig("accept all follow requests")["action"]["steps"][-1]["mode"] == "accept"
+
+
+def test_ig_confirm_flow_in_brain():
+    import json
+    brain.reset_all()
+    brain.set_context("[]", "[]")
+    r = json.loads(brain.handle("unfollow 5"))
+    assert r["type"] == "say" and "yes" in r["say"].lower() and brain._S.get("wait") == "ig_confirm"
+    r = json.loads(brain.handle("no"))
+    assert r["type"] == "say" and brain._S.get("wait") != "ig_confirm"
+    brain.handle("unfollow 5")
+    r = json.loads(brain.handle("yes"))
+    assert r["type"] == "execute" and r["action"]["kind"] == "insta" and r["action"]["steps"][0]["mode"] == "unfollow"
+
+
+def test_ig_stop_and_friends_like():
+    assert _ig("stop instagram")["action"]["kind"] == "ig_stop"
+    assert _ig("kill switch")["action"]["kind"] == "ig_stop"
+    r = _ig("like my friends new posts")
+    last = r["action"]["steps"][-1]
+    assert last["mode"] == "like" and last["until_liked"] is True and r["action"]["steps"][0]["k"] == "open"
+    assert any("Following" in s.get("labels", []) for s in r["action"]["steps"])
+
+
+def test_ig_numbered_tasks_all_parse():
+    """Each numbered task from the list has a voice command that produces steps (Instagram mode on)."""
+    cmds = {
+        3: "read the caption", 4: "double tap", 5: "unlike", 6: "save this post", 7: "save this post to tech ideas", 8: "copy the post link",
+        9: "not interested", 10: "mute this account", 11: "unmute this account", 12: "refresh the feed", 13: "open the following feed", 14: "open notifications",
+        15: "dismiss the popup", 16: "open reels", 17: "next reel", 18: "pause reel", 19: "mute the reel", 20: "like this reel", 21: "save this reel",
+        22: "open the song name", 23: "use this audio", 24: "share this reel to anu", 25: "copy the reel link", 26: "open comments", 27: "read the top 5 comments",
+        28: "remix this reel", 29: "download this reel", 30: "report this reel as spam", 31: "open the first unread story", 32: "pause the story",
+        33: "next story slide", 34: "next person's story", 35: "previous story slide", 36: "like this story", 37: "react with a heart", 38: "reply to the story with nice one",
+        39: "vote on the poll yes", 40: "see translation", 41: "who has seen my story", 42: "delete this story", 43: "open messages", 44: "show unread messages",
+        45: "open the requests folder", 46: "read my unread messages", 47: "instagram open chat with anu", 49: "instagram send hello how are you", 55: "send a voice note", 57: "edit with meta ai",
+        58: "ask meta ai what is a vpn", 59: "pin the chat with anu", 60: "delete all message requests", 61: "open search", 62: "instagram search for lofi",
+        63: "show accounts", 64: "instagram ask meta ai in search what is a vpn", 65: "open the top reel under tech", 66: "clear search history", 67: "follow hashtag tech",
+        68: "unfollow hashtag", 69: "open profile of anu", 70: "do i follow them", 71: "create a reel", 72: "select the latest photo", 73: "select multiple",
+        74: "crop to 1:1", 75: "write caption for my new app", 76: "give me hashtags for cybersecurity", 78: "tag anu", 79: "add location kochi",
+        80: "add ai label", 81: "turn off comments", 82: "save as draft", 83: "schedule this post", 84: "make an ai sticker", 86: "open my profile",
+        87: "edit profile", 88: "switch account to tech mallu", 89: "open followers", 90: "instagram unfollow anu", 91: "open archive", 92: "open your activity",
+        93: "set a daily limit", 94: "block this account", 95: "open saved", 96: "open professional dashboard", 97: "read my reach", 98: "compare my reels",
+        99: "check mentions", 100: "save the post link",
+    }
+    miss = []
+    for n, say in sorted(cmds.items()):
+        r = _ig(say, True)
+        if not r or not (r["action"].get("steps") or r["action"]["kind"].startswith("ig_")):
+            miss.append((n, say))
+    assert not miss, miss
+    for n, say in [(101, "follow all"), (102, "follow back all"), (103, "follow all likers"), (106, "follow all with tech"), (108, "unfollow all"), (109, "unfollow non followers"),
+                   (110, "cancel all pending follow requests"), (111, "like all posts and keep scrolling"), (112, "like all comments"), (113, "accept all follow requests"),
+                   (114, "delete all message requests"), (121, "show my instagram log"), (125, "preview follow all")]:
+        assert _ig(say, True), (n, say)
+
+
+def test_ig_caption_and_hashtags_local():
+    import instagram
+    assert instagram.hashtags("cybersecurity tips").startswith("#cybersecurity")
+    assert "#infosec" in instagram.hashtags("cybersecurity")
+    r = _ig("write caption and hashtags for my new android app", True)
+    typed = [s for s in r["action"]["steps"] if s["k"] == "type"][0]["text"]
+    assert "#" in typed and "android" in typed.lower()
+
+
+def test_ig_ordinary_phrases_untouched():
+    for say in ["open youtube", "what is the weather", "play despacito", "scroll down", "go home", "search for pizza near me", "call mom"]:
+        assert _ig(say) is None, say
+
+
+def test_ig_close_ends_mode():
+    import instagram
+    instagram.activate()
+    assert instagram.parse("close instagram") is None
+    assert not instagram.is_active()

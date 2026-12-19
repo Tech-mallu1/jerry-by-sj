@@ -99,6 +99,25 @@ object Actions {
                         JSONObject().put("k", "zoom").put("text", a.optString("text"))))
                     Teach.run(ctx, flow) { ok, msg -> note = if (ok) "Zoomed towards ${a.optString("text")}." else msg; noteLang = "en"; done(ok) }
                 }
+                "insta" -> {
+                    // Instagram voice commands: open the app, tap through the steps, then say what happened
+                    val flow = JSONObject().put("pkg", "").put("steps", a.optJSONArray("steps") ?: org.json.JSONArray())
+                    Teach.run(ctx, flow) { ok, msg -> note = if (ok) (if (msg == "Done." || msg.isBlank()) a.optString("done_say") else msg) else msg; noteLang = "en"; done(ok) }
+                }
+                "ig_stop" -> { note = if (IgBulk.active) { IgBulk.cancel(); "Stopping the Instagram job." } else "Nothing is running in Instagram."; noteLang = "en"; done(true) }
+                "ig_log" -> { note = IgBulk.logText(ctx); noteLang = "en"; done(true) }
+                "ig_clear" -> { IgBulk.clearMemory(ctx); note = "Cleared the Instagram log and the list of who was already handled."; noteLang = "en"; done(true) }
+                "ig_nonfollow" -> {
+                    val (names, why) = IgBulk.nonFollowers(ctx)
+                    if (names == null) { note = why; noteLang = "en"; done(true) }
+                    else if (names.isEmpty()) { note = "Everyone you follow follows you back."; noteLang = "en"; done(true) }
+                    else {
+                        val only = org.json.JSONArray(names)
+                        val step = JSONObject().put("k", "ig_bulk").put("mode", "unfollow").put("only", only).put("cap", a.optInt("cap", 0)).put("dry", a.optBoolean("dry"))
+                        val flow = JSONObject().put("pkg", "").put("steps", org.json.JSONArray().put(step))
+                        Teach.run(ctx, flow) { ok, msg -> note = "${names.size} people don't follow you back. $msg"; noteLang = "en"; done(ok) }
+                    }
+                }
                 "job_log" -> { note = JobLog.summary(ctx); noteLang = "en"; done(true) }
                 "find_read" -> a11y(done) { svc -> ScreenFind.run(svc, a.optString("text")) { m -> note = m; noteLang = "en"; ui.post { done(true) } } }
                 "flow_record" -> {

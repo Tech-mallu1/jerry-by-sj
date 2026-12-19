@@ -231,6 +231,28 @@ Jerry asks for each step, one at a time, then asks for a name.
 
 **Needs:** Accessibility on.
 
+## Apps
+
+
+### Instagram control
+Control Instagram by voice: tabs, likes, stories, messages, search, profile and bulk follow/like.
+
+- Say "instagram home", "instagram reels", "instagram messages", "instagram search lofi", "instagram profile". After that, for 15 minutes you can say plain things like "next", "like", "save", "open comments", "next story slide", "open messages".
+- "follow all" taps every Follow button on the screen. "follow all and keep scrolling", "follow 20", "follow back all", "like all", "like 10 posts", "accept all follow requests" work on any list.
+- "like my friends' new posts" opens your Following feed and likes down to the first post you already liked.
+- Risky ones ask first: "unfollow all", "unfollow 10", "unfollow non followers" (say "save my followers list" and "save my following list" on those pages first), "cancel all pending follow requests", "delete all message requests".
+- "preview follow all" or "dry run unfollow all" only lists who it would touch. Add a filter: "follow all with tech or kerala".
+- "stop instagram" stops a running job. "show my instagram log" tells you what it did. Jerry remembers who it already followed, so nobody is done twice.
+
+**Best way:**
+- Pauses a random 3 to 8 seconds between taps, rests 5 minutes after every 15, stops at 25 per command, and stops at once on "Try again later". Change these in settings, Instagram control.
+- Instagram forbids automation. Too much can get the account limited. Keep the limits low.
+
+**Needs:** Accessibility on.; Instagram installed. Button names can differ between Instagram versions.
+
+## Learning
+
+
 ### Say a flowchart's name, repeats and conditions
 Run a flowchart by name, and make it skip items that do not fit.
 

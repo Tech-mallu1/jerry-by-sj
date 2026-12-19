@@ -39,6 +39,7 @@ import flowchart
 import dork
 import reminder
 import phototools
+import instagram
 import tvremote
 import calc
 import jyotish
@@ -70,6 +71,7 @@ def reset():
 
 def reset_all():
     _S.clear()
+    instagram.deactivate()
     reset()
     _S["typing"] = False
     _S["autoscroll"] = None
@@ -1343,6 +1345,13 @@ def _handle(text):
             return _simple_action({"kind": "tg_choice", "idx": idx}, " ", lang, ok=_txt(lang, "Okay.", "ശരി."))
         return _out("say", _txt(lang, "Which one? Say the quality, like 720 or 1080, or smallest or biggest.", "ഏതാണ്? 720 അല്ലെങ്കിൽ 1080 എന്ന് പറയൂ."), lang)
 
+    # --- Instagram: a risky bulk action waits for a yes
+    if wait == "ig_confirm":
+        pend = _S.pop("ig_pending", None); reset()
+        if pend and _is_yes(t):
+            return _simple_action(pend["action"], pend.get("say", "") or " ", lang, ok="", fail=_txt(lang, "I couldn't do that in Instagram.", "ഇൻസ്റ്റാഗ്രാമിൽ അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
+        return _out("say", _txt(lang, "Okay, I won't.", "ശരി, ചെയ്യുന്നില്ല."), lang)
+
     # --- building a flowchart step by step by voice
     if wait == "flow_name":
         nm = re.sub(r"(?i)^(?:call it|name it|its name is|it is|it's|save it as|save as|name)\s+", "", raw.strip()).strip(" .")
@@ -1690,6 +1699,12 @@ def _route(raw, t, lang):
         flowchart.guided_begin()
         _S["wait"] = "flow_build"; _S["lang"] = lang
         return _out("say", _txt(lang, "Okay. Step 1?", "ശരി. സ്റ്റെപ്പ് 1?"), lang)
+    _ig = instagram.parse(raw)
+    if _ig:
+        if _ig.get("confirm"):
+            _S["wait"] = "ig_confirm"; _S["lang"] = lang; _S["ig_pending"] = {"action": _ig["action"], "say": _ig.get("say", "")}
+            return _out("say", _ig["confirm"], lang)
+        return _simple_action(_ig["action"], _ig.get("say", "") or " ", lang, ok="", fail=_txt(lang, "I couldn't do that in Instagram.", "ഇൻസ്റ്റാഗ്രാമിൽ അത് ചെയ്യാൻ കഴിഞ്ഞില്ല."))
     _zm = phototools.parse_zoom_text(raw)
     if _zm:
         return _simple_action(_zm, " ", lang, ok="", fail=_txt(lang, "I couldn't find %s on the screen." % _zm["text"], "%s സ്ക്രീനിൽ കണ്ടില്ല." % _zm["text"]))
