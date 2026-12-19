@@ -459,7 +459,9 @@ def test_ig_tabs_need_instagram_word_or_mode():
 def test_ig_follow_all_is_this_screen_only():
     r = _ig("follow all")
     s = r["action"]["steps"][0]
-    assert s["k"] == "ig_bulk" and s["mode"] == "follow" and s["scroll"] is False and not s["dry"]
+    assert s["k"] == "ig_bulk" and s["mode"] == "follow" and s["scroll"] is True and not s["dry"]      # top to bottom, then slowly down the list
+    r = _ig("follow all on this screen")
+    assert r["action"]["steps"][0]["scroll"] is False
     r = _ig("follow all and keep scrolling")
     assert r["action"]["steps"][0]["scroll"] is True
     r = _ig("follow 15")

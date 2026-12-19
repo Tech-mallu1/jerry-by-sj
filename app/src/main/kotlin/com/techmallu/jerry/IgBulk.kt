@@ -44,6 +44,12 @@ object IgBulk {
 
     private fun file(ctx: Context, n: String) = File(ctx.filesDir, n)
     private fun readSet(f: File): MutableSet<String> = try { if (f.exists()) f.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet() else mutableSetOf() } catch (_: Throwable) { mutableSetOf() }
+    private fun numPref(ctx: Context, k: String, def: Int) = Prefs.str(ctx, k, "").trim().toIntOrNull()?.takeIf { it >= 0 } ?: def
+    private fun screenSig(arr: JSONArray): String {
+        val sb = StringBuilder()
+        for (k in 0 until minOf(arr.length(), 40)) { val o = arr.getJSONObject(k); sb.append(o.optString("t")).append('|').append(o.optString("d")).append(';') }
+        return sb.toString()
+    }
     private fun intPref(ctx: Context, k: String, def: Int) = Prefs.str(ctx, k, "").trim().toIntOrNull()?.takeIf { it > 0 } ?: def
 
     private class Target(val box: IntArray, val name: String, val row: String, val label: String)
@@ -121,9 +127,9 @@ object IgBulk {
         if (mode == "collect") return collect(ctx, svc, a)
         val m = MODES[mode] ?: return "I don't know the Instagram action $mode."
         val dm = ctx.resources.displayMetrics
-        val cap = (a.optInt("cap", 0).takeIf { it > 0 } ?: intPref(ctx, Prefs.IG_CAP, 25)).coerceAtMost(500)
-        val minS = intPref(ctx, Prefs.IG_MIN, 3); val maxS = maxOf(minS + 1, intPref(ctx, Prefs.IG_MAX, 8))
-        val batch = intPref(ctx, Prefs.IG_BATCH, 15); val restMin = intPref(ctx, Prefs.IG_REST, 5)
+        val cap = (a.optInt("cap", 0).takeIf { it > 0 } ?: intPref(ctx, Prefs.IG_CAP, 200)).coerceAtMost(1000)
+        val minS = numPref(ctx, Prefs.IG_MIN, 0); val maxS = maxOf(minS, numPref(ctx, Prefs.IG_MAX, 0))   // pause between taps, seconds (0 = as fast as it can)
+        val batch = numPref(ctx, Prefs.IG_BATCH, 0); val restMin = intPref(ctx, Prefs.IG_REST, 5)          // 0 = no rest between batches
         val dry = a.optBoolean("dry")
         val scroll = a.optBoolean("scroll", true)             // false = only the buttons on this screen, no scrolling
         val untilLiked = a.optBoolean("until_liked")            // like: stop at the first post that is already liked (older ones below were seen)
@@ -138,43 +144,49 @@ object IgBulk {
         var count = 0; var skippedDone = 0; var skippedFilter = 0; var noNew = 0; var guard = 0
         var stop = ""
         Teach.markSelf(10 * 60_000L)
-        while (!cancelled && count < cap && noNew < 3 && guard++ < 600) {
+        var lastSig = ""; var sameSig = 0
+        while (!cancelled && count < cap && guard++ < 3000) {
             val arr = nodes(svc)
-            if (arr == null) { if (!sleepMs(1500)) break; continue }
+            if (arr == null) { if (!sleepMs(1200)) break; continue }
             val hitWord = killed(arr)
             if (hitWord != null) { stop = "Instagram showed \"$hitWord\". I stopped to protect your account. Wait a few hours before trying again."; break }
-            var fresh = 0
             if (untilLiked) for (k in 0 until arr.length()) { val o = arr.getJSONObject(k); val d = o.optString("d").trim().lowercase(); if (d == "unlike" || d == "liked") { reachedOld = true; break } }
+            // the top-most button on the screen that has not been handled yet; the screen is read again after every tap, so nothing is skipped when rows move
+            var pick: Target? = null; var pickKey = ""
             for (t in find(arr, m, dm.heightPixels, kw)) {
-                if (cancelled || count >= cap) break
                 val key = if (t.name.isNotEmpty()) t.name.lowercase() else "pos${t.box[1] / 60}"
                 if ((seen[key] ?: 0) >= 2) continue
-                seen[key] = (seen[key] ?: 0) + 1; fresh++
-                if (only != null && t.name.lowercase() !in only) { skippedFilter++; continue }
-                if (m.persist && t.name.isNotEmpty() && "$mode:${t.name.lowercase()}" in doneSet) { skippedDone++; continue }
-                if (kw.isNotEmpty() && kw.none { t.row.contains(it) }) { skippedFilter++; continue }
-                if (dry) { names.add(t.name.ifEmpty { "someone" }); count++; continue }
-                svc.tapRect(t.box)
-                if (!sleepMs(1100)) break
-                for (c in m.confirm) { if (svc.clickByLabel(c)) { sleepMs(700); break } }
-                val after = nodes(svc)
-                killed(after)?.let { stop = "Instagram showed \"$it\". I stopped to protect your account. Wait a few hours before trying again."; }
-                if (m.persist && t.name.isNotEmpty()) { doneSet.add("$mode:${t.name.lowercase()}"); try { doneF.appendText("$mode:${t.name.lowercase()}\n") } catch (_: Throwable) {} }
-                try { logF.appendText("${stamp.format(Date())} $mode ${t.name.ifEmpty { "-" }}\n") } catch (_: Throwable) {}
-                names.add(t.name.ifEmpty { "someone" }); count++
-                if (stop.isNotEmpty()) break
-                if (count < cap && batch > 0 && count % batch == 0) {
-                    if (!sleepMs(restMin * 60_000L)) break                // rest between batches
-                } else {
-                    var ms = (minS + rnd.nextInt(maxS - minS + 1)) * 1000L + rnd.nextInt(900)
-                    if (rnd.nextInt(100) < 15) ms += 2000L + rnd.nextInt(3000)
-                    if (!sleepMs(ms)) break
-                }
+                if (only != null && t.name.lowercase() !in only) { seen[key] = 9; skippedFilter++; continue }
+                if (m.persist && t.name.isNotEmpty() && "$mode:${t.name.lowercase()}" in doneSet) { seen[key] = 9; skippedDone++; continue }
+                if (kw.isNotEmpty() && kw.none { t.row.contains(it) }) { seen[key] = 9; skippedFilter++; continue }
+                pick = t; pickKey = key; break
             }
-            if (stop.isNotEmpty()) break
-            if (cancelled || count >= cap || !scroll || reachedOld) break
-            noNew = if (fresh == 0) noNew + 1 else 0
-            svc.swipe("down"); if (!sleepMs(1500)) break
+            if (pick == null) {
+                if (!scroll || reachedOld) break
+                val sig = screenSig(arr)
+                if (sig == lastSig) sameSig++ else sameSig = 0
+                if (sameSig >= 2) break                                  // the list stopped moving: this is the end
+                lastSig = sig
+                svc.scrollSlow("down"); if (!sleepMs(900)) break          // a short, slow scroll so no row is jumped over
+                continue
+            }
+            val t = pick
+            seen[pickKey] = (seen[pickKey] ?: 0) + 1
+            lastSig = ""; sameSig = 0
+            if (dry) { seen[pickKey] = 9; names.add(t.name.ifEmpty { "someone" }); count++; continue }
+            svc.tapRect(t.box)
+            if (!sleepMs(if (m.confirm.isEmpty()) 250L else 900L)) break
+            for (c in m.confirm) { if (svc.clickByLabel(c)) { sleepMs(600); break } }
+            seen[pickKey] = 9
+            if (m.persist && t.name.isNotEmpty()) { doneSet.add("$mode:${t.name.lowercase()}"); try { doneF.appendText("$mode:${t.name.lowercase()}\n") } catch (_: Throwable) {} }
+            try { logF.appendText("${stamp.format(Date())} $mode ${t.name.ifEmpty { "-" }}\n") } catch (_: Throwable) {}
+            names.add(t.name.ifEmpty { "someone" }); count++
+            if (count < cap && batch > 0 && count % batch == 0) { if (!sleepMs(restMin * 60_000L)) break }
+            else if (maxS > 0) {
+                var ms = (minS + rnd.nextInt(maxS - minS + 1)) * 1000L + rnd.nextInt(900)
+                if (rnd.nextInt(100) < 15) ms += 2000L + rnd.nextInt(3000)
+                if (!sleepMs(ms)) break
+            }
         }
         Teach.selfUntilClear()
         val shown = names.take(8).joinToString(", ") + if (names.size > 8) " and ${names.size - 8} more" else ""

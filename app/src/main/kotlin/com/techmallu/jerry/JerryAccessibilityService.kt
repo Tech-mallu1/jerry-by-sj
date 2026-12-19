@@ -778,6 +778,9 @@ class JerryAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** A short, slow scroll (about a third of the screen, no fling) so list rows are not jumped over. */
+    fun scrollSlow(dir: String): Boolean = swipeBy(dir, 0.34f, 650)
+
     /** Fling upward starting at a point (swipes a recents card away). */
     fun swipeUpAt(x: Float, y: Float): Boolean = stroke(x, y, x, (y - resources.displayMetrics.heightPixels * 0.5f).coerceAtLeast(10f), 220)
 

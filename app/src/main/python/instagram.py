@@ -191,9 +191,11 @@ def parse(raw):
         kw = [w for w in re.split(r"\s+(?:or|and)\s+|,\s*|\s+", mk.group(1).strip()) if w and w not in ("or", "and")]
         b = b[:mk.start()]
     pace = "dry run: nothing is tapped. " if dry else ""
-    m = re.fullmatch(r"follow (?:all|everyone|everybody|them all)(?: (?:here|visible|on (?:this )?(?:screen|page)|on screen))?", b)
+    m = re.fullmatch(r"follow (?:all|everyone|everybody|them all)(?: (?:here|visible|on (?:this )?(?:screen|page)|on screen))", b)
     if m:
         return _act([bulk("follow", scroll=False, dry=dry, kw=kw)], pace + "Following everyone I can see on this screen.", "Done.")
+    if re.fullmatch(r"follow (?:all|everyone|everybody|them all)", b):          # top to bottom, then slowly down the list until the end
+        return _act([bulk("follow", scroll=True, dry=dry, kw=kw)], pace + "Following from the top, then scrolling down slowly.", "Done.")
     m = re.fullmatch(r"follow (?:all|everyone|everybody)(?: (?:and|then))? (?:keep )?(?:scroll|scrolling|scroll down)(?: down| through| the list)?", b) or \
         re.fullmatch(r"follow (?:all|everyone|everybody) (?:with|and) scrolling", b)
     if m:

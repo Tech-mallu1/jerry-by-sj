@@ -572,12 +572,12 @@ class MainActivity : AppCompatActivity() {
             12f, color = C_SECONDARY).apply { setPadding(0, dp(4), 0, 0) }, matchWrap())
 
         val cig = card(col, "Instagram control")
-        cig.addView(text("Voice commands for Instagram: \"instagram reels\", \"follow all\", \"like my friends' new posts\", \"stop instagram\" and more (see the guide). Bulk actions pause for a random few seconds between taps, rest after each batch, stop at your session limit, and stop at once if Instagram shows \"Try again later\". Instagram's rules do not allow automation and too much of it can get an account limited, so keep the limits low. Leave a box empty for its default.",
+        cig.addView(text("Voice commands for Instagram: \"instagram reels\", \"follow all\", \"like my friends' new posts\", \"stop instagram\" and more (see the guide). Bulk actions tap as fast as they can by default. They stop at your session limit and stop at once if Instagram shows \"Try again later\". You can add pauses and rests below. Instagram's rules do not allow automation and fast, large runs can get an account limited. Leave a box empty for its default.",
             12f, color = C_SECONDARY).apply { setPadding(0, 0, 0, dp(6)) }, matchWrap())
-        cig.addView(box("Session limit (actions per command, default 25)", Prefs.IG_CAP, false), matchWrap())
-        cig.addView(box("Shortest pause between taps, seconds (default 3)", Prefs.IG_MIN, false), matchWrap())
-        cig.addView(box("Longest pause between taps, seconds (default 8)", Prefs.IG_MAX, false), matchWrap())
-        cig.addView(box("Rest after this many actions (default 15)", Prefs.IG_BATCH, false), matchWrap())
+        cig.addView(box("Session limit (actions per command, default 200)", Prefs.IG_CAP, false), matchWrap())
+        cig.addView(box("Shortest pause between taps, seconds (default 0 = fastest)", Prefs.IG_MIN, false), matchWrap())
+        cig.addView(box("Longest pause between taps, seconds (default 0 = fastest)", Prefs.IG_MAX, false), matchWrap())
+        cig.addView(box("Rest after this many actions (default 0 = never)", Prefs.IG_BATCH, false), matchWrap())
         cig.addView(box("Rest length in minutes (default 5)", Prefs.IG_REST, false), matchWrap())
         cig.addView(button("Show what Jerry did on Instagram", false) { Toast.makeText(this, IgBulk.logText(this), Toast.LENGTH_LONG).show() }, matchWrap())
         cig.addView(button("Forget who was already followed", false) { IgBulk.clearMemory(this); Toast.makeText(this, "Cleared.", Toast.LENGTH_SHORT).show() }, matchWrap())

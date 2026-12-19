@@ -633,3 +633,8 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 
 ## v1.52.1 — Fix: build error in IgBulk.kt
 - Fix: `break` inside a lambda (line 144 of IgBulk.kt) is not allowed by this Kotlin version; now a plain `if`. The build log reported only that one error. Not compiled here; not tried on a phone.
+
+## v1.52.2 — Instagram: fast, top to bottom, no skipped rows
+- "follow all" now taps the top-most Follow button, reads the screen again, taps the next one, and so on down the screen; then it scrolls slowly (a third of a screen, no fling, so no rows are jumped over) and carries on until the list stops moving. "follow all on this screen" stops after the visible screen.
+- No pause between taps by default (about a quarter of a second for the tap to register). The default limit is now 200 per command and there is no rest between batches. You can set pauses, rests and a lower limit in settings, Instagram control. The kill switch ("Try again later") still stops the job.
+- Not compiled; not tried on a phone. Fast, large runs are what Instagram limits accounts for.
