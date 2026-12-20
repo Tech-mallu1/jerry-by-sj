@@ -157,8 +157,24 @@ class IgWeb:
         return o
 
     # ---- run a list of steps (instagram.py output); returns what Jerry says
-    def run(self, steps):
+    def pick_page(self):
+        """The tab to work in: an open Instagram tab if there is one, otherwise the current tab sent to Instagram."""
         page = self.get_page()
+        try:
+            for p in page.context.pages:
+                if not p.is_closed() and "instagram.com" in (p.url or ""):
+                    p.bring_to_front(); return p, True
+        except Exception:
+            pass
+        return page, "instagram.com" in (page.url or "")
+
+    def run(self, steps):
+        page, on_ig = self.pick_page()
+        first = steps[0].get("k") if steps else ""
+        if not on_ig and any(s.get("k") in ("ig_bulk", "click_any", "screen_text", "ig_followcheck") for s in steps) and first != "open":
+            try: page.goto("https://www.instagram.com/", wait_until="domcontentloaded")
+            except Exception: pass
+            return "I opened Instagram in my browser. Sign in there if needed, open the page with the people or posts, then say it again."
         pw = PwPage(page, self.cancel)
         msg = ""
         for st in steps:

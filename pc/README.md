@@ -20,3 +20,10 @@ Reinforcement learning (`rl.py`): for tasks with several ways (opening an app), 
 - Typing, scrolling, clicking text, double-click, close app, news, speed test, shopping search now work.
 - Not on the PC (phone only): captcha via Photos/Lens, Payment pause, mark dot, accessibility taps, calls, alarms, TV remote, recording by watching.
 - Not tried on a real Windows PC or the live Instagram website: its page buttons can differ. Tell me what fails.
+
+## v1.53.1 — fixes from your PC recording
+- **Voice**: Jerry now speaks through Windows' own speech (SAPI), with pyttsx3 and PowerShell as backups. Before, the voice could stay silent when started from a background thread. If it still can't speak, the status line says why.
+- **Doubled commands** ("open Chrome" run twice): pressing the mic while "Always listen" was on could leave two listeners running. Only one can run now.
+- **Brave is the default browser**: Jerry's own browser window, links it opens, and the app list use Brave if installed (profile folder `brave_profile`, so sign in once again). Settings > `browser` = `chrome` to go back.
+- **Follow all** did nothing because Jerry's browser was on another tab (Naukri/LinkedIn). It now uses an open instagram.com tab; if there is none it opens Instagram and asks you to open the list and say it again.
+- "close this tab" closes the tab (Ctrl+W); "close this window" closes the window. "read my screen" reads the window in front aloud.

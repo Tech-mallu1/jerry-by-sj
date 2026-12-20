@@ -6,6 +6,7 @@ again, or after a quiet spell (setting `mic_idle_s`, default 180 seconds, 0 = ne
 """
 import queue
 import re
+import sys
 import threading
 import time
 
@@ -37,19 +38,40 @@ class Voice:
     def busy(self):
         return self.pending > 0 or (time.time() - self.last_spoken) < 0.6
 
-    def _speaker(self):
+    def _make_voice(self):
+        """Windows SAPI through COM first (works from a worker thread once CoInitialize is called), then pyttsx3, then PowerShell."""
+        try:
+            import pythoncom
+            import win32com.client
+            pythoncom.CoInitialize()
+            sp = win32com.client.Dispatch("SAPI.SpVoice")
+            sp.Volume = 100
+            return lambda t: sp.Speak(t)
+        except Exception:
+            pass
         try:
             import pyttsx3
-            eng = pyttsx3.init()
+            eng = pyttsx3.init(); eng.setProperty("volume", 1.0)
+            return lambda t: (eng.say(t), eng.runAndWait())
         except Exception:
-            eng = None
+            pass
+        if sys.platform.startswith("win"):
+            import subprocess
+            def ps(t):
+                subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak($args[0])", t],
+                               creationflags=0x08000000, timeout=120)
+            return ps
+        return None
+
+    def _speaker(self):
+        say = self._make_voice()
         while True:
             t = self.q.get()
             try:
-                if eng and not re.search(r"[ഀ-ൿ]", t):          # no Malayalam voice on most PCs: text only
-                    eng.say(t); eng.runAndWait()
-            except Exception:
-                pass
+                if say and not re.search(r"[\u0d00-\u0d7f]", t):          # no Malayalam voice on most PCs: text only
+                    say(t)
+            except Exception as e:
+                self.on_status("Can't speak: %s" % str(e)[:60])
             finally:
                 with self.lock: self.pending = max(0, self.pending - 1)
                 self.last_spoken = time.time()
@@ -88,8 +110,9 @@ class Voice:
     def start_session(self, wake=False):
         if self.session: return
         self.session, self.wake = True, wake
+        self.gen = getattr(self, "gen", 0) + 1                # an old loop that is still winding down must never run beside the new one
         self.on_state(True)
-        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread = threading.Thread(target=self._loop, args=(self.gen,), daemon=True)
         self._thread.start()
 
     def stop_session(self, why=""):
@@ -107,16 +130,18 @@ class Voice:
         try: return float(self.cfg.get("mic_idle_s", 180))
         except Exception: return 180.0
 
-    def _loop(self):
+    def _loop(self, gen=None):
+        gen = self.gen if gen is None else gen
+        live = lambda: self.session and self.gen == gen
         fails = 0
         idle_end = None
-        while self.session:
+        while live():
             try:
                 src = self._open_source()
                 with src as s:
                     self._rec.adjust_for_ambient_noise(s, 0.5)       # once for the whole conversation, not before every command
                     fails = 0
-                    while self.session:
+                    while live():
                         lim = self._idle_limit()
                         if idle_end is None or lim == 0: idle_end = time.time() + (lim or 1e9)
                         if self.busy():                              # Jerry is talking: do not listen to itself

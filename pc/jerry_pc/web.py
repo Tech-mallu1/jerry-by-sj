@@ -26,7 +26,9 @@ class Web:
         from playwright.sync_api import sync_playwright
         if not self.pw:
             self.pw = sync_playwright().start()
-        self.ctx = self.pw.chromium.launch_persistent_context(config.path("chrome_profile"), channel="chrome", headless=False, viewport={"width": 1200, "height": 850})
+        exe = config.browser_exe(self.cfg)
+        kw = {"executable_path": exe} if exe else {"channel": "chrome"}       # Brave if installed, otherwise Chrome
+        self.ctx = self.pw.chromium.launch_persistent_context(config.path("brave_profile" if exe else "chrome_profile"), headless=False, viewport={"width": 1200, "height": 850}, **kw)
         return self.ctx
 
     def page(self):

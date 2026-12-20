@@ -228,3 +228,34 @@ def test_executor_routes_new_kinds(monkeypatch):
     flows = []
     ex._flow_run = lambda flow: flows.append(flow) or "Went through 1."
     ex._do("teach", {"flow": {"steps": []}}); ex.job.join(3); assert flows and said[-1] == "Went through 1."
+
+
+def test_restarting_the_mic_never_leaves_two_listeners():
+    v, heard, _ = _voice(["one", "two", "three"])
+    v.start_session(); v.stop_session(); v.start_session()
+    assert _wait(lambda: len(heard) == 3); time.sleep(0.3)
+    assert heard == ["one", "two", "three"]          # each sentence heard once, not twice
+    v.stop_session()
+
+
+def test_instagram_tab_is_picked_or_opened_and_close_tab_works():
+    from jerry_pc import igweb
+    class Ctx: pages = []
+    class P:
+        def __init__(s, url): s.url, s.context, s.went, s.front = url, Ctx, [], False
+        def is_closed(s): return False
+        def goto(s, u, **k): s.went.append(u)
+        def bring_to_front(s): s.front = True
+    naukri, ig = P("https://naukri.com"), P("https://www.instagram.com/x/followers/")
+    Ctx.pages = [naukri, ig]
+    w = igweb.IgWeb(lambda: naukri, threading.Event(), {})
+    assert w.pick_page() == (ig, True) and ig.front
+    Ctx.pages = [naukri]
+    msg = w.run([{"k": "ig_bulk", "mode": "follow"}])
+    assert naukri.went == ["https://www.instagram.com/"] and "Instagram" in msg
+    keys = []
+    from jerry_pc import pc_ui
+    pc_ui.key = lambda *k: keys.append(k)
+    ex = executor.Executor({"modes": {}}, rl.Bandit(tempfile.mktemp()), None, None, lambda t: None, lambda t: None)
+    assert ex._do("close_app", {"label": "this tab"})[0] and keys == [("ctrl", "w")]
+    assert config.browser_exe({"browser": "chrome"}) == ""

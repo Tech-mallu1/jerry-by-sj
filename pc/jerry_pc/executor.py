@@ -57,7 +57,7 @@ def start_menu_apps():
                     if lab.lower() not in seen and not re.search(r"uninstall|readme|help", lab, re.I):
                         seen.add(lab.lower()); out.append({"label": lab, "pkg": os.path.join(dp, f)})
     for lab, exe in (("Notepad", "notepad.exe"), ("Calculator", "calc.exe"), ("Paint", "mspaint.exe"), ("Command Prompt", "cmd.exe"),
-                     ("File Explorer", "explorer.exe"), ("Chrome", "chrome.exe"), ("Edge", "msedge.exe"), ("Task Manager", "taskmgr.exe")):
+                     ("File Explorer", "explorer.exe"), ("Brave", "brave.exe"), ("Chrome", "chrome.exe"), ("Edge", "msedge.exe"), ("Task Manager", "taskmgr.exe")):
         if lab.lower() not in seen: out.append({"label": lab, "pkg": exe})
     return out
 
@@ -85,6 +85,9 @@ class Executor:
         say = (d.get("say") or "").strip()
         if say: self.say(say)
         a = d.get("action")
+        if d.get("type") == "screen" and not a:
+            t = [x for x in pc_ui.texts_in_front() if x.strip()]
+            self.say(("On the screen: " + ". ".join(t[:25])) if t else "I couldn't read anything on the screen."); return
         if not a:
             return
         k = a.get("kind", "")
@@ -102,13 +105,13 @@ class Executor:
             if k in PHONE_ONLY:
                 return False, "That one needs the phone. I'll leave it to Jerry on your phone."
             if k == "open_app": return self._open_app(a)
-            if k == "open_url": webbrowser.open(a["url"]); return True, ""
+            if k == "open_url": self._browse(a["url"]); return True, ""
             if k == "web_search":
                 base = "https://www.youtube.com/results?search_query=" if a.get("site") == "youtube" else "https://www.google.com/search?q="
-                webbrowser.open(base + urllib.parse.quote(a["query"])); return True, ""
+                self._browse(base + urllib.parse.quote(a["query"])); return True, ""
             if k == "navigate":
                 m = {"w": "walking", "b": "bicycling", "l": "driving"}.get(a.get("mode", "d"), "driving")
-                webbrowser.open("https://www.google.com/maps/dir/?api=1&destination=%s&travelmode=%s" % (urllib.parse.quote(a["dest"]), m)); return True, ""
+                self._browse("https://www.google.com/maps/dir/?api=1&destination=%s&travelmode=%s" % (urllib.parse.quote(a["dest"]), m)); return True, ""
             if k in ("nav_stop", "nav_voice"): return True, ""
             if k == "ai_mode":
                 ans = self.web.ask_ai(a["question"])
@@ -172,6 +175,9 @@ class Executor:
                     if self._click_any_text(t, 0.0): return True, ""
                     pc_ui.scroll(d); time.sleep(0.7)
                 return False, "I couldn't find %s." % t
+            if k == "close_app" and re.search(r"(?i)^(this |the |current )?(tab|window|page)$", (a.get("label") or "").strip()):
+                pc_ui.key("ctrl", "w") if re.search(r"(?i)tab|page", a.get("label", "")) else pc_ui.key("alt", "f4")
+                return True, ""
             if k == "close_app": return (True, "") if pc_ui.close_window(a.get("label", "")) else (False, "I couldn't close it.")
             if k == "zoom_text":
                 be = teach_pc.PcBackend(self._page, lambda l: False, self.cancel); be.mode = "web"
@@ -179,12 +185,12 @@ class Executor:
             # ---------- small things that open a page
             if k == "news":
                 u = a.get("open") or "https://news.google.com/search?q=" + urllib.parse.quote({"cyber": "cyber security", "forensics": "digital forensics", "tech": "technology"}.get(a.get("feed", "tech"), a.get("feed", "tech")))
-                webbrowser.open(u); return True, ""
-            if k == "speedtest": webbrowser.open("https://fast.com"); return True, "Opening the speed test."
+                self._browse(u); return True, ""
+            if k == "speedtest": self._browse("https://fast.com"); return True, "Opening the speed test."
             if k == "shop":
                 urls = a.get("urls") or {}
-                for u in list(urls.values())[:4]: webbrowser.open(u)
-                if not urls: webbrowser.open("https://www.google.com/search?tbm=shop&q=" + urllib.parse.quote(a.get("query", "")))
+                for u in list(urls.values())[:4]: self._browse(u)
+                if not urls: self._browse("https://www.google.com/search?tbm=shop&q=" + urllib.parse.quote(a.get("query", "")))
                 return True, ""
             if k == "set_flag": self.cfg[a.get("key", "")] = bool(a.get("value")); config.save(self.cfg); return True, ""
             if k == "guide_open":
@@ -201,6 +207,13 @@ class Executor:
             return False, "That failed: %s" % str(e)[:100]
 
     # ------------------------------------------------------------------ long jobs
+    def _browse(self, url):
+        exe = config.browser_exe(self.cfg)
+        if exe:
+            try: subprocess.Popen([exe, url]); return True
+            except Exception: pass
+        return webbrowser.open(url)
+
     def _page(self):
         return self.web.page()
 
