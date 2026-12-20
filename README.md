@@ -639,6 +639,9 @@ A **Guide** button at the top of the app (or say "open guide", "how to use Jerry
 - No pause between taps by default (about a quarter of a second for the tap to register). The default limit is now 200 per command and there is no rest between batches. You can set pauses, rests and a lower limit in settings, Instagram control. The kill switch ("Try again later") still stops the job.
 - Not compiled; not tried on a phone. Fast, large runs are what Instagram limits accounts for.
 
+## v1.53.0 — Jerry PC: all features + mic stays on
+Jerry PC now runs Instagram control (instagram.com in its Chrome) and flowcharts, plus typing/scroll/click commands, and the mic is a continuous session (press once, stop with "stop listening"). Details in `pc/README.md`. Python tests only; nothing was run on Windows or on the live Instagram site. Also fixed: the "try again later" safety check was case-sensitive.
+
 ## v1.52.3 — Instagram: sideways lists, no stray profile taps (from your screen recording)
 - What the recording showed: "follow all" on a Following list worked from the top, but a tap landed on a row while the list was still moving, opened a profile, and the job carried on there ("Followed 20." on someone's profile). The profile page "Discover people" row also has Follow buttons that run off the right edge.
 - Fix 1: after every scroll Jerry waits until two reads of the screen agree before tapping, so it never taps a row that is still moving.

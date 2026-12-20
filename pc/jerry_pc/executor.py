@@ -5,16 +5,24 @@ import re
 import subprocess
 import sys
 import time
+import threading
 import urllib.parse
 import webbrowser
 
 import modes
 import tgbot
 
+from . import bulk_core, config, igweb, pc_ui, teach_pc
+
 WIN = sys.platform.startswith("win")
 PHONE_ONLY = {"tv", "tv_cast", "airhand", "photo_open", "photo_share", "gallery", "call", "wa_call", "tg_call", "relay_call", "alarm", "alarm_list", "alarm_clear",
-              "timer", "reminder", "reminder_list", "reminder_cancel", "toggle", "location", "share_loc", "scroll", "tap_at", "tap_rect", "click_any", "ui_click",
-              "mark", "autoscroll", "edge_swipe", "psc_run", "psc_code", "psc_forget", "gmail_job", "lock_on", "lock_off", "install"}
+              "timer", "reminder", "reminder_list", "reminder_cancel", "toggle", "location", "share_loc", "tap_at", "tap_rect", "click_any",
+              "mark", "edge_swipe", "psc_run", "psc_code", "psc_forget", "gmail_job", "lock_on", "lock_off", "install",
+              "access_on", "call_notes", "claude_limit", "claude_type", "click_color", "colors", "comments", "dm", "dump_screen", "email", "find_read", "forget",
+              "gh_sync", "health", "hear_device", "import", "item", "job_log", "jy_ask", "jy_birth", "jy_match", "jy_panchang", "jy_read", "learn", "lib_job",
+              "lib_pick", "micam", "open_self", "pc_sync", "phone_info", "phrase", "play_video", "post", "press_search", "priv", "relay_play", "resume",
+              "resume_pick", "run", "send_typed", "shop_app", "teach_draw", "timeline_open", "update_check", "update_install", "vision_off", "vision_on",
+              "voice_", "wake_term", "yt_pick", "plan", "flow", "export"}
 
 
 def window_with(label):
@@ -64,6 +72,11 @@ class Executor:
     def __init__(self, cfg, bandit, tg, web, say, show):
         self.cfg, self.bandit, self.tg, self.web = cfg, bandit, tg, web
         self.say, self.show = say, show           # say(text) speaks and prints; show(text) only prints
+        self.cancel = threading.Event()           # set by "stop instagram" / "stop"; the running job checks it
+        self.job = None                           # the long job (Instagram, flowchart) running on its own thread
+        self.ask = lambda prompt, secret: ""      # main.py sets this to a small dialog (captcha / OTP)
+        self.open_flows = lambda: None            # main.py sets this to open the Flowcharts window
+        self.ig_store = bulk_core.Store(config.home())
 
     # ------------------------------------------------------------------
     def perform(self, resp):
@@ -118,9 +131,136 @@ class Executor:
             if k == "volume": return self._volume(a.get("dir", "up"))
             if k in ("back", "home", "global", "say_only", "none", "chat_close", "chat_history", "highlight", "unhighlight"): return True, ""
             if k in ("save_note",): self.show(a.get("text", "")); return True, ""
+            # ---------- Instagram (instagram.com in Jerry's Chrome) and flowcharts
+            if k == "insta": return self._job("Instagram", lambda: self._ig_run(a.get("steps") or []), a.get("done_say") or "Done.")
+            if k == "ig_stop": return self.stop_job()
+            if k == "ig_log": return True, self.ig_store.log_text()
+            if k == "ig_clear": self.ig_store.clear(); return True, "Cleared the Instagram log and the list of who was already handled."
+            if k == "ig_nonfollow":
+                names, why = bulk_core.non_followers(config.home())
+                if names is None: return True, why
+                if not names: return True, "Everyone you follow follows you back."
+                step = {"k": "ig_bulk", "mode": "unfollow", "only": names, "cap": a.get("cap") or 0, "dry": a.get("dry")}
+                return self._job("Instagram", lambda: "%d people don't follow you back. %s" % (len(names), self._ig_run([step])), "Done.")
+            if k == "teach":
+                flow = a.get("flow") or {}
+                return self._job("flowchart", lambda: self._flow_run(flow), "Done.")
+            if k == "flow_step":
+                nxt = a.get("next_say") or ""
+                return self._job("step", lambda: self._flow_run({"steps": a.get("steps") or []}), nxt, fail_tail=" Say undo to remove that step.")
+            if k == "flow_editor": self.open_flows(); return True, ""
+            if k == "flow_record": return True, "Recording by watching works on the phone. On the PC say create a flowchart and I'll ask for each step."
+            # ---------- typing and clicking in the window in front
+            if k == "type":
+                pc_ui.type_text(a.get("text", ""))
+                if a.get("send"): pc_ui.key("enter")
+                return True, ""
+            if k == "ime_enter": pc_ui.key("enter"); return True, ""
+            if k == "clear_text": pc_ui.key("ctrl", "a"); pc_ui.key("delete"); return True, ""
+            if k == "double_tap": pc_ui.double_click(); return True, ""
+            if k == "scroll": pc_ui.scroll(a.get("dir", "down")); return True, ""
+            if k == "autoscroll":
+                d = a.get("dir", "down"); delay = {"slow": 2.0, "fast": 0.4}.get(a.get("speed", "normal"), 1.0)
+                return self._job("scrolling", lambda: self._autoscroll(d, delay), "")
+            if k == "autoscroll_stop": return self.stop_job()
+            if k in ("click_text", "ui_click"):
+                t = a.get("text") or a.get("label") or ""
+                return (True, "") if self._click_any_text(t) else (False, "I couldn't find %s on the screen." % t)
+            if k == "scroll_click":
+                t, d = a.get("text", ""), a.get("dir", "down")
+                for _ in range(8):
+                    if self._click_any_text(t, 0.0): return True, ""
+                    pc_ui.scroll(d); time.sleep(0.7)
+                return False, "I couldn't find %s." % t
+            if k == "close_app": return (True, "") if pc_ui.close_window(a.get("label", "")) else (False, "I couldn't close it.")
+            if k == "zoom_text":
+                be = teach_pc.PcBackend(self._page, lambda l: False, self.cancel); be.mode = "web"
+                return (True, "") if self.web.run(lambda: be.zoom(a.get("text", "")), 30) else (False, "Zooming to text works in the browser window only.")
+            # ---------- small things that open a page
+            if k == "news":
+                u = a.get("open") or "https://news.google.com/search?q=" + urllib.parse.quote({"cyber": "cyber security", "forensics": "digital forensics", "tech": "technology"}.get(a.get("feed", "tech"), a.get("feed", "tech")))
+                webbrowser.open(u); return True, ""
+            if k == "speedtest": webbrowser.open("https://fast.com"); return True, "Opening the speed test."
+            if k == "shop":
+                urls = a.get("urls") or {}
+                for u in list(urls.values())[:4]: webbrowser.open(u)
+                if not urls: webbrowser.open("https://www.google.com/search?tbm=shop&q=" + urllib.parse.quote(a.get("query", "")))
+                return True, ""
+            if k == "set_flag": self.cfg[a.get("key", "")] = bool(a.get("value")); config.save(self.cfg); return True, ""
+            if k == "guide_open":
+                g = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "GUIDE.md")
+                if os.path.exists(g) and WIN: os.startfile(os.path.abspath(g)); return True, ""
+                return True, "The guide is in the Jerry folder, GUIDE.md."
+            if k in ("cards_backup", "skill_export"):
+                d = os.path.join(os.path.expanduser("~"), "Documents", "Jerry cards"); os.makedirs(d, exist_ok=True)
+                name = (a.get("name") or "cards") + ".json"
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f: f.write(a.get("json") or modes_export())
+                return True, "Saved in Documents, Jerry cards."
             return False, "I can't do that on the PC yet."
         except Exception as e:
             return False, "That failed: %s" % str(e)[:100]
+
+    # ------------------------------------------------------------------ long jobs
+    def _page(self):
+        return self.web.page()
+
+    def _job(self, what, fn, done_say, fail_tail=""):
+        """Run fn on its own thread so the mic and the window stay free, and so "stop" can reach it. Returns at once."""
+        if self.job and self.job.is_alive():
+            return False, "I'm still busy with the %s. Say stop first." % self.job_name
+        self.cancel.clear(); self.job_name = what
+        def go():
+            try:
+                msg = self.web.run(fn, 24 * 3600)
+            except Exception as e:
+                msg = "The %s stopped: %s" % (what, str(e)[:100])
+            msg = msg or ""
+            if msg == "Done.": msg = done_say or "Done."
+            self.say((msg + fail_tail) if (fail_tail and not self._succeeded(msg)) else msg)
+        self.job = threading.Thread(target=go, daemon=True); self.job.start()
+        return True, ""
+
+    @staticmethod
+    def _succeeded(msg):
+        return not re.search(r"(?i)couldn't|can't|failed|stopped:|stuck|no captcha|too long|^stopped", msg or "")
+
+    def stop_job(self):
+        if self.job and self.job.is_alive():
+            self.cancel.set(); return True, "Stopping."
+        return True, "Nothing is running."
+
+    def _ig_run(self, steps):
+        return igweb.IgWeb(self._page, self.cancel, self.cfg).run(steps)
+
+    def _flow_run(self, flow):
+        be = teach_pc.PcBackend(self._page, self._open_app_label, self.cancel)
+        ok, msg = teach_pc.Runner(be, self.ask, self.cancel).run(flow)
+        return msg
+
+    def _open_app_label(self, label):
+        return self._open_app({"package": "", "label": label})[0]
+
+    def _autoscroll(self, d, delay):
+        while not self.cancel.is_set():
+            pc_ui.scroll(d)
+            if not self._wait(delay): break
+        return ""
+
+    def _wait(self, sec):
+        end = time.time() + sec
+        while time.time() < end:
+            if self.cancel.is_set(): return False
+            time.sleep(0.1)
+        return True
+
+    def _click_any_text(self, text, wait=3.0):
+        if not text: return False
+        if pc_ui.click_text(text, wait): return True
+        try:
+            be = teach_pc.PcBackend(self._page, lambda l: False, self.cancel); be.mode = "web"
+            return bool(self.web.run(lambda: be.click_text(text, 0.0), 30))
+        except Exception:
+            return False
 
     # ------------------------------------------------------------------
     def _open_app(self, a):
@@ -149,6 +289,14 @@ class Executor:
         for _ in range(5 if d in ("up", "down") else 1):
             ctypes.windll.user32.keybd_event(vk, 0, 0, 0); ctypes.windll.user32.keybd_event(vk, 0, 2, 0)
         return True, ""
+
+
+def modes_export():
+    try:
+        import sync
+        return json.dumps(sync.bundle(), ensure_ascii=False, indent=1)
+    except Exception:
+        return "{}"
 
 
 def tgbot_clip():

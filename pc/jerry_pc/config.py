@@ -12,7 +12,7 @@ def home():
 
 
 DEFAULTS = {"name": "Sai", "tg_api_id": "", "tg_api_hash": "", "tg_phone": "", "tg_movie_bot": "PeruchazhiX1bot", "tg_true_bot": "TrueCalleRobot",
-            "resume_path": "", "movie_dir": "", "sync_port": 8765, "sync_token": "", "voice_lang": "en-IN", "always_listen": False,
+            "resume_path": "", "movie_dir": "", "sync_port": 8765, "sync_token": "", "voice_lang": "en-IN", "always_listen": False, "mic_idle_s": 180, "ig_cap": 0, "ig_min": 0, "ig_max": 0, "ig_batch": 0, "ig_rest": 5,
             "jobs_per_site": 8, "modes": {"google_ai": True, "navigation": True, "job_hunt": True, "learning": True, "automation": True}}
 
 

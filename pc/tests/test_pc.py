@@ -104,3 +104,127 @@ def test_brain_end_to_end_on_pc():
 def test_extract_answer():
     txt = "Search\nwhat is a hash\nA hash is a fixed-size fingerprint of data.\nIt is used to verify integrity.\nAI responses may include mistakes\nSources"
     assert web.extract_answer(txt, "what is a hash").startswith("A hash is a fixed-size")
+
+
+# ------------------------------------------------------------------ v1.53: mic session, instagram, flowcharts on the PC
+import time
+from jerry_pc import voice, bulk_core, teach_pc
+
+
+class _Src:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+
+
+class _Rec:
+    def adjust_for_ambient_noise(self, s, d): self.adjusted = getattr(self, "adjusted", 0) + 1
+
+
+def _voice(sentences, cfg=None):
+    heard, state = [], []
+    v = voice.Voice(dict({"name": "Sai", "mic_idle_s": 180}, **(cfg or {})), heard.append, lambda s: None, state.append)
+    v.opened = 0
+    queue_ = list(sentences)
+
+    def open_src():
+        v.opened += 1; v._rec = _Rec(); return _Src()
+    class Timeout(Exception): pass
+    Timeout.__name__ = "WaitTimeoutError"
+    def listen(src, phrase_limit=15):
+        if not queue_: time.sleep(0.05); raise Timeout()
+        return queue_.pop(0)
+    v._open_source, v._listen, v._transcribe = open_src, listen, lambda a: a
+    v.speak = lambda t: None
+    return v, heard, state
+
+
+def _wait(cond, sec=3):
+    end = time.time() + sec
+    while time.time() < end and not cond(): time.sleep(0.02)
+    return cond()
+
+
+def test_mic_stays_on_for_many_commands_and_stops_on_the_stop_word():
+    v, heard, state = _voice(["open chrome", "what time is it", "play music", "stop listening", "never heard"])
+    v.start_session()
+    assert _wait(lambda: not v.session)
+    assert heard == ["open chrome", "what time is it", "play music"]
+    assert v.opened == 1 and state == [True, False]
+
+
+def test_mic_wake_mode_needs_jerry_and_idle_timeout_switches_off():
+    v, heard, _ = _voice(["random chatter", "Jerry open notepad"])
+    v.start_session(wake=True)
+    assert _wait(lambda: len(heard) == 1); assert heard == ["open notepad"]; v.stop_session()
+    v2, _, _ = _voice([], {"mic_idle_s": 0.2})
+    v2.start_session(); assert _wait(lambda: not v2.session, 4)
+
+
+class _FakePage:
+    """A follow list: 6 people, 3 visible at a time, scrolls by 2."""
+    def __init__(self, people, killed=False):
+        self.people, self.top, self.clicked, self.killed, self._cancel = people, 0, [], killed, False
+    def text(self): return "Limit: Try again later" if self.killed else " ".join(self.people)
+    def buttons(self, labels, aria):
+        return [bulk_core.Btn(n, "Follow", n, 10, 100 * (i + 1)) for i, n in enumerate(self.people[self.top:self.top + 3]) if n not in self.clicked]
+    def click(self, b): self.clicked.append(b.name); return True
+    def confirm(self, labels): return False
+    def scroll(self): self.top = min(self.top + 2, max(0, len(self.people) - 3))
+    def url(self): return "u"
+    def back(self): pass
+    def signature(self): return (self.top, tuple(self.clicked))
+    def settle(self): pass
+    def sleep(self, s): return True
+    def has_liked(self): return False
+    def cancelled(self): return self._cancel
+    def row_names(self): return self.people
+
+
+def test_follow_all_goes_top_to_bottom_and_scrolls_to_the_end(tmp_path):
+    pg = _FakePage(list("abcdef"))
+    out = bulk_core.run(pg, "follow", {"cap": 200}, bulk_core.Store(str(tmp_path)))
+    assert pg.clicked == list("abcdef") and "6" in out
+    again = bulk_core.run(_FakePage(list("abcdef")), "follow", {"cap": 200}, bulk_core.Store(str(tmp_path)))
+    assert "6 were already done" in again
+
+
+def test_bulk_dry_run_clicks_nothing_and_kill_phrase_stops(tmp_path):
+    pg = _FakePage(list("abc")); out = bulk_core.run(pg, "follow", {"dry": True}, bulk_core.Store(str(tmp_path)))
+    assert pg.clicked == [] and "Preview" in out
+    pg = _FakePage(list("abc"), killed=True); out = bulk_core.run(pg, "follow", {}, bulk_core.Store(str(tmp_path)))
+    assert pg.clicked == [] and "protect your account" in out
+
+
+class _FakeBe:
+    mode = "web"
+    def __init__(self): self.log = []; self.texts = {"Accept": 1}
+    def sleep(self, s): return True
+    def open_app(self, l): self.log.append(("open", l)); return True
+    def open_url(self, u): self.log.append(("url", u)); return True
+    def type_text(self, t): self.log.append(("type", t))
+    def click_text(self, t, w=0.0): self.log.append(("click", t)); return t in self.texts
+    def __getattr__(self, n): return lambda *a, **k: True
+
+
+def test_flowchart_runner_runs_steps_and_cancel_stops():
+    be = _FakeBe(); ev = threading.Event()
+    ok, msg = teach_pc.Runner(be, lambda p, s: "", ev).run({"steps": [{"k": "url", "u": "https://x.com"}, {"k": "type", "text": "hi"}]})
+    assert ("type", "hi") in be.log
+    ev.set()
+    ok, msg = teach_pc.Runner(be, lambda p, s: "", ev).run({"steps": [{"k": "type", "text": "no"}]})
+    assert not ok and ("type", "no") not in be.log
+
+
+def test_executor_routes_new_kinds(monkeypatch):
+    said = []
+    class W:
+        def run(self, fn, t=0): return fn()
+    ex = executor.Executor({"modes": {}}, rl.Bandit(tempfile.mktemp()), None, W(), said.append, said.append)
+    assert ex._do("ig_stop", {}) == (True, "Nothing is running.")
+    ok, m = ex._do("tv", {}); assert not ok and "phone" in m
+    ex._ig_run = lambda steps: "Followed 3."
+    assert ex._do("insta", {"steps": [{"k": "ig_bulk"}], "done_say": "ok"})[0]
+    ex.job.join(3); assert said and said[-1] == "Followed 3."
+    flows = []
+    ex._flow_run = lambda flow: flows.append(flow) or "Went through 1."
+    ex._do("teach", {"flow": {"steps": []}}); ex.job.join(3); assert flows and said[-1] == "Went through 1."

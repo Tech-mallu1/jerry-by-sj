@@ -6,3 +6,5 @@ pyttsx3>=2.90
 pyinstaller>=6.6
 comtypes>=1.4
 pywin32>=306
+pyautogui
+pywinauto

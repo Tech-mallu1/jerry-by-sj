@@ -29,6 +29,18 @@ class Web:
         self.ctx = self.pw.chromium.launch_persistent_context(config.path("chrome_profile"), channel="chrome", headless=False, viewport={"width": 1200, "height": 850})
         return self.ctx
 
+    def page(self):
+        """The one browser tab Jerry's flowcharts and Instagram use. Call it only on the Playwright thread (inside run)."""
+        ctx = self._context()
+        pg = getattr(self, "_pg", None)
+        try:
+            if pg is not None and not pg.is_closed(): return pg
+        except Exception:
+            pass
+        live = [p for p in ctx.pages if not p.is_closed()]
+        self._pg = live[0] if live else ctx.new_page()
+        return self._pg
+
     # ------------------------------------------------------------ Google AI Mode
     def ask_ai(self, question):
         def go():
