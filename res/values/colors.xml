@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_top">#0B1026</color>
+    <color name="bg_mid">#1B1038</color>
+    <color name="bg_bottom">#0E2A3F</color>
+    <color name="glass">#1AFFFFFF</color>
+    <color name="glass_stroke">#33FFFFFF</color>
+    <color name="text_primary">#F2F5FF</color>
+    <color name="text_secondary">#A9B3D6</color>
+    <color name="accent_cyan">#00E5FF</color>
+    <color name="accent_violet">#B388FF</color>
+    <color name="accent_amber">#FFC857</color>
+    <color name="ok_green">#4CE0A0</color>
+    <color name="warn_red">#FF6B7A</color>
+</resources>
